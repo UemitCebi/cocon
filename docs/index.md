@@ -39,6 +39,7 @@ humans can use the map below.
 - [0011 Projects, groups and RBAC as access model](decisions/0011-access-model.md) — Tenant → project (permission boundary) → folder (organization only); users and groups get roles on projects; cross-project reuse via fork and callable workflows.
 - [0012 LLM access via bring-your-own-key](decisions/0012-llm-byok.md) — Tenants bring their own LLM provider credentials (configurable base URL); platform-provided models are an optional later addition.
 - [0013 Graph execution semantics](decisions/0013-graph-execution-semantics.md) — Fan-in concatenates once, empty inputs skip nodes along dead paths, execution variables are immutable, interrupted non-idempotent nodes fail the execution.
+- [0014 Job queue on the node_runs table](decisions/0014-job-queue-implementation.md) — The engine uses its own Postgres queue on the node_runs table (SKIP LOCKED claim, lease fencing, execution row lock, LISTEN/NOTIFY), not River or DBOS.
 - [Architecture Decision Records](decisions/README.md) — Index of ADRs — the append-only log of why the system is the way it is.
 
 ### Guides — how to work on it

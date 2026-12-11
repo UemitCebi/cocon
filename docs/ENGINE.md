@@ -177,21 +177,22 @@ Ports: inputs `main`, `continue` (back-edge); outputs `loop`, `done`. Parameter 
 
 ## 5. Worker Runtime
 
-### 5.1 Queue = `node_runs` **[REC, spike in slice 0]**
-Because a node run *is* the unit of work, the `node_runs` table doubles as the queue. This avoids a second state store (River/DBOS job tables) and keeps enqueue + state change in one row. Slice 0 compares this against River and DBOS before committing (D5).
+### 5.1 Queue = `node_runs` **[DECIDED, ADR 0014]**
+Because a node run *is* the unit of work, the `node_runs` table doubles as the queue. This avoids a second state store (River/DBOS job tables) and keeps enqueue + state change in one row. The slice 0 spike (`spikes/queue`) measured about 2,000 node runs/s with 16 slots on one worker and a p50 enqueue→start latency of 1.9 ms with LISTEN/NOTIFY. It also showed that the execution row lock in §5.3 is mandatory: without it, concurrent fan-in lost the Merge in 198 of 200 runs. The claim/sweeper functions must be owned by a role with `BYPASSRLS` because of `FORCE ROW LEVEL SECURITY` (ADR 0014).
 
-**Claim** (via a `SECURITY DEFINER` function, because workers claim across tenants and must bypass RLS just for this step):
+**Claim** (via a `SECURITY DEFINER` function, because workers claim across tenants and must bypass RLS just for this step; the function owner needs `BYPASSRLS`):
 ```sql
-UPDATE node_runs nr
-SET status = 'running', lease_token = gen_random_uuid(),
-    lease_until = now() + $lease, worker_id = $worker, started_at = coalesce(started_at, now())
-WHERE nr.id IN (
+WITH c AS (
   SELECT id FROM node_runs
   WHERE status = 'queued' AND available_at <= now()
   ORDER BY available_at
-  FOR UPDATE SKIP LOCKED
-  LIMIT $free_slots)
-RETURNING id, tenant_id, execution_id, lease_token;
+  LIMIT $free_slots
+  FOR UPDATE SKIP LOCKED)
+UPDATE node_runs nr
+SET status = 'running', lease_token = gen_random_uuid(),
+    lease_until = now() + $lease, worker_id = $worker, started_at = coalesce(nr.started_at, now())
+FROM c WHERE nr.id = c.id
+RETURNING nr.id, nr.tenant_id, nr.execution_id, nr.lease_token;
 ```
 Everything after the claim runs in transactions with `SET LOCAL app.tenant_id`, so RLS applies.
 
