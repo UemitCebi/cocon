@@ -1,4 +1,4 @@
-module cocon/spikes/queue
+module github.com/UemitCebi/cocon/spikes/queue
 
 go 1.26.0
 
