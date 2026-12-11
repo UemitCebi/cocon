@@ -10,8 +10,8 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
-	"cocon/internal/store"
-	"cocon/internal/store/sqlcgen"
+	"github.com/UemitCebi/cocon/internal/store"
+	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
 )
 
 // setup starts Postgres, applies migrations as the owner and returns a Store

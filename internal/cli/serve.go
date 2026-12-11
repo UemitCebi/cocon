@@ -12,10 +12,10 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
-	"cocon/internal/api"
-	"cocon/internal/config"
-	"cocon/internal/store"
-	"cocon/internal/version"
+	"github.com/UemitCebi/cocon/internal/api"
+	"github.com/UemitCebi/cocon/internal/config"
+	"github.com/UemitCebi/cocon/internal/store"
+	"github.com/UemitCebi/cocon/internal/version"
 )
 
 var roles = []string{"api", "worker", "scheduler", "all"}

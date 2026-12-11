@@ -1,4 +1,4 @@
-module cocon/spikes/sandbox
+module github.com/UemitCebi/cocon/spikes/sandbox
 
 go 1.26.0
 

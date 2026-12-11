@@ -26,7 +26,7 @@ and starts the requested server roles with graceful shutdown on SIGINT/SIGTERM.
 - `internal/cli/migrate.go` — `migrate up|down|status`.
 - `internal/config` — environment configuration ([reference](../../reference/environment.md)).
 - `internal/logging` — slog JSON/text logger.
-- `internal/version` — version/commit injected via `-ldflags`.
+- `internal/version` — version/commit injected via `-ldflags -X github.com/UemitCebi/cocon/internal/version.Version=…` (Dockerfile, Taskfile).
 
 ## Interfaces / contracts
 

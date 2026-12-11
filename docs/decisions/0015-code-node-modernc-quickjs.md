@@ -68,3 +68,7 @@ goja and qjs are not used. Plugins ([ADR 0010](0010-node-tiers-wasm-plugins.md))
 
 - **QuickJS-WASM via fastschema/qjs** (ADR 0008's preference): rejected. Its memory limit is not enforced for large allocations, it exposes the host by default, error lines are wrong, it is ~4× slower, and the binding is immature. Writing our own wazero binding of QuickJS (with a configurable memory cap) remains an option if WASM isolation becomes mandatory.
 - **goja**: rejected. It cannot enforce memory limits (one tenant could exhaust a worker) and is the largest binary.
+
+## Notes
+
+- 2026-12-11: spike module moved to `github.com/UemitCebi/cocon/spikes/…` (module path change, PR #6). No change to the decision or the measurements.

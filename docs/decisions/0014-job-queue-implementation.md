@@ -129,3 +129,7 @@ River and DBOS are not used.
   licensing options open (SPEC §3).
 - **DBOS Transact:** good per-partition limits in OSS, but a competing state model, a
   polling queue and tables outside RLS.
+
+## Notes
+
+- 2026-12-11: spike module moved to `github.com/UemitCebi/cocon/spikes/…` (module path change, PR #6). No change to the decision or the measurements.

@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"cocon/internal/store/sqlcgen"
+	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
 )
 
 // Store wraps the application connection pool.
