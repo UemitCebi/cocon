@@ -1,0 +1,77 @@
+package workflow
+
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+)
+
+// Well-known port names.
+const (
+	PortMain     = "main"
+	PortError    = "error"    // extra output when a node uses onError: errorOutput
+	PortLoop     = "loop"     // Loop node: emits the current batch into the body
+	PortDone     = "done"     // Loop node: emits all accumulated items after the last batch
+	PortContinue = "continue" // Loop node: back-edge input from the body
+)
+
+// TypeRef identifies a node type implementation, e.g. "http.request@1".
+type TypeRef struct {
+	Name    string // "http.request"
+	Version int    // 1
+}
+
+func (r TypeRef) String() string { return fmt.Sprintf("%s@%d", r.Name, r.Version) }
+
+var typeRefPattern = regexp.MustCompile(`^([a-z][a-zA-Z0-9]*(?:\.[a-z][a-zA-Z0-9]*)+)@([1-9][0-9]{0,3})$`)
+
+// ParseTypeRef parses "<namespace>.<name>@<version>".
+func ParseTypeRef(s string) (TypeRef, error) {
+	m := typeRefPattern.FindStringSubmatch(s)
+	if m == nil {
+		return TypeRef{}, fmt.Errorf("invalid node type %q (want e.g. \"http.request@1\")", s)
+	}
+	v, _ := strconv.Atoi(m[2])
+	return TypeRef{Name: m[1], Version: v}, nil
+}
+
+// Kind classifies node types with special graph semantics.
+type Kind int
+
+const (
+	KindAction  Kind = iota // regular node
+	KindTrigger             // starts executions; has no inputs
+	KindLoop                // Loop node: ports main/continue in, loop/done out (ENGINE.md §4.5)
+)
+
+// TypeInfo is what validation and compilation need to know about a node type.
+// It is derived from the node SDK description once that exists.
+type TypeInfo struct {
+	Ref     TypeRef
+	Kind    Kind
+	Inputs  []string // input port names
+	Outputs []string // output port names (PortError is added implicitly for onError: errorOutput)
+}
+
+// TypeResolver looks up node types by reference.
+type TypeResolver interface {
+	Lookup(ref TypeRef) (TypeInfo, bool)
+}
+
+// StaticTypes is a map-backed TypeResolver.
+type StaticTypes map[TypeRef]TypeInfo
+
+// Lookup implements TypeResolver.
+func (s StaticTypes) Lookup(ref TypeRef) (TypeInfo, bool) {
+	ti, ok := s[ref]
+	return ti, ok
+}
+
+// Register adds a type; it panics on duplicates (programming error at startup).
+func (s StaticTypes) Register(ti TypeInfo) StaticTypes {
+	if _, dup := s[ti.Ref]; dup {
+		panic("workflow: duplicate node type " + ti.Ref.String())
+	}
+	s[ti.Ref] = ti
+	return s
+}
