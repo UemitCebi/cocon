@@ -43,7 +43,7 @@ Markers as in SPEC.md; engine decisions E1–E5 are in §13.
    └────────▶ skipped    (dead path: no input items, see §4.3)
  any non-terminal ─▶ cancelled
 ```
-- `pending` = created, waiting for inputs (only used for nodes with WaitAll policy, e.g. Merge, and Loop continuations).
+- `pending` is **not used** (implementation note): the planner creates a run only once it is ready, so waiting nodes have no row yet. Merge and Loop continuations are handled by readiness rules ([planner](architecture/modules/engine-planner.md)).
 - Node retry (node error with retry policy) = same row, `attempt + 1`, back to `queued` with `available_at = now() + backoff`.
 - Crash retry (lease expired, node idempotent) = same row, `crash_attempt + 1`, back to `queued`. Max 3, then `failed`.
 
@@ -237,7 +237,9 @@ type State struct { Runs map[RunKey]RunInfo /* status, port item counts */ ; Can
 type Action interface{ isAction() } // Enqueue{Node, Scope, Inputs, AvailableAt} | Skip{…} | Pending{…} | FinishExecution{Status, Error}
 func Plan(g *Graph, s State) []Action
 ```
-It needs only item **counts** per port, never payloads, so loading state stays cheap. Deterministic: actions are sorted by topological order, then node ID.
+It needs only item **counts** per port, never payloads, so loading state stays cheap. Deterministic: actions follow scope order, then topological order (ties by definition order).
+
+*Implemented in slice 1* (`internal/engine/planner`, see its [module page](architecture/modules/engine-planner.md)). Actions are `Enqueue{Key, Inputs, Iteration}`, `Skip{Key, Inputs}` and `Finish{Status, Reason}`; skips cascade within one call; a stalled execution finishes as `failed` with a reason instead of succeeding.
 
 ### 5.5 Retries & errors
 - Node returns an error → classified by the SDK: `Retryable` (default for network errors, HTTP 429/5xx) or `Permanent`.

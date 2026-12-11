@@ -33,3 +33,4 @@ lets the pure planner enqueue the next ready nodes → repeat until terminal.
 - [store](modules/store.md) — Postgres access, RLS tenant scoping, migrations.
 - [workflow](modules/workflow.md) — definition format, parsing, version IDs, structural validation.
 - [engine/graph](modules/engine-graph.md) — compiled graph: order, fan-in, loops and scopes.
+- [engine/planner](modules/engine-planner.md) — pure scheduling: enqueue, skip, finish.

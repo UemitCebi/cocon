@@ -122,6 +122,9 @@ func TestNestedLoops(t *testing.T) {
 	inner, _ := g.Node("inner")
 	work, _ := g.Node("work")
 	sum, _ := g.Node("sum")
+	if outer.Depth != 0 || inner.Depth != 1 || work.Depth != 2 || sum.Depth != 1 {
+		t.Errorf("depths: outer=%d inner=%d work=%d sum=%d", outer.Depth, inner.Depth, work.Depth, sum.Depth)
+	}
 	if inner.Loop != outer || work.Loop != inner || sum.Loop != outer || outer.Loop != nil {
 		t.Errorf("scopes wrong: inner.Loop=%v work.Loop=%v sum.Loop=%v", inner.Loop, work.Loop, sum.Loop)
 	}
