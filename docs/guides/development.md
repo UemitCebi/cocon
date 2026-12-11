@@ -54,4 +54,6 @@ Before opening a PR: `maat sync && maat check` must pass, and docs are updated i
 
 ## Coding conventions
 
-<!-- Point at docs/meta/conventions.md or state the essentials. -->
+- **Module path:** `github.com/UemitCebi/cocon`. Before the node SDK (`pkg/sdk`) is published for third parties, the path moves to a vanity import path on a domain we control, so it no longer depends on the GitHub owner. Until then a rename is a search-and-replace.
+- Layout: `cmd/` entry points, `internal/` private packages, `pkg/` (later) public SDK only. See the [module index](../architecture/overview.md#module-index).
+- `gofmt`/`goimports` formatting and `golangci-lint` (`.golangci.yml`) must pass.

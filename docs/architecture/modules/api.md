@@ -17,6 +17,9 @@ operational endpoints; tenant-scoped `/v1` resources follow in slice 1.
 
 ## Key files
 
+Package `github.com/UemitCebi/cocon/internal/api`.
+
+
 - `internal/api/server.go` — `NewHandler` (stdlib `net/http` routing with method patterns), access log and panic recovery middleware.
 - `api/openapi.yaml` — OpenAPI 3.0.3 contract.
 
