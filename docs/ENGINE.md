@@ -144,6 +144,8 @@ On publish (and when a draft is run), the definition is compiled into an immutab
 
 The cache key is `version_id` (content hash), so the cache never needs invalidation.
 
+*Implemented in slice 1:* structural validation (`internal/workflow`) and graph compilation (`internal/engine/graph`) — see the [workflow](architecture/modules/workflow.md) and [engine/graph](architecture/modules/engine-graph.md) module pages for the exact rules. Version IDs are `sha256:<hex>`. Expression compilation and parameter schema validation follow with the expression and SDK steps.
+
 ### 4.2 Readiness
 A node `N` in scope `s` is **ready** when every input port is **resolved**: all connections into that port come from node runs in scope `s` (or an outer scope) that are terminal (`succeeded` or `skipped`).
 
@@ -167,7 +169,7 @@ An execution is terminal when no node run is `pending | queued | running`:
 ### 4.5 Loop node
 Ports: inputs `main`, `continue` (back-edge); outputs `loop`, `done`. Parameter `batchSize` (default 1), `maxIterations` (safety, default 10 000).
 
-- **Body** = all nodes reachable from `L.loop` before reaching `L.continue`. Validation rejects nodes that are both inside the body and reachable from `L.done`, and edges leaving the body other than into `L.continue`.
+- **Body** = all nodes reachable over forward edges from `L.loop` (back-edges into `continue` ports excluded). Validation rejects nodes that are both inside the body and reachable from `L.done`, bodies of different loops that overlap without nesting, and back-edges that do not come from the loop's own scope (a nested loop is left via its `done` output).
 - First run (scope `s`): split input into batches, store the cursor in `state`, emit batch 1 on `loop` → body runs in scope `s/L#1`.
 - When all body runs in `s/L#k` are terminal → the planner creates the continuation run of `L` (scope `s/L#k+1`, `pending` → `queued`). It appends the `continue` items to its accumulated state and emits the next batch.
 - After the last batch: emit all accumulated `continue` items on `done` in scope `s`.
