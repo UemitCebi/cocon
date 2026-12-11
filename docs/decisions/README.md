@@ -16,6 +16,18 @@ Copy [`_template.md`](_template.md) to `NNNN-short-title.md` (next number).
 
 ## Log
 
-<!-- List ADRs newest first as you add them, e.g.:
-- [0001 Record architecture decisions](0001-record-architecture-decisions.md)
--->
+Newest first.
+
+- [0013 Graph execution semantics](0013-graph-execution-semantics.md) — accepted
+- [0012 LLM access via bring-your-own-key](0012-llm-byok.md) — accepted
+- [0011 Projects, groups and RBAC as access model](0011-access-model.md) — accepted
+- [0010 Three-tier node system with WASM plugins](0010-node-tiers-wasm-plugins.md) — accepted
+- [0009 Content-addressed versions with draft/publish in Postgres](0009-versioning-draft-publish.md) — accepted
+- [0008 JavaScript Code node in a sandbox](0008-code-node-sandbox.md) — proposed (pending slice 0 spike)
+- [0007 expr-lang/expr as expression language](0007-expression-language.md) — accepted
+- [0006 Typed items as the data model](0006-typed-items-data-model.md) — accepted
+- [0005 Durable execution via per-node checkpoints](0005-durable-execution-checkpoints.md) — accepted (queue implementation pending slice 0 spike)
+- [0004 Multi-tenancy with shared schema and row-level security](0004-multi-tenancy-rls.md) — accepted
+- [0003 Postgres as the only stateful dependency](0003-postgres-only-infrastructure.md) — accepted
+- [0002 Go single binary with runtime roles](0002-go-single-binary.md) — accepted
+- [0001 Record architecture decisions](0001-record-architecture-decisions.md) — accepted

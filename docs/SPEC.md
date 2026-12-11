@@ -457,28 +457,31 @@ Expected load: **a few thousand executions per month** at the start (≈ 0.1/min
 ---
 
 ## 15. Decision Log
-| # | Decision | Status |
+
+Significant decisions are recorded as ADRs in [`decisions/`](decisions/README.md) — that log is authoritative and append-only. This table is a summary.
+
+| # | Decision | Record |
 |---|---|---|
-| D1 | Working name `cocon` | decided |
-| D2 | License/business model open; keep dependencies permissive | decided (deferred) |
-| D3 | No SSO in slice 1, OIDC later | decided |
-| D4 | Multi-tenant on one installation; shared schema + RLS (dedicated DB per tenant possible later) | decided |
-| D5 | Durable execution via per-node checkpoints in Postgres; `node_runs` as queue; Temporal/Restate not used; River/DBOS compared in spike | decided in principle |
-| D6 | Typed items (n8n item model + schemas, auto lineage, iterator SDK) | decided |
-| D7 | Expressions: `expr-lang/expr` | decided |
-| D8 | Code node in slice 1, JavaScript only, no npm, sandboxed (WASM preferred); no Python for now | decided |
-| D9 | Three-tier node system; WASM for third-party plugins | recommended |
-| D10 | Groups assignable to projects; folders without permissions | decided |
-| D11 | Roles as in §9.2; no single-workflow sharing; fork & reference instead | decided / recommended |
-| D12 | n8n importer later | decided |
-| D13 | Postgres as version store (git-like), Git sync as export | decided |
-| D14 | AI: LLM node (slice 2) + operations agent (slice 4–5) | decided |
-| D15 | UI: SvelteKit + Svelte 5 + Svelte Flow | decided |
-| D16 | LLM access via BYOK per tenant; platform models optional later | decided |
-| D17 | Microsoft 365 before Google Workspace | decided |
-| D18 | Engine design detailed before slice 0 spikes (ENGINE.md) | decided |
-| D19 | Engine defaults E1–E5 accepted (ENGINE.md §13) | decided |
-| D20 | Documentation-as-code with Ma'at (`maat sync` / `maat check`) | decided |
+| D1 | Working name `cocon` | — |
+| D2 | License/business model open; keep dependencies permissive (MIT/BSD/Apache) | §3 |
+| D3 | No SSO in slice 1, OIDC later | §9.5 |
+| D4 | Multi-tenant, shared schema + RLS | [ADR 0004](decisions/0004-multi-tenancy-rls.md) |
+| D5 | Durable execution via per-node checkpoints | [ADR 0005](decisions/0005-durable-execution-checkpoints.md) |
+| D6 | Typed items data model | [ADR 0006](decisions/0006-typed-items-data-model.md) |
+| D7 | Expressions with `expr-lang/expr` | [ADR 0007](decisions/0007-expression-language.md) |
+| D8 | JavaScript Code node, sandboxed (proposed, spike pending) | [ADR 0008](decisions/0008-code-node-sandbox.md) |
+| D9 | Three-tier node system, WASM plugins | [ADR 0010](decisions/0010-node-tiers-wasm-plugins.md) |
+| D10/D11 | Projects, groups, roles, fork & reference | [ADR 0011](decisions/0011-access-model.md) |
+| D12 | n8n importer later | §14 |
+| D13 | Content-addressed versions, draft/publish, Git as sync target | [ADR 0009](decisions/0009-versioning-draft-publish.md) |
+| D14 | AI: LLM node + operations agent | §10 |
+| D15 | UI: SvelteKit + Svelte 5 + Svelte Flow | §12.2 |
+| D16 | LLM access via BYOK | [ADR 0012](decisions/0012-llm-byok.md) |
+| D17 | Microsoft 365 before Google Workspace | §8.1 |
+| D18/D19 | Engine design first; engine defaults E1–E5 | [ADR 0013](decisions/0013-graph-execution-semantics.md) |
+| D20 | Documentation-as-code with Ma'at | [ADR 0001](decisions/0001-record-architecture-decisions.md) |
+| D21 | Go single binary with roles | [ADR 0002](decisions/0002-go-single-binary.md) |
+| D22 | Postgres as only stateful dependency | [ADR 0003](decisions/0003-postgres-only-infrastructure.md) |
 
 ---
 
