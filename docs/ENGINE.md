@@ -55,6 +55,8 @@ Markers as in SPEC.md; engine decisions E1–E5 are in §13.
 
 ## 3. Persistence Model (slice 1)
 
+*Implemented in slice 1* (migration `00002_executions.sql`); deviations from the sketch below: version IDs are unique **per workflow** (`PRIMARY KEY (workflow_id, id)`), because identical content can exist in several workflows and tenants; `node_runs` has `iteration`, `idempotent` and `loop_done`; `inputs` reference sources by node ID and scope; `tenants.max_running_node_runs` holds per-tenant caps; workers are woken via `NOTIFY cocon_node_runs` whenever a run becomes `queued`.
+
 All tables carry `tenant_id` and are protected by RLS (`tenant_id = current_setting('app.tenant_id')::uuid`). IDs are UUIDv7 (time-ordered → index-friendly).
 
 ```sql

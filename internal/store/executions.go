@@ -1,0 +1,384 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/UemitCebi/cocon/internal/engine/planner"
+	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
+)
+
+// Errors returned by the execution store.
+var (
+	ErrLeaseLost         = errors.New("store: lease lost (run was reclaimed or completed by another worker)")
+	ErrOutputTooLarge    = errors.New("store: node output exceeds the per-port size limit")
+	ErrExecutionFinished = errors.New("store: execution is not running")
+)
+
+// MaxPortBytes is the inline size limit per output port (ADR 0013).
+const MaxPortBytes = 16 << 20
+
+// ExecutionRef identifies an execution and the version it runs.
+type ExecutionRef struct {
+	ID         uuid.UUID
+	TenantID   uuid.UUID
+	WorkflowID uuid.UUID
+	VersionID  string
+}
+
+// PlanFunc runs the planner for an execution. It is called inside the
+// execution's commit transaction with the execution row locked.
+type PlanFunc func(ctx context.Context, exec ExecutionRef, st planner.State) ([]planner.Action, error)
+
+// Output is the result of one output port: a JSON array of items.
+type Output struct {
+	Port  string
+	Items json.RawMessage
+	Count int
+}
+
+// StartParams describe a new execution started by a trigger.
+type StartParams struct {
+	ExecutionID   uuid.UUID
+	TenantID      uuid.UUID
+	WorkflowID    uuid.UUID
+	VersionID     string
+	Mode          string // manual | retry | webhook | schedule | subworkflow
+	Vars          json.RawMessage
+	TriggerNodeID string
+	TriggerOutput Output // what the trigger emits (e.g. the API input payload)
+}
+
+// StartExecution creates the execution with its succeeded trigger run and
+// plans the first node runs, all in one transaction.
+func (s *Store) StartExecution(ctx context.Context, p StartParams, plan PlanFunc) error {
+	if len(p.Vars) == 0 {
+		p.Vars = json.RawMessage(`{}`)
+	}
+	if err := checkOutputs([]Output{p.TriggerOutput}); err != nil {
+		return err
+	}
+	return s.InTenant(ctx, p.TenantID, func(q *sqlcgen.Queries) error {
+		if err := q.InsertExecution(ctx, sqlcgen.InsertExecutionParams{
+			ID: p.ExecutionID, TenantID: p.TenantID, WorkflowID: p.WorkflowID,
+			VersionID: p.VersionID, Mode: p.Mode, Vars: p.Vars,
+		}); err != nil {
+			return fmt.Errorf("store: insert execution: %w", err)
+		}
+		runID := uuid.Must(uuid.NewV7())
+		now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
+		if err := q.InsertNodeRun(ctx, sqlcgen.InsertNodeRunParams{
+			ID: runID, TenantID: p.TenantID, ExecutionID: p.ExecutionID, NodeID: p.TriggerNodeID,
+			Status: string(planner.StatusSucceeded), Idempotent: true, Inputs: []byte(`[]`),
+			StartedAt: now, FinishedAt: now,
+		}); err != nil {
+			return fmt.Errorf("store: insert trigger run: %w", err)
+		}
+		if err := insertOutputs(ctx, q, p.TenantID, runID, []Output{p.TriggerOutput}); err != nil {
+			return err
+		}
+		return replan(ctx, q, p.ExecutionID, plan)
+	})
+}
+
+// Claim is a node run leased to a worker.
+type Claim struct {
+	NodeRunID   uuid.UUID
+	TenantID    uuid.UUID
+	ExecutionID uuid.UUID
+	NodeID      string
+	LeaseToken  uuid.UUID
+}
+
+// ClaimNodeRuns leases up to limit queued node runs across all tenants,
+// honouring per-tenant caps (tenants.max_running_node_runs, else tenantCap).
+func (s *Store) ClaimNodeRuns(ctx context.Context, worker string, limit int, lease time.Duration, tenantCap int) ([]Claim, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT id, tenant_id, execution_id, node_id, lease_token FROM claim_node_runs($1, $2, make_interval(secs => $3), $4)`,
+		worker, limit, lease.Seconds(), tenantCap)
+	if err != nil {
+		return nil, fmt.Errorf("store: claim: %w", err)
+	}
+	claims, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (Claim, error) {
+		var c Claim
+		err := r.Scan(&c.NodeRunID, &c.TenantID, &c.ExecutionID, &c.NodeID, &c.LeaseToken)
+		return c, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: claim: %w", err)
+	}
+	return claims, nil
+}
+
+// Heartbeat extends the lease and reports whether cancellation was requested.
+func (s *Store) Heartbeat(ctx context.Context, c Claim, lease time.Duration) (cancelRequested bool, err error) {
+	err = s.InTenant(ctx, c.TenantID, func(q *sqlcgen.Queries) error {
+		cancelRequested, err = q.ExtendLease(ctx, sqlcgen.ExtendLeaseParams{
+			ID: c.NodeRunID, LeaseToken: pgUUID(c.LeaseToken), LeaseSeconds: lease.Seconds(),
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrLeaseLost
+		}
+		return err
+	})
+	return cancelRequested, err
+}
+
+// Result is the outcome of executing a claimed node run.
+type Result struct {
+	Failed   bool
+	Error    json.RawMessage // set when Failed
+	Outputs  []Output
+	LoopDone bool            // Loop nodes: emitted on done
+	State    json.RawMessage // node-private durable state (Loop cursor)
+}
+
+// CompleteNodeRun stores the result and plans the next steps in one
+// transaction. It returns ErrLeaseLost if the lease is no longer held.
+func (s *Store) CompleteNodeRun(ctx context.Context, c Claim, r Result, plan PlanFunc) error {
+	if err := checkOutputs(r.Outputs); err != nil {
+		return err
+	}
+	status := planner.StatusSucceeded
+	if r.Failed {
+		status = planner.StatusFailed
+	}
+	return s.InTenant(ctx, c.TenantID, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockExecution(ctx, c.ExecutionID); err != nil {
+			return fmt.Errorf("store: lock execution: %w", err)
+		}
+		n, err := q.CompleteNodeRun(ctx, sqlcgen.CompleteNodeRunParams{
+			ID: c.NodeRunID, LeaseToken: pgUUID(c.LeaseToken), Status: string(status),
+			LoopDone: r.LoopDone, State: nullJSON(r.State), Error: nullJSON(r.Error),
+		})
+		if err != nil {
+			return fmt.Errorf("store: complete node run: %w", err)
+		}
+		if n == 0 {
+			return ErrLeaseLost
+		}
+		if err := insertOutputs(ctx, q, c.TenantID, c.NodeRunID, r.Outputs); err != nil {
+			return err
+		}
+		return replan(ctx, q, c.ExecutionID, plan)
+	})
+}
+
+// RetryNodeRun puts a failed attempt back into the queue at the given time.
+func (s *Store) RetryNodeRun(ctx context.Context, c Claim, at time.Time, attemptErr json.RawMessage) error {
+	return s.InTenant(ctx, c.TenantID, func(q *sqlcgen.Queries) error {
+		n, err := q.RetryNodeRun(ctx, sqlcgen.RetryNodeRunParams{
+			ID: c.NodeRunID, LeaseToken: pgUUID(c.LeaseToken), AvailableAt: at, AttemptError: attemptErr,
+		})
+		if err != nil {
+			return fmt.Errorf("store: retry node run: %w", err)
+		}
+		if n == 0 {
+			return ErrLeaseLost
+		}
+		return nil
+	})
+}
+
+// SweptRun is a node run whose lease expired.
+type SweptRun struct {
+	NodeRunID   uuid.UUID
+	TenantID    uuid.UUID
+	ExecutionID uuid.UUID
+	NewStatus   planner.Status // queued (requeued) or interrupted
+}
+
+// SweepExpired recovers runs with expired leases (ADR 0005) and re-plans
+// executions whose runs were interrupted, so they can finish.
+func (s *Store) SweepExpired(ctx context.Context, maxCrashAttempts int, plan PlanFunc) ([]SweptRun, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT id, tenant_id, execution_id, new_status FROM sweep_expired_node_runs($1)`, maxCrashAttempts)
+	if err != nil {
+		return nil, fmt.Errorf("store: sweep: %w", err)
+	}
+	swept, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (SweptRun, error) {
+		var sr SweptRun
+		var st string
+		err := r.Scan(&sr.NodeRunID, &sr.TenantID, &sr.ExecutionID, &st)
+		sr.NewStatus = planner.Status(st)
+		return sr, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: sweep: %w", err)
+	}
+	var errs []error
+	replanned := map[uuid.UUID]bool{}
+	for _, sr := range swept {
+		if sr.NewStatus != planner.StatusInterrupted || replanned[sr.ExecutionID] {
+			continue
+		}
+		replanned[sr.ExecutionID] = true
+		errs = append(errs, s.Replan(ctx, sr.TenantID, sr.ExecutionID, plan))
+	}
+	return swept, errors.Join(errs...)
+}
+
+// CancelExecution requests cancellation: queued runs are cancelled at once,
+// running ones see the flag on their next heartbeat. The execution finishes
+// as cancelled once nothing is running.
+func (s *Store) CancelExecution(ctx context.Context, tenantID, executionID uuid.UUID, plan PlanFunc) error {
+	return s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockExecution(ctx, executionID); err != nil {
+			return fmt.Errorf("store: lock execution: %w", err)
+		}
+		n, err := q.RequestCancel(ctx, executionID)
+		if err != nil {
+			return fmt.Errorf("store: cancel: %w", err)
+		}
+		if n == 0 {
+			return ErrExecutionFinished
+		}
+		if err := q.CancelQueuedNodeRuns(ctx, executionID); err != nil {
+			return fmt.Errorf("store: cancel queued runs: %w", err)
+		}
+		return replan(ctx, q, executionID, plan)
+	})
+}
+
+// Replan runs the planner for an execution and applies its actions.
+func (s *Store) Replan(ctx context.Context, tenantID, executionID uuid.UUID, plan PlanFunc) error {
+	return s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockExecution(ctx, executionID); err != nil {
+			return fmt.Errorf("store: lock execution: %w", err)
+		}
+		return replan(ctx, q, executionID, plan)
+	})
+}
+
+// replan must be called with the execution row locked.
+func replan(ctx context.Context, q *sqlcgen.Queries, executionID uuid.UUID, plan PlanFunc) error {
+	exec, err := q.LockExecution(ctx, executionID) // re-entrant within the transaction
+	if err != nil {
+		return fmt.Errorf("store: lock execution: %w", err)
+	}
+	if exec.Status != "running" {
+		return nil
+	}
+	rows, err := q.LoadRunStates(ctx, executionID)
+	if err != nil {
+		return fmt.Errorf("store: load run states: %w", err)
+	}
+	st := planner.State{Runs: make(map[planner.RunKey]planner.Run, len(rows)), Cancelled: exec.CancelRequestedAt.Valid}
+	for _, r := range rows {
+		run := planner.Run{Status: planner.Status(r.Status), LoopDone: r.LoopDone}
+		if err := json.Unmarshal(r.ItemCounts, &run.Items); err != nil {
+			return fmt.Errorf("store: decode item counts: %w", err)
+		}
+		st.Runs[planner.RunKey{NodeID: r.NodeID, Scope: r.Scope}] = run
+	}
+
+	ref := ExecutionRef{ID: exec.ID, TenantID: exec.TenantID, WorkflowID: exec.WorkflowID, VersionID: exec.VersionID}
+	actions, err := plan(ctx, ref, st)
+	if err != nil {
+		return fmt.Errorf("store: plan: %w", err)
+	}
+	return applyActions(ctx, q, ref, actions)
+}
+
+// inputRef is the persisted form of planner.InputRef in node_runs.inputs.
+type inputRef struct {
+	Port      string `json:"port"`
+	FromNode  string `json:"fromNode"`
+	FromScope string `json:"fromScope"`
+	FromPort  string `json:"fromPort"`
+	Items     int    `json:"items"`
+}
+
+func applyActions(ctx context.Context, q *sqlcgen.Queries, exec ExecutionRef, actions []planner.Action) error {
+	for _, a := range actions {
+		switch a := a.(type) {
+		case planner.Enqueue:
+			if err := insertRun(ctx, q, exec, a.Key, a.Inputs, a.Iteration, a.Idempotent, planner.StatusQueued); err != nil {
+				return err
+			}
+		case planner.Skip:
+			if err := insertRun(ctx, q, exec, a.Key, a.Inputs, 0, true, planner.StatusSkipped); err != nil {
+				return err
+			}
+		case planner.Finish:
+			var errJSON []byte
+			if a.Reason != "" {
+				errJSON, _ = json.Marshal(map[string]string{"code": "stalled", "message": a.Reason})
+			}
+			if err := q.FinishExecution(ctx, sqlcgen.FinishExecutionParams{ID: exec.ID, Status: string(a.Status), Error: errJSON}); err != nil {
+				return fmt.Errorf("store: finish execution: %w", err)
+			}
+		default:
+			return fmt.Errorf("store: unknown planner action %T", a)
+		}
+	}
+	return nil
+}
+
+func insertRun(ctx context.Context, q *sqlcgen.Queries, exec ExecutionRef, key planner.RunKey, inputs []planner.InputRef, iteration int, idempotent bool, status planner.Status) error {
+	refs := make([]inputRef, len(inputs))
+	for i, in := range inputs {
+		refs[i] = inputRef{Port: in.Port, FromNode: in.From.NodeID, FromScope: in.From.Scope, FromPort: in.FromPort, Items: in.Items}
+	}
+	inputsJSON, err := json.Marshal(refs)
+	if err != nil {
+		return err
+	}
+	var finished pgtype.Timestamptz
+	if status == planner.StatusSkipped {
+		finished = pgtype.Timestamptz{Time: time.Now(), Valid: true}
+	}
+	err = q.InsertNodeRun(ctx, sqlcgen.InsertNodeRunParams{
+		ID: uuid.Must(uuid.NewV7()), TenantID: exec.TenantID, ExecutionID: exec.ID,
+		NodeID: key.NodeID, Scope: key.Scope, Iteration: int32(iteration), Status: string(status), //nolint:gosec // iteration is bounded by maxIterations
+		Idempotent: idempotent, Inputs: inputsJSON, FinishedAt: finished,
+	})
+	if err != nil {
+		return fmt.Errorf("store: insert node run %s@%q: %w", key.NodeID, key.Scope, err)
+	}
+	return nil
+}
+
+func insertOutputs(ctx context.Context, q *sqlcgen.Queries, tenantID, runID uuid.UUID, outputs []Output) error {
+	for _, o := range outputs {
+		items := o.Items
+		if len(items) == 0 {
+			items = json.RawMessage(`[]`)
+		}
+		if err := q.InsertNodeRunOutput(ctx, sqlcgen.InsertNodeRunOutputParams{
+			NodeRunID: runID, Port: o.Port, TenantID: tenantID,
+			ItemCount: int32(o.Count), SizeBytes: int32(len(items)), Items: items, //nolint:gosec // bounded by MaxPortBytes
+		}); err != nil {
+			return fmt.Errorf("store: insert output %q: %w", o.Port, err)
+		}
+	}
+	return nil
+}
+
+func checkOutputs(outputs []Output) error {
+	for _, o := range outputs {
+		if len(o.Items) > MaxPortBytes {
+			return fmt.Errorf("%w: port %q has %d bytes (limit %d)", ErrOutputTooLarge, o.Port, len(o.Items), MaxPortBytes)
+		}
+		if o.Count < 0 {
+			return fmt.Errorf("store: negative item count on port %q", o.Port)
+		}
+	}
+	return nil
+}
+
+func pgUUID(u uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: u, Valid: true} }
+
+func nullJSON(b json.RawMessage) []byte {
+	if len(b) == 0 {
+		return nil
+	}
+	return b
+}

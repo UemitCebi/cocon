@@ -1,7 +1,7 @@
 ---
 title: store module
 status: current
-summary: Postgres access — connection pool, tenant-scoped transactions with RLS, embedded migrations, sqlc queries.
+summary: Postgres access — tenant-scoped transactions with RLS, migrations, workflows/versions, executions and the node run queue.
 related_code:
   - internal/store
   - deploy/postgres/init
@@ -23,6 +23,8 @@ Package `github.com/UemitCebi/cocon/internal/store`; generated queries in `…/i
 
 
 - `store.go` — `Open`, `Store.InTenant` (sets `app.tenant_id` for the transaction), `Store.Admin` (no tenant, for installation-level tables).
+- `workflows.go` — `CreateWorkflow`, `SaveVersion` (content-addressed, idempotent), `LoadDefinition`, `SetTenantCap`, read helpers.
+- `executions.go` — execution lifecycle and queue: `StartExecution`, `ClaimNodeRuns`, `Heartbeat`, `CompleteNodeRun`, `RetryNodeRun`, `SweepExpired`, `CancelExecution`, `Replan`.
 - `migrate.go` — `Migrator` over embedded `migrations/*.sql` (goose provider API).
 - `migrations/` — SQL migrations, numbered `NNNNN_name.sql`, with `-- +goose Up/Down`.
 - `queries/` — SQL for sqlc; `sqlcgen/` is generated (`task generate`), never edit it.
@@ -30,14 +32,21 @@ Package `github.com/UemitCebi/cocon/internal/store`; generated queries in `…/i
 
 ## Interfaces / contracts
 
-- Two database roles: the **owner** (runs migrations, owns tables) and **`cocon_app`** (the application; `NOBYPASSRLS`, not superuser). The app must never connect as the owner or a superuser — RLS would be bypassed.
+- Three database roles (`deploy/postgres/init/01-roles.sql`):
+  - **`cocon_owner`** owns the schema and runs migrations. Not a superuser, so `FORCE ROW LEVEL SECURITY` binds it too.
+  - **`cocon_app`** is the application (`NOBYPASSRLS`).
+  - **`cocon_queue`** (`NOLOGIN`, `BYPASSRLS`) owns only the `SECURITY DEFINER` functions `claim_node_runs` and `sweep_expired_node_runs`, which must see all tenants. `cocon_app` may only execute them. Role attributes are not inherited, so membership of `cocon_owner` in `cocon_queue` does not give the owner `BYPASSRLS`.
+- **Every state change of an execution** (complete, cancel, replan) locks the execution row first and plans inside the same transaction. Without the lock, two branches finishing together can both miss the Merge (verified by a mutation test).
+- **Fencing:** completing, retrying or heartbeating requires the current `lease_token`; otherwise `ErrLeaseLost`.
+- **Planning** is injected as `PlanFunc` (the caller resolves the compiled graph for the version); the store loads run states, calls it and applies `Enqueue`/`Skip`/`Finish`.
 - Every tenant-scoped table: `tenant_id uuid NOT NULL`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, policy `tenant_id = app_current_tenant()` for `USING` and `WITH CHECK`.
 - `app_current_tenant()` returns NULL when no tenant is set, so queries outside `InTenant` see no tenant rows.
 - Migration 00001 sets default privileges so tables created by the owner are granted to `cocon_app` automatically.
 
 ## Gotchas
 
-- The `cocon_app` role must exist **before** migrating (the init script creates it in Compose and tests).
+- All three roles must exist **before** migrating (the init script creates them in Compose and tests). Local volumes created before this change need `task reset`.
+- `claim_node_runs` and `sweep_expired_node_runs` return `SETOF` rows that sqlc cannot type, so they are called with hand-written pgx queries.
 - `set_config(..., true)` is transaction-local; pooled connections never leak tenant context across requests.
 - Superusers bypass RLS even with `FORCE` — never use one as the app role.
 - Close the `Migrator` explicitly (`defer func() { _ = m.Close() }()`); it holds its own `database/sql` connection separate from the pgx pool.

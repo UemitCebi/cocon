@@ -8,7 +8,58 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+type Execution struct {
+	ID                uuid.UUID          `json:"id"`
+	TenantID          uuid.UUID          `json:"tenant_id"`
+	WorkflowID        uuid.UUID          `json:"workflow_id"`
+	VersionID         string             `json:"version_id"`
+	Mode              string             `json:"mode"`
+	Status            string             `json:"status"`
+	RetryOf           pgtype.UUID        `json:"retry_of"`
+	Vars              []byte             `json:"vars"`
+	Error             []byte             `json:"error"`
+	CancelRequestedAt pgtype.Timestamptz `json:"cancel_requested_at"`
+	CreatedAt         time.Time          `json:"created_at"`
+	FinishedAt        pgtype.Timestamptz `json:"finished_at"`
+}
+
+type NodeRun struct {
+	ID           uuid.UUID          `json:"id"`
+	TenantID     uuid.UUID          `json:"tenant_id"`
+	ExecutionID  uuid.UUID          `json:"execution_id"`
+	NodeID       string             `json:"node_id"`
+	Scope        string             `json:"scope"`
+	Iteration    int32              `json:"iteration"`
+	Status       string             `json:"status"`
+	Idempotent   bool               `json:"idempotent"`
+	LoopDone     bool               `json:"loop_done"`
+	Attempt      int32              `json:"attempt"`
+	CrashAttempt int32              `json:"crash_attempt"`
+	AvailableAt  time.Time          `json:"available_at"`
+	LeaseToken   pgtype.UUID        `json:"lease_token"`
+	LeaseUntil   pgtype.Timestamptz `json:"lease_until"`
+	WorkerID     pgtype.Text        `json:"worker_id"`
+	Inputs       []byte             `json:"inputs"`
+	State        []byte             `json:"state"`
+	OutputSource pgtype.UUID        `json:"output_source"`
+	Error        []byte             `json:"error"`
+	AttemptsLog  []byte             `json:"attempts_log"`
+	CreatedAt    time.Time          `json:"created_at"`
+	StartedAt    pgtype.Timestamptz `json:"started_at"`
+	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
+}
+
+type NodeRunOutput struct {
+	NodeRunID uuid.UUID `json:"node_run_id"`
+	Port      string    `json:"port"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	ItemCount int32     `json:"item_count"`
+	SizeBytes int32     `json:"size_bytes"`
+	Items     []byte    `json:"items"`
+}
 
 type Project struct {
 	ID        uuid.UUID `json:"id"`
@@ -18,8 +69,30 @@ type Project struct {
 }
 
 type Tenant struct {
-	ID        uuid.UUID `json:"id"`
-	Slug      string    `json:"slug"`
-	Name      string    `json:"name"`
-	CreatedAt time.Time `json:"created_at"`
+	ID                 uuid.UUID   `json:"id"`
+	Slug               string      `json:"slug"`
+	Name               string      `json:"name"`
+	CreatedAt          time.Time   `json:"created_at"`
+	MaxRunningNodeRuns pgtype.Int4 `json:"max_running_node_runs"`
+}
+
+type Workflow struct {
+	ID                 uuid.UUID   `json:"id"`
+	TenantID           uuid.UUID   `json:"tenant_id"`
+	ProjectID          uuid.UUID   `json:"project_id"`
+	Name               string      `json:"name"`
+	PublishedVersionID pgtype.Text `json:"published_version_id"`
+	CreatedAt          time.Time   `json:"created_at"`
+	UpdatedAt          time.Time   `json:"updated_at"`
+}
+
+type WorkflowVersion struct {
+	WorkflowID uuid.UUID   `json:"workflow_id"`
+	ID         string      `json:"id"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	ParentID   pgtype.Text `json:"parent_id"`
+	Kind       string      `json:"kind"`
+	Definition []byte      `json:"definition"`
+	Message    pgtype.Text `json:"message"`
+	CreatedAt  time.Time   `json:"created_at"`
 }

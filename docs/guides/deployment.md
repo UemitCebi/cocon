@@ -18,8 +18,8 @@ docker build --build-arg VERSION=$(git describe --tags --always) \
 
 ## Run order
 
-1. Postgres 18+ with the `cocon_app` role (`deploy/postgres/init/01-roles.sql`; set a real password).
-2. `cocon migrate up` with `COCON_MIGRATION_DATABASE_URL` pointing at the schema owner.
+1. Postgres 18+ with the roles `cocon_owner`, `cocon_app` and `cocon_queue` and `public` owned by `cocon_owner` (`deploy/postgres/init/01-roles.sql`, run once as a superuser; set real passwords).
+2. `cocon migrate up` with `COCON_MIGRATION_DATABASE_URL` pointing at `cocon_owner`.
 3. `cocon serve --role=...` with `COCON_DATABASE_URL` pointing at `cocon_app`.
 
 `compose.yaml` wires exactly this order for local use. Probes: `/healthz`

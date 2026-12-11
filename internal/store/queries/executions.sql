@@ -1,0 +1,81 @@
+-- name: CreateWorkflow :exec
+INSERT INTO workflows (id, tenant_id, project_id, name) VALUES ($1, $2, $3, $4);
+
+-- name: InsertWorkflowVersion :exec
+-- Content-addressed: saving identical content again is a no-op.
+INSERT INTO workflow_versions (workflow_id, id, tenant_id, parent_id, kind, definition, message)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (workflow_id, id) DO NOTHING;
+
+-- name: GetWorkflowVersion :one
+SELECT * FROM workflow_versions WHERE workflow_id = $1 AND id = $2;
+
+-- name: InsertExecution :exec
+INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars)
+VALUES ($1, $2, $3, $4, $5, 'running', $6);
+
+-- name: GetExecution :one
+SELECT * FROM executions WHERE id = $1;
+
+-- name: LockExecution :one
+-- Serializes all state changes of one execution (ENGINE.md §5.3).
+SELECT id, tenant_id, workflow_id, version_id, status, cancel_requested_at
+FROM executions WHERE id = $1 FOR UPDATE;
+
+-- name: FinishExecution :exec
+UPDATE executions SET status = $2, error = $3, finished_at = clock_timestamp()
+WHERE id = $1 AND status = 'running';
+
+-- name: RequestCancel :execrows
+UPDATE executions SET cancel_requested_at = clock_timestamp()
+WHERE id = $1 AND status = 'running' AND cancel_requested_at IS NULL;
+
+-- name: CancelQueuedNodeRuns :exec
+UPDATE node_runs SET status = 'cancelled', finished_at = clock_timestamp()
+WHERE execution_id = $1 AND status = 'queued';
+
+-- name: InsertNodeRun :exec
+INSERT INTO node_runs (id, tenant_id, execution_id, node_id, scope, iteration, status, idempotent, inputs, started_at, finished_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
+
+-- name: InsertNodeRunOutput :exec
+INSERT INTO node_run_outputs (node_run_id, port, tenant_id, item_count, size_bytes, items)
+VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: GetNodeRun :one
+SELECT * FROM node_runs WHERE id = $1;
+
+-- name: GetNodeRunOutput :one
+-- Follows output_source so retried executions reuse earlier outputs.
+SELECT o.* FROM node_runs nr
+JOIN node_run_outputs o ON o.node_run_id = coalesce(nr.output_source, nr.id)
+WHERE nr.execution_id = $1 AND nr.node_id = $2 AND nr.scope = $3 AND o.port = $4;
+
+-- name: LoadRunStates :many
+-- Everything the planner needs: status and output item counts per run.
+SELECT nr.node_id, nr.scope, nr.status, nr.loop_done,
+       coalesce(jsonb_object_agg(o.port, o.item_count) FILTER (WHERE o.port IS NOT NULL), '{}'::jsonb)::jsonb AS item_counts
+FROM node_runs nr
+LEFT JOIN node_run_outputs o ON o.node_run_id = coalesce(nr.output_source, nr.id)
+WHERE nr.execution_id = $1
+GROUP BY nr.id;
+
+-- name: CompleteNodeRun :execrows
+-- Fenced: only the worker holding the current lease may complete the run.
+UPDATE node_runs
+SET status = $3, loop_done = $4, state = $5, error = $6, finished_at = clock_timestamp(),
+    lease_token = NULL, lease_until = NULL
+WHERE id = $1 AND lease_token = $2 AND status = 'running';
+
+-- name: RetryNodeRun :execrows
+UPDATE node_runs
+SET status = 'queued', attempt = attempt + 1, available_at = $3,
+    attempts_log = attempts_log || jsonb_build_array(sqlc.arg(attempt_error)::jsonb),
+    lease_token = NULL, lease_until = NULL, worker_id = NULL
+WHERE id = $1 AND lease_token = $2 AND status = 'running';
+
+-- name: ExtendLease :one
+UPDATE node_runs nr
+SET lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::float8)
+WHERE nr.id = $1 AND nr.lease_token = $2 AND nr.status = 'running'
+RETURNING (SELECT e.cancel_requested_at IS NOT NULL FROM executions e WHERE e.id = nr.execution_id)::boolean AS cancel_requested;

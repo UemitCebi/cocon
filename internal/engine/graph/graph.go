@@ -53,6 +53,8 @@ type Node struct {
 	RunAlways bool
 	// Depth is the number of enclosing loops (0 at top level).
 	Depth int
+	// Idempotent: safe to re-run after a crash (from the node type).
+	Idempotent bool
 }
 
 // InBody reports whether n is inside the body of loop (at any nesting depth).
@@ -123,8 +125,9 @@ func (c *compiler) build(def *workflow.Definition, types workflow.TypeResolver) 
 		info, _ := types.Lookup(ref)
 		n := &Node{
 			ID: dn.ID, Name: dn.Name, Type: ref, Kind: info.Kind, Def: dn, DefIndex: i,
-			RunAlways: info.RunAlways || dn.Settings.AlwaysRun || info.Kind == workflow.KindLoop,
-			In:        map[string][]*Edge{}, Out: map[string][]*Edge{},
+			RunAlways:  info.RunAlways || dn.Settings.AlwaysRun || info.Kind == workflow.KindLoop,
+			Idempotent: info.Idempotent,
+			In:         map[string][]*Edge{}, Out: map[string][]*Edge{},
 		}
 		c.nodes = append(c.nodes, n)
 		c.g.byID[n.ID] = n

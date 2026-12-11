@@ -14,8 +14,9 @@ import (
 	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
 )
 
-// setup starts Postgres, applies migrations as the owner and returns a Store
-// connected as cocon_app (subject to RLS), exactly like production.
+// setup starts Postgres, applies migrations as cocon_owner (not a superuser)
+// and returns a Store connected as cocon_app (subject to RLS), exactly like
+// production. The superuser is only used by the init script.
 func setup(t *testing.T) *store.Store {
 	t.Helper()
 	if testing.Short() {
@@ -35,10 +36,11 @@ func setup(t *testing.T) *store.Store {
 	if err != nil {
 		t.Fatalf("start postgres: %v", err)
 	}
-	ownerURL, err := ctr.ConnectionString(ctx, "sslmode=disable")
+	superURL, err := ctr.ConnectionString(ctx, "sslmode=disable")
 	if err != nil {
 		t.Fatal(err)
 	}
+	ownerURL := withUser(t, superURL, "cocon_owner")
 
 	m, err := store.NewMigrator(ownerURL)
 	if err != nil {
@@ -49,14 +51,23 @@ func setup(t *testing.T) *store.Store {
 		t.Fatalf("migrate up: %v", err)
 	}
 
-	u, _ := url.Parse(ownerURL)
-	u.User = url.UserPassword("cocon_app", "cocon_app")
-	st, err := store.Open(ctx, u.String())
+	st, err := store.Open(ctx, withUser(t, superURL, "cocon_app"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(st.Close)
 	return st
+}
+
+// withUser swaps the credentials in a connection URL (password = role name in tests).
+func withUser(t *testing.T, raw, role string) string {
+	t.Helper()
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.UserPassword(role, role)
+	return u.String()
 }
 
 func createTenant(t *testing.T, st *store.Store, slug string) uuid.UUID {

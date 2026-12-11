@@ -24,7 +24,7 @@ services:
     command: ["migrate", "up"]
     environment:
       COCON_DATABASE_URL: postgres://cocon_app:cocon_app@postgres:5432/cocon?sslmode=disable
-      COCON_MIGRATION_DATABASE_URL: postgres://cocon:cocon@postgres:5432/cocon?sslmode=disable
+      COCON_MIGRATION_DATABASE_URL: postgres://cocon_owner:cocon_owner@postgres:5432/cocon?sslmode=disable
     depends_on:
       postgres:
         condition: service_healthy

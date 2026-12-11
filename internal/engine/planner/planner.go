@@ -82,6 +82,8 @@ type Enqueue struct {
 	// Iteration is the 1-based iteration a Loop node run handles (0 otherwise).
 	// Iteration 1 receives the loop's main input; later ones the continue items.
 	Iteration int
+	// Idempotent is copied from the node type; the crash sweeper uses it.
+	Idempotent bool
 }
 
 // Skip records a node run that does not execute because it has no input
@@ -195,7 +197,7 @@ func (p *planner) planNode(n *graph.Node, scope string) bool {
 		p.actions = append(p.actions, Skip{Key: key, Inputs: inputs})
 	} else {
 		p.runs[key] = Run{Status: StatusQueued}
-		p.actions = append(p.actions, Enqueue{Key: key, Inputs: inputs})
+		p.actions = append(p.actions, Enqueue{Key: key, Inputs: inputs, Idempotent: n.Idempotent})
 	}
 	return true
 }
@@ -212,7 +214,7 @@ func (p *planner) planLoop(l *graph.Node, scope string) bool {
 		}
 		key := RunKey{l.ID, IterScope(scope, l.ID, 1)}
 		p.runs[key] = Run{Status: StatusQueued}
-		p.actions = append(p.actions, Enqueue{Key: key, Inputs: inputs, Iteration: 1})
+		p.actions = append(p.actions, Enqueue{Key: key, Inputs: inputs, Iteration: 1, Idempotent: l.Idempotent})
 		return true
 	}
 	if last.Status != StatusSucceeded || last.LoopDone {
@@ -228,7 +230,7 @@ func (p *planner) planLoop(l *graph.Node, scope string) bool {
 	}
 	key := RunKey{l.ID, IterScope(scope, l.ID, k+1)}
 	p.runs[key] = Run{Status: StatusQueued}
-	p.actions = append(p.actions, Enqueue{Key: key, Inputs: inputs, Iteration: k + 1})
+	p.actions = append(p.actions, Enqueue{Key: key, Inputs: inputs, Iteration: k + 1, Idempotent: l.Idempotent})
 	return true
 }
 
