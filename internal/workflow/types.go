@@ -54,6 +54,9 @@ type TypeInfo struct {
 	// RunAlways selects run policy Always: the node runs even with zero input
 	// items (e.g. Merge, Aggregate). Default is AnyItems: skipped without items.
 	RunAlways bool
+	// Idempotent: re-running after a crash is safe, so an expired lease is
+	// requeued; otherwise the run is marked interrupted (ADR 0005).
+	Idempotent bool
 }
 
 // TypeResolver looks up node types by reference.

@@ -37,7 +37,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 
 const createTenant = `-- name: CreateTenant :one
 INSERT INTO tenants (id, slug, name) VALUES ($1, $2, $3)
-RETURNING id, slug, name, created_at
+RETURNING id, slug, name, created_at, max_running_node_runs
 `
 
 type CreateTenantParams struct {
@@ -54,12 +54,13 @@ func (q *Queries) CreateTenant(ctx context.Context, arg CreateTenantParams) (Ten
 		&i.Slug,
 		&i.Name,
 		&i.CreatedAt,
+		&i.MaxRunningNodeRuns,
 	)
 	return i, err
 }
 
 const getTenantBySlug = `-- name: GetTenantBySlug :one
-SELECT id, slug, name, created_at FROM tenants WHERE slug = $1
+SELECT id, slug, name, created_at, max_running_node_runs FROM tenants WHERE slug = $1
 `
 
 func (q *Queries) GetTenantBySlug(ctx context.Context, slug string) (Tenant, error) {
@@ -70,6 +71,7 @@ func (q *Queries) GetTenantBySlug(ctx context.Context, slug string) (Tenant, err
 		&i.Slug,
 		&i.Name,
 		&i.CreatedAt,
+		&i.MaxRunningNodeRuns,
 	)
 	return i, err
 }

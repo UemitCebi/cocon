@@ -349,7 +349,7 @@ func TestResumeAfterCrash(t *testing.T) {
 		{NodeID: "l", Scope: "l#1"}: {Status: planner.StatusSucceeded, Items: map[string]int{"loop": 1}},
 		{NodeID: "x", Scope: "l#1"}: {Status: planner.StatusSucceeded, Items: map[string]int{"main": 1}},
 	}})
-	want := planner.Enqueue{Key: planner.RunKey{NodeID: "l", Scope: "l#2"}, Iteration: 2,
+	want := planner.Enqueue{Key: planner.RunKey{NodeID: "l", Scope: "l#2"}, Iteration: 2, Idempotent: true,
 		Inputs: []planner.InputRef{{Port: "continue", From: planner.RunKey{NodeID: "x", Scope: "l#1"}, FromPort: "main", Items: 1}}}
 	if len(actions) != 1 || !reflect.DeepEqual(actions[0], want) {
 		t.Fatalf("got %+v\nwant %+v", actions, want)

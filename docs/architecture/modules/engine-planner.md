@@ -27,7 +27,7 @@ Package `github.com/UemitCebi/cocon/internal/engine/planner`.
 ## Interfaces / contracts
 
 - **Input:** for every existing node run its status, output item counts per port, and for Loop runs whether it emitted `done`. Plus the execution's cancel flag.
-- **Enqueue** creates a run with input references (port, source run, source port, item count), grouped by input port and in connection order. Loop runs carry their 1-based `Iteration`.
+- **Enqueue** creates a run with input references (port, source run, source port, item count), grouped by input port and in connection order. Loop runs carry their 1-based `Iteration`; `Idempotent` (from the node type) tells the crash sweeper whether to requeue or interrupt.
 - **Skip** records a dead-path run (no input items, run policy `AnyItems`). Skips are applied within the same `Plan` call, so a whole dead path is skipped at once.
 - **Finish** is returned only when no run is queued or running: `cancelled` if the execution was cancelled, `failed` if any run failed or was interrupted, else `succeeded`. If something can never run although nothing is active, it returns `failed` with a `Reason` — that indicates a bug or corrupted state, never success.
 - After a failure or cancel, nothing new is enqueued; runs already queued or running may finish.
