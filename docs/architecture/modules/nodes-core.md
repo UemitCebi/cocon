@@ -12,12 +12,13 @@ related_code:
 
 The built-in, dependency-free node types ([engine design §8](../../ENGINE.md)).
 `core.All()` returns them for registration. Nodes that need expressions
-(IF, Switch, Filter) follow with the expression step.
+(IF, Switch, Filter) live in `flow.go`.
 
 ## Key files
 
 - `core.go` — `manualTrigger`, `noop`, `set`, `merge`, `splitOut`, `aggregate`, `stopAndError`, `wait`.
 - `loop.go` — `loop` (Loop Over Items).
+- `flow.go` — `if`, `filter`, `switch`.
 - `core_test.go` — unit tests via `pkg/sdk/sdktest`.
 
 ## Interfaces / contracts
@@ -31,6 +32,9 @@ The built-in, dependency-free node types ([engine design §8](../../ENGINE.md)).
 | `core.splitOut@1` | `field` | Array field → one item per element. |
 | `core.aggregate@1` | `field` (default `items`) | All items → one item `{field: [...]}`. `RunAlways`. |
 | `core.loop@1` | `batchSize` (1), `maxIterations` (10000) | Ports in `main`, `continue`; out `loop`, `done`. State `{pending, collected}` between iterations. `RunAlways`. |
+| `core.if@1` | `condition` (boolean) | Outputs `true`, `false`; `continue` errors go to `false`. |
+| `core.filter@1` | `condition` (boolean) | Outputs `main`, `discarded`; `continue` errors go to `discarded`. |
+| `core.switch@1` | `rules` `[{output, condition}]`, `allMatching` (false) | One output per rule (names are literals) plus `fallback`; first match wins unless `allMatching`. |
 | `core.stopAndError@1` | `message` | Fails permanently. |
 | `core.wait@1` | `seconds` (≤ 60) | In-process; durable waits come in slice 2. |
 
@@ -39,3 +43,4 @@ All core nodes are idempotent.
 ## Gotchas
 
 - Loop state is persisted JSON: decode it with `sdk.DecodeJSON` (large IDs).
+- Conditions are strict booleans ([ADR 0016](../../decisions/0016-expression-semantics.md)); a string `"true"` is an error.

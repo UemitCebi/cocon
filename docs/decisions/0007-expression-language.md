@@ -22,6 +22,10 @@ We will use `github.com/expr-lang/expr` for parameter expressions, compiled once
 - Fast, side-effect free, memory-safe, typed; good fit with port schemas.
 - Users familiar with n8n's JavaScript expressions must learn a slightly different syntax; documentation and editor autocomplete must compensate.
 
+## Notes
+
+- Embedding, context, number conversion and error rules: [ADR 0016](0016-expression-semantics.md).
+
 ## Alternatives considered
 
 - **goja (JavaScript)** — familiar, but slower and needs sandboxing for every expression.

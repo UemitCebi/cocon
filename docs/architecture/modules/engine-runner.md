@@ -24,7 +24,7 @@ role and the sweeper in the `scheduler` role (`all` runs both).
 
 ## Interfaces / contracts
 
-- **Start:** the only `core.manualTrigger` is used unless a trigger node is named. Input object → 1 item, array of objects → n items, anything else `ErrInvalidInput`.
+- **Start:** `settings.vars` are stored on the execution. The only `core.manualTrigger` is used unless a trigger node is named. Input object → 1 item, array of objects → n items, anything else `ErrInvalidInput`.
 - **Worker loop:** claims up to free slots whenever notified (`LISTEN cocon_node_runs`), a slot frees, or every `PollInterval`. Defaults: concurrency 16, lease 30s, poll 2s, tenant cap 32, node timeout 5m.
 - **Per run:** load run context → build input → execute with timeout (`settings.timeout` or default) → commit. A heartbeat every lease/3 renews the lease; it cancels the node when the execution is cancelled or the lease is lost (the result is then discarded).
 - **Errors:** retryable and attempts left (`settings.retry`) → requeued with backoff (exponential ±20% jitter, or `fixed`; capped by `maxDelay`, default 1m). Otherwise `onError`: `stop` fails the run, `continue`/`errorOutput` emit one error item on `main`/`error`. Timeouts are retryable; panics are recovered as permanent errors.
@@ -33,5 +33,5 @@ role and the sweeper in the `scheduler` role (`all` runs both).
 
 ## Gotchas
 
-- `Param` returns literal parameters until the expression step lands; nodes must still call it per item.
+- `Param` evaluates the node's compiled parameters (from the graph) against item `i` of the first input port; item JSON is normalized once per item (lazily, goroutine-safe). Evaluation errors are permanent.
 - Input lineage is cleared on load: stored lineage refers to the producer's inputs, not the consumer's.

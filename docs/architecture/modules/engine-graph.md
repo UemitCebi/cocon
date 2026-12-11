@@ -25,6 +25,7 @@ Package `github.com/UemitCebi/cocon/internal/engine/graph`.
 
 - `Graph.Nodes` is in deterministic topological order over forward edges; ties are broken by definition order. `Node.Order` is the index.
 - `Node.In[port]` / `Node.Out[port]` list edges in definition connection order — this is the fan-in concatenation order ([ADR 0013](../../decisions/0013-graph-execution-semantics.md)).
+- `Graph.Settings` carries the workflow settings; `Node.Params` holds the compiled parameters ([expression](expression.md), compiled once per version with the workflow time zone).
 - `Node.RunAlways` combines the type's run policy, the node's `alwaysRun` setting and Loop nodes (always run); `Node.Depth` is the number of enclosing loops (used to resolve scopes); `Node.Idempotent` comes from the node type.
 - Edges into a Loop node's `continue` port are back-edges (`Edge.Back`); every other cycle is an error.
 - **Loop body** = all nodes reachable over forward edges from the loop's `loop` port. `Node.Loop` is the innermost enclosing loop (its iteration scope); `Loop.Body` lists the body in topological order.
