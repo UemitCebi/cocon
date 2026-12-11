@@ -25,6 +25,8 @@ Package `github.com/UemitCebi/cocon/internal/store`; generated queries in `…/i
 - `store.go` — `Open`, `Store.InTenant` (sets `app.tenant_id` for the transaction), `Store.Admin` (no tenant, for installation-level tables).
 - `workflows.go` — `CreateWorkflow`, `SaveVersion` (content-addressed, idempotent), `LoadDefinition`, `SetTenantCap`, read helpers.
 - `executions.go` — execution lifecycle and queue: `StartExecution`, `ClaimNodeRuns`, `Heartbeat`, `CompleteNodeRun`, `RetryNodeRun`, `SweepExpired`, `CancelExecution`, `Replan`.
+- `worker.go` — what a worker needs per claim: `LoadRunContext` (run, execution, input refs, previous loop iteration's state), `LoadOutputItems` (follows `output_source`), `ListenNodeRuns` (reconnecting `LISTEN cocon_node_runs`, coalesced wake-ups).
+- `storetest/` — test helpers: `Setup` starts Postgres 18 in a container, creates the roles, migrates as `cocon_owner` and connects as `cocon_app`; `Tenant`, `Project`, `WithUser`.
 - `migrate.go` — `Migrator` over embedded `migrations/*.sql` (goose provider API).
 - `migrations/` — SQL migrations, numbered `NNNNN_name.sql`, with `-- +goose Up/Down`.
 - `queries/` — SQL for sqlc; `sqlcgen/` is generated (`task generate`), never edit it.
@@ -38,6 +40,7 @@ Package `github.com/UemitCebi/cocon/internal/store`; generated queries in `…/i
   - **`cocon_queue`** (`NOLOGIN`, `BYPASSRLS`) owns only the `SECURITY DEFINER` functions `claim_node_runs` and `sweep_expired_node_runs`, which must see all tenants. `cocon_app` may only execute them. Role attributes are not inherited, so membership of `cocon_owner` in `cocon_queue` does not give the owner `BYPASSRLS`.
 - **Every state change of an execution** (complete, cancel, replan) locks the execution row first and plans inside the same transaction. Without the lock, two branches finishing together can both miss the Merge (verified by a mutation test).
 - **Fencing:** completing, retrying or heartbeating requires the current `lease_token`; otherwise `ErrLeaseLost`.
+- **Results:** `CompleteNodeRun` stores `Result` as `succeeded`, `failed` or `cancelled` (`Result.Cancelled`, for runs stopped by a cancel request). A port above `MaxPortBytes` (16 MB) returns `ErrOutputTooLarge` without committing.
 - **Planning** is injected as `PlanFunc` (the caller resolves the compiled graph for the version); the store loads run states, calls it and applies `Enqueue`/`Skip`/`Finish`.
 - Every tenant-scoped table: `tenant_id uuid NOT NULL`, `ENABLE` + `FORCE ROW LEVEL SECURITY`, policy `tenant_id = app_current_tenant()` for `USING` and `WITH CHECK`.
 - `app_current_tenant()` returns NULL when no tenant is set, so queries outside `InTenant` see no tenant rows.

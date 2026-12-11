@@ -6,9 +6,10 @@ summary: High-level shape of the system — components and how they interact.
 
 # Architecture overview
 
-> Slice 0: only the skeleton exists (binary, API health endpoints, Postgres
-> with RLS, migrations). The target design lives in [the product spec](../SPEC.md)
-> and [the engine design](../ENGINE.md); the module index below lists what is built.
+> Slice 1 in progress: the engine runs workflows end to end (workers, sweeper,
+> core nodes); there is no API to start them yet. The target design lives in
+> [the product spec](../SPEC.md) and [the engine design](../ENGINE.md); the
+> module index below lists what is built.
 
 ## Components (planned)
 
@@ -34,3 +35,7 @@ lets the pure planner enqueue the next ready nodes → repeat until terminal.
 - [workflow](modules/workflow.md) — definition format, parsing, version IDs, structural validation.
 - [engine/graph](modules/engine-graph.md) — compiled graph: order, fan-in, loops and scopes.
 - [engine/planner](modules/engine-planner.md) — pure scheduling: enqueue, skip, finish.
+- [engine/registry](modules/engine-registry.md) — installed node types.
+- [engine/runner](modules/engine-runner.md) — start/cancel, workers, crash sweeper.
+- [nodes/core](modules/nodes-core.md) — built-in core nodes.
+- [sdk](modules/sdk.md) — public node SDK (`pkg/sdk`).

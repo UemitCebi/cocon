@@ -1,6 +1,6 @@
 # cocon
 
-> cocon (working name) is an experimental, multi-tenant workflow automation platform in the spirit of n8n: node-based workflows, durable execution, typed items, built in Go on Postgres. The project is in the spec phase; no code exists yet.
+> cocon (working name) is an experimental, multi-tenant workflow automation platform in the spirit of n8n: node-based workflows, durable execution, typed items, built in Go on Postgres. The project is in slice 1 (engine MVP): workflows run end to end on workers; API, expressions and integration nodes are in progress.
 
 This file indexes the project's documentation for AI agents and tools. Each link points to a Markdown document; agents should read the ones relevant to the task before making changes.
 
@@ -9,6 +9,10 @@ This file indexes the project's documentation for AI agents and tools. Each link
 - [cli module](docs/architecture/modules/cli.md): The cocon binary — command tree, server roles, configuration loading and logging.
 - [engine/graph module](docs/architecture/modules/engine-graph.md): Compiles a workflow definition into an immutable graph — topological order, fan-in order, loop bodies and scopes, graph validation.
 - [engine/planner module](docs/architecture/modules/engine-planner.md): Pure scheduling function — given the compiled graph and persisted run state, decides which node runs to enqueue, skip, or whether the execution finishes.
+- [engine/registry module](docs/architecture/modules/engine-registry.md): Installed node types — registration at startup, lookup by type@version for validation and execution, descriptions for the API.
+- [engine/runner module](docs/architecture/modules/engine-runner.md): Executes workflows — starting executions, the worker (claim, execute with timeout and heartbeat, retry/onError, commit) and the crash sweeper.
+- [nodes/core module](docs/architecture/modules/nodes-core.md): Built-in core nodes — manual trigger, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
+- [sdk package](docs/architecture/modules/sdk.md): Public node SDK (pkg/sdk) — the Node interface, items, input/output, error classification, per-item helper and test doubles.
 - [store module](docs/architecture/modules/store.md): Postgres access — tenant-scoped transactions with RLS, migrations, workflows/versions, executions and the node run queue.
 - [workflow module](docs/architecture/modules/workflow.md): Workflow definition format — strict parsing, canonical encoding, content-addressed version IDs, structural validation.
 - [Architecture Overview](docs/architecture/overview.md): High-level shape of the system — components and how they interact.
