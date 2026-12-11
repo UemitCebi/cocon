@@ -217,12 +217,9 @@ Durable primitives on top of this (slice 2):
 ### 6.5 Code node **[DECIDED: in slice 1]**
 Multi-tenancy makes sandboxing security-critical.
 
-| Option | Isolation | Notes |
-|---|---|---|
-| goja (JS interpreter in Go) | In-process, can interrupt CPU, **no memory limit** | Simplest, but one tenant's script can exhaust worker memory. |
-| **QuickJS compiled to WASM, run in wazero** [REC] | Separate WASM memory with hard limits, fuel/time limits, no host access unless granted | Pure Go (no cgo); the same runtime as the plugin system (§7) → one sandbox technology for everything. |
+**Decided after the slice 0 spike ([ADR 0015](decisions/0015-code-node-modernc-quickjs.md)):** `modernc.org/quickjs` (QuickJS transpiled to pure Go, no cgo), one fresh VM per invocation (~0.3 ms) with enforced memory limit, timeout and cancellation; no host access. goja was rejected (cannot limit memory), QuickJS-WASM via fastschema/qjs was rejected (memory limit not enforced for large allocations, host exposure by default). Isolation is in-process; a separate sandbox worker process is the escalation path if the threat model requires it.
 
-Slice 0 spike: compare both (startup time per invocation, throughput, memory). Code node API: `items` in, `items` out, plus `vars`, `log`, and an optional capability-checked `fetch`. No npm packages in slice 1 (curated helpers are bundled instead).
+Code node API: `items` in, `items` out, plus `vars`, `log`, and an optional capability-checked `fetch`. No npm packages in slice 1 (curated helpers are bundled instead).
 **[LATER]** Python via WASM.
 
 ### 6.6 Data retention
@@ -402,7 +399,7 @@ One binary, roles via flag: `cocon serve --role=api|worker|scheduler|all`. Slice
 | DB | PostgreSQL (latest stable, 18+), `pgx`, `sqlc`, migrations with `goose` or `atlas`, RLS, `pgvector` later |
 | Queue / durability | `node_runs` table as queue (ENGINE.md §5.1); River and DBOS Transact Go compared in a slice 0 spike |
 | Expressions | `expr-lang/expr` |
-| Sandbox | `wazero` (+ QuickJS-WASM), goja as fallback |
+| Sandbox | Code node: `modernc.org/quickjs` (ADR 0015); plugins: `wazero` (ADR 0010) |
 | CLI | `cobra` |
 | Observability | OpenTelemetry (traces per execution/node), Prometheus metrics |
 | Frontend [LATER] | SvelteKit + Svelte 5 (runes), Svelte Flow, TypeScript, typed API client generated from OpenAPI, Tailwind |
@@ -469,7 +466,7 @@ Significant decisions are recorded as ADRs in [`decisions/`](decisions/README.md
 | D5 | Durable execution via per-node checkpoints | [ADR 0005](decisions/0005-durable-execution-checkpoints.md) |
 | D6 | Typed items data model | [ADR 0006](decisions/0006-typed-items-data-model.md) |
 | D7 | Expressions with `expr-lang/expr` | [ADR 0007](decisions/0007-expression-language.md) |
-| D8 | JavaScript Code node, sandboxed (proposed, spike pending) | [ADR 0008](decisions/0008-code-node-sandbox.md) |
+| D8 | JavaScript Code node on modernc.org/quickjs, fresh VM per run | [ADR 0015](decisions/0015-code-node-modernc-quickjs.md) (supersedes 0008) |
 | D9 | Three-tier node system, WASM plugins | [ADR 0010](decisions/0010-node-tiers-wasm-plugins.md) |
 | D10/D11 | Projects, groups, roles, fork & reference | [ADR 0011](decisions/0011-access-model.md) |
 | D12 | n8n importer later | §14 |
