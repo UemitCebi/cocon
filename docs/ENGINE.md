@@ -348,7 +348,7 @@ Defined like nodes: `Type`, JSON Schema of fields (marked `secret`), optional `T
 return items.map(i => ({ json: { ...i.json, total: i.json.price * i.json.qty } }));
 ```
 - Mode `Batch` by default (whole list in, list out), `perItem` mode optional (`item` instead of `items`).
-- Sandbox interface `Sandbox.Run(ctx, code, input, Limits{MemoryMB: 64, Timeout: 5s}) (output, logs, error)`, implemented by QuickJS-WASM or goja (spike, SPEC §6.5).
+- Sandbox interface `Sandbox.Run(ctx, code, input, Limits{MemoryMB: 64, Timeout: 5s}) (output, logs, error)`, implemented with `modernc.org/quickjs`, one fresh VM per invocation ([ADR 0015](decisions/0015-code-node-modernc-quickjs.md)). User code is compiled via `new Function("items", "$vars", code)`; user errors return as data with line numbers. Reference implementation: `spikes/sandbox/`.
 - No network or filesystem in slice 1. `console.log` goes to node run logs (size-capped).
 
 ---
