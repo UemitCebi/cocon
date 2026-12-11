@@ -26,7 +26,7 @@ func newMigrateCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				defer m.Close()
+				defer func() { _ = m.Close() }()
 				return fn(cmd, m)
 			},
 		}

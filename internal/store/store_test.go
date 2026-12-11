@@ -44,7 +44,7 @@ func setup(t *testing.T) *store.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer m.Close()
+	defer func() { _ = m.Close() }()
 	if _, err := m.Up(ctx); err != nil {
 		t.Fatalf("migrate up: %v", err)
 	}
