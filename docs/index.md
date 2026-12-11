@@ -19,6 +19,9 @@ humans can use the map below.
 <!-- maat:begin (generated — edit the source docs, not this block) -->
 ### Architecture — how the system is built
 
+- [api module](architecture/modules/api.md) — HTTP API — handlers, middleware and the OpenAPI contract.
+- [cli module](architecture/modules/cli.md) — The cocon binary — command tree, server roles, configuration loading and logging.
+- [store module](architecture/modules/store.md) — Postgres access — connection pool, tenant-scoped transactions with RLS, embedded migrations, sqlc queries.
 - [Architecture Overview](architecture/overview.md) — High-level shape of the system — components and how they interact.
 
 ### Decisions — why it is built that way (ADRs)

@@ -6,9 +6,9 @@ summary: High-level shape of the system — components and how they interact.
 
 # Architecture overview
 
-> Spec phase: the system is not built yet. The authoritative design lives in
-> [the product spec](../SPEC.md) and [the engine design](../ENGINE.md); this page
-> will become the overview of what actually exists once code lands.
+> Slice 0: only the skeleton exists (binary, API health endpoints, Postgres
+> with RLS, migrations). The target design lives in [the product spec](../SPEC.md)
+> and [the engine design](../ENGINE.md); the module index below lists what is built.
 
 ## Components (planned)
 
@@ -28,4 +28,6 @@ lets the pure planner enqueue the next ready nodes → repeat until terminal.
 
 ## Module index
 
-<!-- Link to docs/architecture/modules/*.md as you add them. -->
+- [cli](modules/cli.md) — binary, commands, roles, configuration, logging.
+- [api](modules/api.md) — HTTP API and OpenAPI contract.
+- [store](modules/store.md) — Postgres access, RLS tenant scoping, migrations.

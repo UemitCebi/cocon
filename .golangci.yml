@@ -1,0 +1,16 @@
+version: "2"
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - misspell
+    - noctx
+    - nolintlint
+  exclusions:
+    paths:
+      - internal/store/sqlcgen
+formatters:
+  enable:
+    - gofmt
+    - goimports

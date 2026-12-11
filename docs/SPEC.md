@@ -398,7 +398,7 @@ One binary, roles via flag: `cocon serve --role=api|worker|scheduler|all`. Slice
 | Area | Choice |
 |---|---|
 | Language | Go (latest stable), `log/slog`, `iter`, generics |
-| HTTP | stdlib `net/http` routing (or `chi`), OpenAPI 3.1 spec-first with `oapi-codegen` |
+| HTTP | stdlib `net/http` routing, OpenAPI spec-first (`api/openapi.yaml`, 3.0.3 until a code generator is chosen) |
 | DB | PostgreSQL (latest stable, 18+), `pgx`, `sqlc`, migrations with `goose` or `atlas`, RLS, `pgvector` later |
 | Queue / durability | `node_runs` table as queue (ENGINE.md §5.1); River and DBOS Transact Go compared in a slice 0 spike |
 | Expressions | `expr-lang/expr` |

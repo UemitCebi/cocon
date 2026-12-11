@@ -6,6 +6,14 @@ summary: Environment variables the project reads, and what they do.
 
 # Environment variables
 
-| Variable | Required | Description |
-|----------|----------|-------------|
-| | | |
+All configuration is read from the environment (`internal/config`). For local
+host runs, copy `.env.example` to `.env`; Taskfile loads it.
+
+| Variable | Required | Default | Description |
+|----------|----------|---------|-------------|
+| `COCON_DATABASE_URL` | yes | — | Postgres URL for the application. Must use the `cocon_app` role (subject to RLS), never the owner or a superuser. |
+| `COCON_MIGRATION_DATABASE_URL` | no | `COCON_DATABASE_URL` | Postgres URL used by `cocon migrate`; must be the schema owner. |
+| `COCON_HTTP_ADDR` | no | `:8080` | Listen address of the API role. |
+| `COCON_LOG_LEVEL` | no | `info` | `debug`, `info`, `warn`, `error`. |
+| `COCON_LOG_FORMAT` | no | `json` | `json` or `text`. |
+| `COCON_SHUTDOWN_TIMEOUT` | no | `30s` | Grace period for in-flight requests on shutdown (Go duration). |

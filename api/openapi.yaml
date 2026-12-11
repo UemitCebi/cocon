@@ -1,0 +1,61 @@
+# cocon public API contract. Spec-first: change this file, then the handlers.
+# OpenAPI 3.0.3 for now because Go code generators (oapi-codegen) support 3.1
+# only partially; revisit when generation is introduced in slice 1.
+openapi: 3.0.3
+info:
+  title: cocon API
+  version: 0.1.0
+  description: Workflow automation engine API. All /v1 resources will be tenant-scoped.
+servers:
+  - url: http://localhost:8080
+paths:
+  /healthz:
+    get:
+      summary: Liveness probe
+      operationId: getHealthz
+      tags: [ops]
+      responses:
+        "200":
+          description: Process is alive
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+  /readyz:
+    get:
+      summary: Readiness probe (checks database)
+      operationId: getReadyz
+      tags: [ops]
+      responses:
+        "200":
+          description: Ready to serve traffic
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+        "503":
+          description: A dependency is unavailable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Status" }
+  /v1/version:
+    get:
+      summary: Build version
+      operationId: getVersion
+      tags: [ops]
+      responses:
+        "200":
+          description: Version information
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, commit]
+                properties:
+                  version: { type: string, example: v0.1.0 }
+                  commit: { type: string, example: d261894 }
+components:
+  schemas:
+    Status:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [ok, unavailable] }

@@ -8,11 +8,30 @@ summary: How to set up, run, and contribute to the project locally.
 
 ## Prerequisites
 
-<!-- Languages, runtimes, tools and versions. -->
+- Go (version from `go.mod`; with `GOTOOLCHAIN=auto` the right toolchain is downloaded automatically)
+- Docker with Compose v2
+- [Task](https://taskfile.dev) (`brew install go-task`)
+- [sqlc](https://sqlc.dev) for regenerating queries (`brew install sqlc`)
+- [golangci-lint](https://golangci-lint.run) v2 (`brew install golangci-lint`)
+- [Ma'at](../meta/maintenance.md) (`maat`) for documentation checks
 
 ## Setup
 
-<!-- Exact commands to get from a fresh clone to a running dev environment. -->
+```bash
+task up                  # Postgres + migrations + cocon in Docker, API on :8080
+curl localhost:8080/readyz
+```
+
+Running cocon on the host instead (faster edit loop):
+
+```bash
+cp .env.example .env
+docker compose up -d postgres
+task migrate
+task run
+```
+
+`task` without arguments lists all tasks.
 
 ## Everyday workflow
 
