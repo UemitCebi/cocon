@@ -1,0 +1,211 @@
+// Package core implements the built-in core nodes of slice 1 that need no
+// expressions or credentials (ENGINE.md §8).
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/UemitCebi/cocon/pkg/sdk"
+)
+
+// All returns every core node type.
+func All() []sdk.Node {
+	return []sdk.Node{ManualTrigger{}, NoOp{}, Set{}, Merge{}, Loop{}, SplitOut{}, Aggregate{}, StopAndError{}, Wait{}}
+}
+
+var (
+	main    = []sdk.Port{{Name: "main"}}
+	noPorts = []sdk.Port{}
+)
+
+func schema(s string) json.RawMessage { return json.RawMessage(s) }
+
+// ManualTrigger starts an execution with the payload given to the API: an
+// object becomes one item, an array of objects becomes one item each. The
+// engine materializes its output when starting the execution; it never runs
+// on a worker.
+type ManualTrigger struct{}
+
+func (ManualTrigger) Describe() sdk.Description {
+	return sdk.Description{Type: "core.manualTrigger", Version: 1, DisplayName: "Manual Trigger", Category: "trigger",
+		Kind: sdk.KindTrigger, Inputs: noPorts, Outputs: main, Idempotent: true}
+}
+
+func (ManualTrigger) Execute(context.Context, sdk.Input, sdk.Output) error {
+	return sdk.Permanent(errors.New("manual trigger is started by the engine, not executed"))
+}
+
+// NoOp passes all items through.
+type NoOp struct{}
+
+func (NoOp) Describe() sdk.Description {
+	return sdk.Description{Type: "core.noop", Version: 1, DisplayName: "No Operation", Category: "util",
+		Inputs: main, Outputs: main, Idempotent: true}
+}
+
+func (NoOp) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
+	for i, it := range in.Items("main") {
+		out.Emit("main", sdk.Item{JSON: it.JSON, Lineage: []sdk.ItemRef{{Port: "main", Index: i}}})
+	}
+	return nil
+}
+
+// Set assigns fields on every item. Param "fields" is an object of field
+// name → value; "keepOtherFields" (default true) keeps the existing fields.
+type Set struct{}
+
+func (Set) Describe() sdk.Description {
+	return sdk.Description{Type: "core.set", Version: 1, DisplayName: "Edit Fields (Set)", Category: "transform",
+		Inputs: main, Outputs: main, Idempotent: true,
+		Params: schema(`{"type":"object","properties":{"fields":{"type":"object"},"keepOtherFields":{"type":"boolean","default":true}}}`)}
+}
+
+func (Set) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
+	return sdk.PerItem(ctx, in, out, func(_ context.Context, in sdk.Input, i int, it sdk.Item) ([]sdk.Item, error) {
+		keep := true
+		if err := in.ParamInto("keepOtherFields", i, &keep); err != nil {
+			return nil, sdk.Permanent(err)
+		}
+		var fields map[string]any
+		if err := in.ParamInto("fields", i, &fields); err != nil {
+			return nil, sdk.Permanent(err)
+		}
+		res := map[string]any{}
+		if keep {
+			for k, v := range it.JSON {
+				res[k] = v
+			}
+		}
+		for k, v := range fields {
+			res[k] = v
+		}
+		return []sdk.Item{{JSON: res}}, nil
+	})
+}
+
+// Merge appends the items of input1, then input2. It runs even when one
+// side delivers nothing.
+type Merge struct{}
+
+func (Merge) Describe() sdk.Description {
+	return sdk.Description{Type: "core.merge", Version: 1, DisplayName: "Merge", Category: "flow",
+		Inputs: []sdk.Port{{Name: "input1"}, {Name: "input2"}}, Outputs: main, RunAlways: true, Idempotent: true,
+		Params: schema(`{"type":"object","properties":{"mode":{"enum":["append"],"default":"append"}}}`)}
+}
+
+func (Merge) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
+	for _, port := range []string{"input1", "input2"} {
+		for i, it := range in.Items(port) {
+			out.Emit("main", sdk.Item{JSON: it.JSON, Lineage: []sdk.ItemRef{{Port: port, Index: i}}})
+		}
+	}
+	return nil
+}
+
+// SplitOut turns an array field into one item per element. Objects are used
+// as the item; other values become {"<field>": value}.
+type SplitOut struct{}
+
+func (SplitOut) Describe() sdk.Description {
+	return sdk.Description{Type: "core.splitOut", Version: 1, DisplayName: "Split Out", Category: "transform",
+		Inputs: main, Outputs: main, Idempotent: true,
+		Params: schema(`{"type":"object","required":["field"],"properties":{"field":{"type":"string"}}}`)}
+}
+
+func (SplitOut) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
+	return sdk.PerItem(ctx, in, out, func(_ context.Context, in sdk.Input, i int, it sdk.Item) ([]sdk.Item, error) {
+		var field string
+		if err := in.ParamInto("field", i, &field); err != nil || field == "" {
+			return nil, sdk.Permanent(fmt.Errorf("parameter field is required"))
+		}
+		raw, ok := it.JSON[field]
+		if !ok {
+			return nil, nil
+		}
+		arr, ok := raw.([]any)
+		if !ok {
+			return nil, sdk.Permanent(fmt.Errorf("field %q is not an array", field))
+		}
+		res := make([]sdk.Item, 0, len(arr))
+		for _, v := range arr {
+			if obj, isObj := v.(map[string]any); isObj {
+				res = append(res, sdk.Item{JSON: obj})
+			} else {
+				res = append(res, sdk.Item{JSON: map[string]any{field: v}})
+			}
+		}
+		return res, nil
+	})
+}
+
+// Aggregate collects all items into one item {"<field>": [json, ...]}.
+type Aggregate struct{}
+
+func (Aggregate) Describe() sdk.Description {
+	return sdk.Description{Type: "core.aggregate", Version: 1, DisplayName: "Aggregate", Category: "transform",
+		Inputs: main, Outputs: main, RunAlways: true, Idempotent: true,
+		Params: schema(`{"type":"object","properties":{"field":{"type":"string","default":"items"}}}`)}
+}
+
+func (Aggregate) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
+	field := "items"
+	if err := in.ParamInto("field", 0, &field); err != nil {
+		return sdk.Permanent(err)
+	}
+	all := make([]any, 0, in.Count("main"))
+	lineage := make([]sdk.ItemRef, 0, in.Count("main"))
+	for i, it := range in.Items("main") {
+		all = append(all, it.JSON)
+		lineage = append(lineage, sdk.ItemRef{Port: "main", Index: i})
+	}
+	out.Emit("main", sdk.Item{JSON: map[string]any{field: all}, Lineage: lineage})
+	return nil
+}
+
+// StopAndError fails the execution with a configured message.
+type StopAndError struct{}
+
+func (StopAndError) Describe() sdk.Description {
+	return sdk.Description{Type: "core.stopAndError", Version: 1, DisplayName: "Stop and Error", Category: "flow",
+		Inputs: main, Outputs: noPorts, Idempotent: true,
+		Params: schema(`{"type":"object","properties":{"message":{"type":"string"}}}`)}
+}
+
+func (StopAndError) Execute(_ context.Context, in sdk.Input, _ sdk.Output) error {
+	msg := "workflow stopped"
+	_ = in.ParamInto("message", 0, &msg)
+	return sdk.Permanent(errors.New(msg))
+}
+
+// Wait pauses for up to 60 seconds, then passes items through. Long waits
+// become durable timers in slice 2.
+type Wait struct{}
+
+const maxWait = 60 * time.Second
+
+func (Wait) Describe() sdk.Description {
+	return sdk.Description{Type: "core.wait", Version: 1, DisplayName: "Wait", Category: "flow",
+		Inputs: main, Outputs: main, Idempotent: true,
+		Params: schema(`{"type":"object","properties":{"seconds":{"type":"number","minimum":0,"maximum":60}}}`)}
+}
+
+func (Wait) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
+	var secs float64
+	if err := in.ParamInto("seconds", 0, &secs); err != nil {
+		return sdk.Permanent(err)
+	}
+	d := time.Duration(secs * float64(time.Second))
+	if d < 0 || d > maxWait {
+		return sdk.Permanent(fmt.Errorf("seconds must be between 0 and %d", int(maxWait.Seconds())))
+	}
+	select {
+	case <-time.After(d):
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return NoOp{}.Execute(ctx, in, out)
+}
