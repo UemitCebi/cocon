@@ -37,3 +37,4 @@ and starts the requested server roles with graceful shutdown on SIGINT/SIGTERM.
 ## Gotchas
 
 - `serve` requires a reachable database at startup (fails fast).
+- Command output goes to `cmd.OutOrStdout()` via `fmt.Fprint*`; golangci-lint's errcheck ignores these writes on purpose (`.golangci.yml`).

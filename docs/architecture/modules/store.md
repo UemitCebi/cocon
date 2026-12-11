@@ -37,3 +37,4 @@ the embedded goose migrations and the sqlc-generated query layer. It does
 - The `cocon_app` role must exist **before** migrating (the init script creates it in Compose and tests).
 - `set_config(..., true)` is transaction-local; pooled connections never leak tenant context across requests.
 - Superusers bypass RLS even with `FORCE` — never use one as the app role.
+- Close the `Migrator` explicitly (`defer func() { _ = m.Close() }()`); it holds its own `database/sql` connection separate from the pgx pool.

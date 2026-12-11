@@ -31,3 +31,4 @@ operational endpoints; tenant-scoped `/v1` resources follow in slice 1.
 ## Gotchas
 
 - OpenAPI 3.0.3, not 3.1, until code generation is chosen (oapi-codegen's 3.1 support is partial).
+- Handler tests build requests with `httptest.NewRequestWithContext(t.Context(), …)`; the `noctx` linter rejects context-less requests.
