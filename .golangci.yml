@@ -1,0 +1,23 @@
+version: "2"
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - misspell
+    - noctx
+    - nolintlint
+  settings:
+    errcheck:
+      # Writing CLI output to stdout/stderr: a failed write is not actionable.
+      exclude-functions:
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+  exclusions:
+    paths:
+      - internal/store/sqlcgen
+formatters:
+  enable:
+    - gofmt
+    - goimports

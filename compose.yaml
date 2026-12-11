@@ -1,0 +1,45 @@
+# Local development stack: `task up` (or `docker compose up -d --build`).
+name: cocon
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: cocon
+      POSTGRES_USER: cocon        # superuser: owns schema, runs migrations
+      POSTGRES_PASSWORD: cocon
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql   # Postgres 18+ images keep data in a versioned subdirectory
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cocon -d cocon"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    build: .
+    command: ["migrate", "up"]
+    environment:
+      COCON_DATABASE_URL: postgres://cocon_app:cocon_app@postgres:5432/cocon?sslmode=disable
+      COCON_MIGRATION_DATABASE_URL: postgres://cocon:cocon@postgres:5432/cocon?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  cocon:
+    build: .
+    command: ["serve", "--role=all"]
+    environment:
+      COCON_DATABASE_URL: postgres://cocon_app:cocon_app@postgres:5432/cocon?sslmode=disable
+      COCON_LOG_FORMAT: text
+    ports:
+      - "8080:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:

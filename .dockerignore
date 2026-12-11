@@ -1,0 +1,11 @@
+.git
+bin
+dist
+docs
+.github
+.claude
+.cursor
+.windsurf
+.maat
+*.md
+!go.mod

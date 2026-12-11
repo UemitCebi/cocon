@@ -57,12 +57,11 @@ were updated; the reviewer confirms they are *correct*.
 
 ## Setup, build, and test commands
 
-<!-- Fill these in so agents can run the project's checks. Examples: -->
-<!--
-- Install: `...`
-- Test: `...`
-- Lint: `...`
--->
+- Start local stack: `task up` (Docker Compose: Postgres 18, migrations, cocon on :8080)
+- Test: `task test` (integration tests need Docker) · unit only: `task test:unit`
+- Lint: `task lint` · Regenerate sqlc: `task generate`
+- Docs: `task docs` (`maat sync && maat check`)
+- Git: branch per change (`feature/`, `fix/`, `docs/`, `chore/`, `spike/`), PRs into `main` — see [`docs/guides/development.md`](docs/guides/development.md).
 
 <!-- maat:begin (generated — edit the source docs, not this block) -->
 ## Documentation update protocol

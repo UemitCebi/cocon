@@ -5,6 +5,9 @@
 This file indexes the project's documentation for AI agents and tools. Each link points to a Markdown document; agents should read the ones relevant to the task before making changes.
 
 ## Architecture — how the system is built
+- [api module](docs/architecture/modules/api.md): HTTP API — handlers, middleware and the OpenAPI contract.
+- [cli module](docs/architecture/modules/cli.md): The cocon binary — command tree, server roles, configuration loading and logging.
+- [store module](docs/architecture/modules/store.md): Postgres access — connection pool, tenant-scoped transactions with RLS, embedded migrations, sqlc queries.
 - [Architecture Overview](docs/architecture/overview.md): High-level shape of the system — components and how they interact.
 
 ## Decisions — why it is built that way (ADRs)
