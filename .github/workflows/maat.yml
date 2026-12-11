@@ -1,0 +1,72 @@
+name: Ma'at
+
+# Validates that documentation stayed in sync with code on every pull request.
+# Ma'at is a single static binary, installed here with no language toolchain, so
+# this gate works regardless of what this repository is written in.
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history: staleness compares commit order, which a shallow
+          # clone cannot see.
+          fetch-depth: 0
+
+      - name: Install Ma'at
+        # Downloads a released static binary (macOS/Linux) — no Go required.
+        # MAAT_VERSION pins the version for reproducible CI; keep it in step
+        # with the `maat_version` constraint in .maat.yml. Leave it empty to
+        # track the latest release.
+        env:
+          MAAT_VERSION: "0.9.0"
+          MAAT_INSTALL_DIR: /usr/local/bin
+        run: curl -sSf https://raw.githubusercontent.com/getmaat/maat/main/scripts/install.sh | sh
+
+      - name: Run maat check
+        run: maat check --format github
+
+  # Optional: only needed if your docs consume contracts from OTHER repositories
+  # (`consumes: [{ref: owner/repo#id}]`, ADR 0014). `maat check` validates those
+  # refs offline against .maat/contracts.lock.json; this scheduled job fails when
+  # a provider has changed since the lockfile was written. Then run
+  # `maat contracts update` and commit the result. To enable it, uncomment the
+  # job below and add `schedule: [{cron: "17 6 * * *"}]` and
+  # `workflow_dispatch:` under `on:`, then guard the check job with
+  # `if: github.event_name != 'schedule'`.
+  #
+  # contracts:
+  #   if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - name: Install Ma'at
+  #       env:
+  #         MAAT_VERSION: "0.9.0"
+  #         MAAT_INSTALL_DIR: /usr/local/bin
+  #       run: curl -sSf https://raw.githubusercontent.com/getmaat/maat/main/scripts/install.sh | sh
+  #     - name: Check the contracts lockfile is current
+  #       env:
+  #         # Reads public repos and this one; private providers in other repos
+  #         # need a token with read access to them (e.g. a fine-grained PAT).
+  #         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  #       run: maat contracts update --check
+
+# Alternatively, replace the two steps above with the published composite action:
+#
+#   - uses: getmaat/maat@v0.9.0
+#     with:
+#       version: "0.9.0"   # optional; empty = latest
+#
+# or call the reusable workflow from your own workflow file:
+#
+#   jobs:
+#     maat:
+#       uses: getmaat/maat/.github/workflows/maat-check.yml@v0.9.0
+#       with:
+#         maat_version: "0.9.0"

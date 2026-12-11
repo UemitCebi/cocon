@@ -1,0 +1,32 @@
+# cocon
+
+> cocon (working name) is an experimental, multi-tenant workflow automation platform in the spirit of n8n: node-based workflows, durable execution, typed items, built in Go on Postgres. The project is in the spec phase; no code exists yet.
+
+This file indexes the project's documentation for AI agents and tools. Each link points to a Markdown document; agents should read the ones relevant to the task before making changes.
+
+## Architecture — how the system is built
+- [Architecture Overview](docs/architecture/overview.md): High-level shape of the system — components and how they interact.
+
+## Decisions — why it is built that way (ADRs)
+- [0001 Record architecture decisions](docs/decisions/0001-record-architecture-decisions.md): We will use Architecture Decision Records to document significant choices.
+- [Architecture Decision Records](docs/decisions/README.md): Index of ADRs — the append-only log of why the system is the way it is.
+
+## Guides — how to work on it
+- [Deployment guide](docs/guides/deployment.md): How the project is built and released to its environments.
+- [Development guide](docs/guides/development.md): How to set up, run, and contribute to the project locally.
+- [Testing guide](docs/guides/testing.md): How to run and write tests, and what the CI expects to be green.
+- [Troubleshooting](docs/guides/troubleshooting.md): Common failures and how to resolve them.
+
+## Reference — factual surface (config, env, API)
+- [Configuration reference](docs/reference/configuration.md): Every configuration option, its default, and its effect.
+- [Environment variables](docs/reference/environment.md): Environment variables the project reads, and what they do.
+
+## Meta — conventions and glossary
+- [Documentation conventions](docs/meta/conventions.md): The rules this documentation set follows so it stays consistent.
+- [Glossary](docs/meta/glossary.md): Definitions of domain and project-specific terms.
+- [Maintaining the documentation](docs/meta/maintenance.md): How the docs stay in sync with the code — the lifecycle and tooling.
+
+## Entry points
+- [cocon Engine Design](docs/ENGINE.md): Execution engine design for slice 1 — persistence model, graph semantics, worker runtime, durability, node SDK.
+- [cocon Product Specification](docs/SPEC.md): Vision, scope, data model, node system, access control, AI features, stack, roadmap and decision log for cocon.
+- [cocon Documentation](docs/index.md): Entry point and map for the cocon documentation set.

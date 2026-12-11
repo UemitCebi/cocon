@@ -1,0 +1,48 @@
+# Ma'at configuration. All keys are optional; defaults shown below.
+project_name: cocon
+project_summary: cocon (working name) is an experimental, multi-tenant workflow automation platform in the spirit of n8n: node-based workflows, durable execution, typed items, built in Go on Postgres. The project is in the spec phase; no code exists yet.
+
+docs_dir: docs
+instructions_file: AGENTS.md
+
+# Pin the Ma'at version this repo expects. When set, a released `maat` binary
+# refuses to run (exit 2) unless it satisfies the constraint, so everyone and
+# CI use a compatible version. Development builds (built from source) are
+# exempt. Terraform-style operators: "~> 0.1" means >= 0.1.0, < 1.0.0.
+# maat_version: "~> 0.9.0"
+
+# This repository's identity (owner/name) in contract refs from other repos
+# (ADR 0013). Configured, never re-derived: `maat init` pre-fills it once from
+# the git origin remote when it can; review it before committing.
+# repo: owner/name
+
+# Per-agent adapter files to generate and keep in sync with AGENTS.md.
+# `maat init --agents=...` (or its interactive prompt) sets this list; edit it
+# by hand and re-run `maat sync` to add or remove an agent later.
+adapters:
+  - claude
+  - hermes
+  - copilot
+  - cursor
+  - windsurf
+  - gemini
+
+required_frontmatter:
+  - title
+  - status
+
+statuses:
+  - current
+  - draft
+  - deprecated
+
+check:
+  orphaned_code_is_error: true
+  broken_links_is_error: true
+  drift_is_error: true
+  # off | warn | error — how to treat a doc whose related_code is newer.
+  staleness: warn
+  # auto | git | mtime — how staleness is detected. auto uses git history
+  # when available and falls back to file mtimes.
+  staleness_source: auto
+  ignore_code_paths: []

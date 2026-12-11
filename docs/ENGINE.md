@@ -1,0 +1,431 @@
+---
+title: cocon Engine Design
+status: draft
+summary: Execution engine design for slice 1 — persistence model, graph semantics, worker runtime, durability, node SDK.
+---
+
+# cocon — Engine Design
+
+**Status:** Draft v0.2 · **Date:** 2026-12-11 · **Parent:** [SPEC.md](SPEC.md) §5–§7
+**Scope:** execution engine, persistence model, scheduling, durability, node SDK for slice 1.
+Markers as in SPEC.md; engine decisions E1–E5 are in §13.
+
+---
+
+## 1. Design Principles
+
+1. **The graph is the program.** The engine interprets an immutable workflow version deterministically. Durable state = the set of node runs and their outputs.
+2. **Pure planner, impure executor.** All scheduling decisions ("what is ready next?") are made by a pure function `Plan(graph, state) → []Action` with no IO. It is trivially unit-testable and deterministic. Workers only do IO: claim, execute, commit.
+3. **Postgres is the only source of truth.** Queue, state and outputs live in the same database. They change in the same transaction, so there are no dual writes.
+4. **Every state transition is one transaction.** A crash at any point leaves a consistent state that the recovery sweeper can continue from.
+5. **Fencing over trust.** A worker may only commit a node run whose lease it still holds.
+
+---
+
+## 2. Core Entities & State Machines
+
+### 2.1 Execution
+```
+            ┌──────────── cancel ─────────────┐
+            ▼                                 │
+ queued ─▶ running ─▶ succeeded               │
+            │   └───▶ failed                  │
+            │   └───▶ cancelled ◀─────────────┘
+            └───────▶ waiting  (slice 2: durable wait / signal) ─▶ running
+```
+
+### 2.2 Node run
+```
+ pending ─▶ queued ─▶ running ─▶ succeeded
+   │          ▲          │──────▶ failed
+   │          │          │──────▶ interrupted   (lease lost on a non-idempotent node)
+   │          └─ retry ──┘
+   └────────▶ skipped    (dead path: no input items, see §4.3)
+ any non-terminal ─▶ cancelled
+```
+- `pending` = created, waiting for inputs (only used for nodes with WaitAll policy, e.g. Merge, and Loop continuations).
+- Node retry (node error with retry policy) = same row, `attempt + 1`, back to `queued` with `available_at = now() + backoff`.
+- Crash retry (lease expired, node idempotent) = same row, `crash_attempt + 1`, back to `queued`. Max 3, then `failed`.
+
+### 2.3 Identity of a node run
+`(execution_id, node_id, scope)`, unique.
+`scope` is a path for loop iterations and (later) sub-workflow frames: `""` for top level, `"L1#3"` = 3rd iteration of Loop `L1`, `"L1#3/L2#1"` for nested loops.
+
+---
+
+## 3. Persistence Model (slice 1)
+
+All tables carry `tenant_id` and are protected by RLS (`tenant_id = current_setting('app.tenant_id')::uuid`). IDs are UUIDv7 (time-ordered → index-friendly).
+
+```sql
+-- immutable, content-addressed
+workflow_versions (
+  id            text PRIMARY KEY,         -- sha256 of canonical definition JSON
+  tenant_id     uuid NOT NULL,
+  workflow_id   uuid NOT NULL,
+  parent_id     text NULL,
+  kind          text NOT NULL,            -- 'published' | 'draft_snapshot'
+  definition    jsonb NOT NULL,
+  author_id     uuid NOT NULL,
+  message       text NULL,
+  created_at    timestamptz NOT NULL
+)
+
+executions (
+  id                   uuid PRIMARY KEY,
+  tenant_id            uuid NOT NULL,
+  project_id           uuid NOT NULL,
+  workflow_id          uuid NOT NULL,
+  version_id           text NOT NULL REFERENCES workflow_versions,
+  mode                 text NOT NULL,       -- manual | retry | (webhook | schedule | subworkflow)
+  status               text NOT NULL,
+  retry_of             uuid NULL,           -- original execution for retry-from-node
+  started_by           uuid NULL,
+  vars                 jsonb NOT NULL,      -- immutable execution variables (§6.3)
+  settings             jsonb NOT NULL,      -- snapshot: saveData, timeout, concurrency
+  error                jsonb NULL,
+  trace_context        text NULL,           -- W3C traceparent, links spans across workers
+  deadline_at          timestamptz NULL,
+  cancel_requested_at  timestamptz NULL,
+  created_at, started_at, finished_at  timestamptz
+)
+
+node_runs (                                 -- also the job queue (§5.1)
+  id             uuid PRIMARY KEY,
+  tenant_id      uuid NOT NULL,
+  execution_id   uuid NOT NULL REFERENCES executions,
+  node_id        text NOT NULL,
+  scope          text NOT NULL DEFAULT '',
+  status         text NOT NULL,
+  attempt        int  NOT NULL DEFAULT 1,
+  crash_attempt  int  NOT NULL DEFAULT 0,
+  available_at   timestamptz NOT NULL,      -- for queued: earliest start (backoff)
+  lease_token    uuid NULL,                 -- fencing token, new per claim
+  lease_until    timestamptz NULL,
+  worker_id      text NULL,
+  inputs         jsonb NOT NULL,            -- refs: [{port, from_node_run, from_port}]
+  state          jsonb NULL,                -- node-private state (e.g. Loop cursor)
+  output_source  uuid NULL,                 -- retry-from: reuse outputs of this node run
+  error          jsonb NULL,
+  attempts_log   jsonb NOT NULL DEFAULT '[]', -- error + timing per failed attempt
+  metrics        jsonb NULL,                -- items_in/out, duration, tokens, bytes
+  created_at, started_at, finished_at  timestamptz,
+  UNIQUE (execution_id, node_id, scope)
+)
+-- queue index:
+CREATE INDEX node_runs_claim ON node_runs (available_at) WHERE status = 'queued';
+
+node_run_outputs (
+  node_run_id  uuid NOT NULL REFERENCES node_runs,
+  port         text NOT NULL,
+  tenant_id    uuid NOT NULL,
+  item_count   int  NOT NULL,
+  size_bytes   int  NOT NULL,
+  items        jsonb NULL,                  -- inline payload
+  blob_ref     text  NULL,                  -- [slice 2] offloaded payload
+  schema       jsonb NULL,                  -- inferred JSON Schema (§6.5)
+  PRIMARY KEY (node_run_id, port)
+)
+```
+- **Inputs are not copied.** A node run stores references to predecessor outputs. The input is assembled at execution time, so there is no data duplication.
+- Retention later: `executions`, `node_runs` and `node_run_outputs` partitioned by month; a retention job drops old partitions or nulls the `items` column.
+- Size limits (slice 1): max 16 MB inline per port, configurable max items per port. Beyond that → node error. (Blob offload comes in slice 2.)
+
+---
+
+## 4. Graph Semantics
+
+### 4.1 Compile step
+On publish (and when a draft is run), the definition is compiled into an immutable, cached `Graph`:
+- node index, adjacency per port, topological order (back-edges only into Loop nodes),
+- loop bodies (regions) resolved and validated,
+- expressions parsed and compiled (`expr`), parameter schemas validated,
+- node types resolved to `type@version` implementations.
+
+The cache key is `version_id` (content hash), so the cache never needs invalidation.
+
+### 4.2 Readiness
+A node `N` in scope `s` is **ready** when every input port is **resolved**: all connections into that port come from node runs in scope `s` (or an outer scope) that are terminal (`succeeded` or `skipped`).
+
+**Multiple connections into one port** → items are **concatenated once**, ordered by connection order in the definition. The node runs **once**. (This differs from n8n, which runs the node once per arriving branch, a frequent source of confusion.)
+
+### 4.3 Run policy & dead paths
+After readiness, the node's `RunPolicy` decides:
+
+| Policy | Runs when | Default for |
+|---|---|---|
+| `AnyItems` | at least one input item across all ports; otherwise **skipped** | almost all nodes |
+| `Always` | always, even with zero items | Merge (`waitAll` mode), Aggregate, NoOp-like sinks, nodes with `alwaysRun: true` setting |
+
+A **skipped** node emits zero items on all ports, so skipping propagates down the path (dead-path elimination). Example: an IF whose `false` port is empty → everything only reachable via `false` is skipped, and a downstream Merge still runs because its policy is `Always`. Skipped node runs are persisted (no job) so the execution view shows them.
+
+### 4.4 Execution completion
+An execution is terminal when no node run is `pending | queued | running`:
+- any node `failed`/`interrupted` with `onError: stop` → execution `failed` (the failing node stops *its* path immediately; independent parallel branches already running are allowed to finish, new ones are not started),
+- otherwise `succeeded`.
+
+### 4.5 Loop node
+Ports: inputs `main`, `continue` (back-edge); outputs `loop`, `done`. Parameter `batchSize` (default 1), `maxIterations` (safety, default 10 000).
+
+- **Body** = all nodes reachable from `L.loop` before reaching `L.continue`. Validation rejects nodes that are both inside the body and reachable from `L.done`, and edges leaving the body other than into `L.continue`.
+- First run (scope `s`): split input into batches, store the cursor in `state`, emit batch 1 on `loop` → body runs in scope `s/L#1`.
+- When all body runs in `s/L#k` are terminal → the planner creates the continuation run of `L` (scope `s/L#k+1`, `pending` → `queued`). It appends the `continue` items to its accumulated state and emits the next batch.
+- After the last batch: emit all accumulated `continue` items on `done` in scope `s`.
+- Each iteration is checkpointed, so a crash resumes at the current iteration, not from the start.
+
+---
+
+## 5. Worker Runtime
+
+### 5.1 Queue = `node_runs` **[REC, spike in slice 0]**
+Because a node run *is* the unit of work, the `node_runs` table doubles as the queue. This avoids a second state store (River/DBOS job tables) and keeps enqueue + state change in one row. Slice 0 compares this against River and DBOS before committing (D5).
+
+**Claim** (via a `SECURITY DEFINER` function, because workers claim across tenants and must bypass RLS just for this step):
+```sql
+UPDATE node_runs nr
+SET status = 'running', lease_token = gen_random_uuid(),
+    lease_until = now() + $lease, worker_id = $worker, started_at = coalesce(started_at, now())
+WHERE nr.id IN (
+  SELECT id FROM node_runs
+  WHERE status = 'queued' AND available_at <= now()
+  ORDER BY available_at
+  FOR UPDATE SKIP LOCKED
+  LIMIT $free_slots)
+RETURNING id, tenant_id, execution_id, lease_token;
+```
+Everything after the claim runs in transactions with `SET LOCAL app.tenant_id`, so RLS applies.
+
+**Wake-up:** `LISTEN cocon_jobs`; the commit that enqueues runs issues `NOTIFY`. Polling every 1–2 s is the fallback.
+
+**Fairness (slice 1):** a per-tenant cap on running node runs (`tenant_limits` counter, checked in the claim function). Weighted fair queuing comes later.
+
+### 5.2 Go structure
+```
+Worker
+ ├─ dispatcher goroutine   LISTEN/poll → claim up to free slots (semaphore, size = worker concurrency)
+ ├─ executor goroutines    one per claimed node run
+ │    ├─ load graph (cache by version_id), assemble inputs, resolve credentials
+ │    ├─ heartbeat goroutine: extend lease every lease/3; response carries cancel flag
+ │    ├─ run node: ctx with node timeout + cancellation
+ │    └─ commit transaction (§5.3)
+ └─ shutdown: stop claiming → wait for in-flight (grace period) → leases expire otherwise
+Sweeper (role=scheduler, or leader-elected in role=all)
+ ├─ expired leases → requeue (idempotent) or mark interrupted (non-idempotent)
+ ├─ execution deadlines → cancel
+ └─ [slice 2] durable timers (wake waiting executions)
+```
+
+### 5.3 Commit transaction
+```
+BEGIN; SET LOCAL app.tenant_id = $tenant;
+SELECT … FROM executions WHERE id = $exec FOR UPDATE;          -- serializes commits per execution
+UPDATE node_runs SET status = $result, finished_at = now(), …
+  WHERE id = $nr AND lease_token = $token;                     -- fencing: 0 rows → lease lost → ROLLBACK
+INSERT INTO node_run_outputs …;
+actions := Plan(graph, loadState(exec))                        -- pure function
+apply actions: INSERT node_runs (queued | pending | skipped), UPDATE executions (status), …
+COMMIT; NOTIFY cocon_jobs;
+```
+The execution row lock prevents the classic race where two parallel branches finish at the same time and both (or neither) schedule the Merge.
+
+### 5.4 Planner
+```go
+type State struct { Runs map[RunKey]RunInfo /* status, port item counts */ ; Cancelled bool }
+type Action interface{ isAction() } // Enqueue{Node, Scope, Inputs, AvailableAt} | Skip{…} | Pending{…} | FinishExecution{Status, Error}
+func Plan(g *Graph, s State) []Action
+```
+It needs only item **counts** per port, never payloads, so loading state stays cheap. Deterministic: actions are sorted by topological order, then node ID.
+
+### 5.5 Retries & errors
+- Node returns an error → classified by the SDK: `Retryable` (default for network errors, HTTP 429/5xx) or `Permanent`.
+- Retryable and attempts left → `queued`, `available_at = now() + backoff(attempt)` with jitter; the attempt is recorded in `attempts_log`.
+- Otherwise apply `onError`: `stop` → `failed`; `continue` → `succeeded` with error items on `main`; `errorOutput` → `succeeded` with error items on port `error`.
+- In `perItem` mode, errors are per item: with `continue`/`errorOutput`, only failing items are diverted; the others continue.
+
+### 5.6 Crash recovery & idempotency
+- Lease expired and node type `Idempotent: true` → requeue (`crash_attempt + 1`, max 3).
+- Lease expired and `Idempotent: false` → `interrupted` → execution `failed` with reason "interrupted; may or may not have run". The user can retry from that node.
+- Every node gets an **idempotency key** `{execution_id}:{node_id}:{scope}` (stable across attempts). Nodes pass it to APIs that support it (e.g. `Idempotency-Key` header option in the HTTP node).
+
+### 5.7 Cancellation & timeouts
+- `POST /executions/{id}/cancel` → sets `cancel_requested_at`, marks `queued`/`pending` runs `cancelled`, `NOTIFY`; running nodes see the cancel flag on their next heartbeat (or immediately via LISTEN) → `ctx` cancelled.
+- Node timeout (default 5 min, configurable) and execution deadline (default 1 h, configurable per workflow/tenant).
+
+### 5.8 Retry from node & draft runs
+- **Retry from node X:** new execution (`mode=retry`, `retry_of`), same `version_id`. Node runs that succeeded and are not downstream of X are inserted as `succeeded` with `output_source` pointing to the original runs (no copying). X and its downstream nodes run anew.
+- **The same mechanism powers partial runs later** (UI: "execute up to here", pinned data): seed outputs + start nodes.
+- **Manual run of a draft:** the draft is snapshotted as a `draft_snapshot` version (content-addressed, so it is free if unchanged) and executed. Drafts can be tested without publishing. Triggers (slice 2) only ever use the published version.
+
+---
+
+## 6. Data Handling
+
+### 6.1 Item encoding
+- `Item.JSON` is `map[string]any` decoded with numbers preserved: integers that fit int64 → `int64`, others → `float64`, out of range → `json.Number`. This avoids silently corrupting large IDs (a classic JS/n8n issue).
+- Evaluate `encoding/json/v2` (if stable in the Go version at project start) for speed and stricter semantics.
+- Canonical JSON (sorted keys) for content hashes of definitions.
+
+### 6.2 Input assembly
+`inputs` refs → load `node_run_outputs` rows (following `output_source`) → concatenate per port → iterator over items. Slice 1 loads fully into memory; the `iter.Seq` API allows chunked streaming later.
+
+### 6.3 Execution variables (slice 1)
+`vars` are **immutable during an execution**: defined in workflow settings (static values or expressions evaluated at start against trigger input and `env`) and stored on the execution row. Mutable variables written by nodes are deferred: parallel branches writing the same key are inherently nondeterministic.
+
+### 6.4 Expression context
+`json`, `binary`, `item` (index, lineage), `nodes["Name"].json` (paired item via lineage, falling back to the first item; `.all()` for all items), `vars`, `env` (tenant/project-scoped variables, non-secret), `execution` (`id`, `mode`, `startedAt`), `now()`, helpers (date, string, math, JSON path). Compiled per version, evaluated per item. Evaluation errors are node errors pointing at the parameter path.
+
+### 6.5 Schema inference
+After a node run, the engine infers a JSON Schema per port from up to N items (union of shapes, types, optional fields) and stores it. The API exposes "latest known schema per node and port" for autocomplete. A node's declared output schema takes precedence.
+
+### 6.6 Redaction
+Credential values are never part of items. Nodes must not emit them. The engine additionally scrubs known secret values from errors/logs before persisting.
+
+---
+
+## 7. Node SDK (`pkg/sdk`)
+
+```go
+package sdk
+
+type Node interface {
+    Describe() Description
+    Execute(ctx context.Context, in Input, out Output) error
+}
+
+type Description struct {
+    Type        string        // "http.request"
+    Version     int           // 1
+    DisplayName string
+    Category    string        // trigger | action | transform | flow | ai | util
+    Inputs      []Port        // name, display name, optional schema
+    Outputs     []Port
+    Params      *Schema       // JSON Schema 2020-12 + x-cocon-* UI hints (widget, displayIf, expressionAllowed)
+    Credentials []CredentialRequirement
+    Mode        Mode          // PerItem | Batch
+    RunPolicy   RunPolicy     // AnyItems | Always
+    Idempotent  bool
+}
+
+// Optional: dynamic output schema from params (e.g. Postgres table columns).
+type SchemaProvider interface {
+    OutputSchema(ctx context.Context, params map[string]any, creds CredentialResolver) (map[string]*Schema, error)
+}
+
+type Input interface {
+    Items(port string) iter.Seq2[int, Item]
+    Param(name string, itemIndex int) (any, error)  // evaluates expressions for that item
+    ParamInto(name string, itemIndex int, dst any) error
+    Credential(name string) (Credential, error)     // decrypted, typed via Decode(&dst)
+    Execution() ExecutionInfo                        // ids, scope, IdempotencyKey()
+    State() StateStore                               // node-private durable state (Loop)
+    Logger() *slog.Logger                            // captured into node run logs
+}
+
+type Output interface {
+    Emit(port string, item Item, from ...ItemRef)   // lineage optional in Batch mode
+    EmitError(port string, itemIndex int, err error)
+}
+
+// Helper for the common case: the SDK loops, evaluates params per item,
+// sets lineage, applies per-item error handling.
+func PerItem(fn func(ctx context.Context, it ItemContext) ([]Item, error)) Executor
+
+// Error classification
+func Retryable(err error) error
+func Permanent(err error) error
+```
+- Registration: `registry.Register(httpnode.New())`; the type key is `type@version`. Multiple versions of a type can coexist.
+- `GET /v1/node-types` serves the descriptions; the UI renders forms from `Params`.
+- The WASM plugin ABI (later) maps 1:1 onto `Describe`/`Execute` with host functions for `Input`/`Output`.
+
+### 7.1 Credential types
+Defined like nodes: `Type`, JSON Schema of fields (marked `secret`), optional `Test(ctx)` method ("Test connection"). Slice 1 types: `httpBasic`, `httpBearer`, `httpHeader`, `httpQuery`, `oauth2ClientCredentials`, `postgres`, `llmProvider` (slice 2).
+
+### 7.2 Code node contract
+```js
+// input: items = [{ json, binary }], globals: $vars, $execution, console
+return items.map(i => ({ json: { ...i.json, total: i.json.price * i.json.qty } }));
+```
+- Mode `Batch` by default (whole list in, list out), `perItem` mode optional (`item` instead of `items`).
+- Sandbox interface `Sandbox.Run(ctx, code, input, Limits{MemoryMB: 64, Timeout: 5s}) (output, logs, error)`, implemented by QuickJS-WASM or goja (spike, SPEC §6.5).
+- No network or filesystem in slice 1. `console.log` goes to node run logs (size-capped).
+
+---
+
+## 8. Slice 1 Node Specifications (short)
+
+| Node | Mode | Policy | Idem. | Notes |
+|---|---|---|---|---|
+| `core.manualTrigger@1` | — | — | ✓ | Emits API input payload as items (object → 1 item, array → n items). |
+| `http.request@1` | PerItem | AnyItems | per method (GET/HEAD/PUT/DELETE ✓, POST/PATCH ✗) | Method, URL, query, headers, body (json/form/raw), auth via credential, response mode (json/text/binary-later), pagination (later), `concurrency`, timeout, idempotency-key option, SSRF-guarded client. |
+| `postgres.query@1` | PerItem or Batch | AnyItems | SELECT ✓, writes ✗ | Operations: execute query (parameterized only, `$1` bound from expressions), insert, update, upsert. Output schema from table metadata. |
+| `core.set@1` | PerItem | AnyItems | ✓ | Assign fields (dot paths), keep/drop other fields. |
+| `core.if@1` | PerItem | AnyItems | ✓ | Condition (expression or condition builder) → `true` / `false`. |
+| `core.switch@1` | PerItem | AnyItems | ✓ | Rules → n outputs + `fallback`. |
+| `core.filter@1` | PerItem | AnyItems | ✓ | Keeps matching items; optional `discarded` output. |
+| `core.merge@1` | Batch | Always | ✓ | Modes: append, combine by field, combine by position, choose branch. |
+| `core.loop@1` | Batch | Always | ✓ | §4.5. |
+| `core.splitOut@1` | PerItem | AnyItems | ✓ | Array field → items. |
+| `core.aggregate@1` | Batch | Always | ✓ | Items → one item (collect fields / all data). |
+| `core.code@1` | Batch/PerItem | AnyItems | ✓ (pure) | §7.2. |
+| `core.wait@1` | Batch | AnyItems | ✓ | In-process up to 60 s in slice 1; durable in slice 2. |
+| `core.noop@1` | Batch | AnyItems | ✓ | |
+| `core.stopAndError@1` | Batch | AnyItems | ✓ | Fails execution with a configured message. |
+
+---
+
+## 9. API Surface (engine-related, slice 1)
+```
+POST   /v1/workflows/{id}/executions        {input, version: "published"|"draft"|<id>} → 202 {executionId}
+GET    /v1/executions?workflowId=&status=   cursor pagination
+GET    /v1/executions/{id}                  status, node run summary (+ ?include=data)
+GET    /v1/executions/{id}/node-runs/{nodeId}?scope=   input/output items, error, attempts, logs
+POST   /v1/executions/{id}/cancel
+POST   /v1/executions/{id}/retry            {fromNodeId}
+GET    /v1/node-types
+GET    /v1/workflows/{id}/schemas           latest known schema per node/port
+```
+CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engine against the configured Postgres and prints a node-by-node summary.
+
+---
+
+## 10. Observability
+- OTel: one trace per execution (`traceparent` stored on the execution row), one span per node run attempt, attributes `tenant.id`, `workflow.id`, `node.type`, `items.in/out`.
+- Metrics: queue depth and age (by tenant), claim latency, node duration histogram by type, failures by type, lease expiries.
+- Logs: `slog` JSON with `execution_id`, `node_run_id`, `tenant_id`.
+
+---
+
+## 11. Testing Strategy
+- **Planner unit tests** (pure): table-driven graphs + states → expected actions; property tests (no node runs twice per scope, determinism, termination).
+- **Golden workflow tests:** `testdata/*.workflow.json` + input → expected outputs per node; run against real Postgres via testcontainers-go.
+- **Chaos tests:** kill a worker mid-node (idempotent and non-idempotent), lease expiry, concurrent commits on Merge.
+- **RLS tests:** every repository query run as tenant A against tenant B data must return nothing.
+- **Sandbox tests:** memory bomb, infinite loop, prototype tricks → bounded failure.
+- **Benchmarks:** engine overhead per node, claim throughput with N workers.
+
+---
+
+## 12. Implementation Order (slice 1)
+1. Definition model, validation, compiler → `Graph` (pure, fully tested).
+2. Planner (pure) incl. dead paths, Merge, Loop.
+3. Schema + migrations + RLS + repositories (sqlc).
+4. Worker: claim, execute, commit, heartbeat, sweeper.
+5. SDK + core nodes (Set, IF, Switch, Filter, Merge, NoOp, Stop, SplitOut, Aggregate, Loop).
+6. Expressions.
+7. HTTP node + credentials + SSRF client.
+8. Postgres node.
+9. Code node (after the sandbox spike).
+10. API + CLI, retry-from-node, cancellation.
+11. Observability, benchmarks, chaos tests.
+
+---
+
+## 13. Engine Decisions (formerly open questions, defaults accepted 2026-12-11)
+| # | Question | Decision |
+|---|---|---|
+| E1 | Mutable execution variables: needed in slice 1? | No, immutable `vars` only |
+| E2 | Multiple connections into one port: concatenate once (vs n8n: run once per branch)? | Concatenate once |
+| E3 | Interrupted non-idempotent node: fail execution, or park it as "needs decision" (resume/skip/fail)? | Fail, offer retry-from-node |
+| E4 | Allow manual runs of drafts without publishing? | Yes |
+| E5 | Default limits: node timeout 5 min, execution 1 h, 16 MB per port, Code 64 MB / 5 s? | As listed |

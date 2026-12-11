@@ -1,0 +1,489 @@
+---
+title: cocon Product Specification
+status: draft
+summary: Vision, scope, data model, node system, access control, AI features, stack, roadmap and decision log for cocon.
+---
+
+# cocon — Workflow Automation Engine
+
+**Status:** Draft v0.3 — spec phase, no code yet · Engine design: [ENGINE.md](ENGINE.md)
+**Date:** 2026-12-11
+**Working name:** `cocon` (work in progress)
+**Team:** solo, experimental, no target date
+
+Markers:
+- **[Q n]** = open question (numbering matches the latest question round)
+- **[REC]** = recommendation, open for discussion
+- **[LATER]** = out of scope for the first slice, but the design must not block it
+- **[DECIDED]** = settled, see Decision Log (§15)
+
+---
+
+## 1. Vision & Motivation
+
+A multi-tenant workflow automation platform in the spirit of n8n: node-based, visual, with a strong "data flows through nodes" model. Its reasons to exist:
+
+- **Fair pricing / licensing:** core collaboration features (projects, groups, roles, versioning, publishing, Git sync) are part of the base product, not paywalled.
+- **Modern foundation:** Node-RED is developer/IoT-focused, single-process and weak on multi-user. cocon is horizontally scalable, multi-tenant and API-first.
+- **Low floor, high ceiling:** as approachable as n8n for less technical users, as powerful as code for engineers (§3).
+- **AI-native operations:** an agent that doesn't only *build* workflows but *maintains, explains and reports* on them (§10).
+- **Easy operation:** one static Go binary + Postgres. Runs locally in Docker Compose, Kubernetes later.
+
+### 1.1 Goals
+1. Workflows are directed graphs of nodes, stored as versioned, diffable JSON.
+2. Durable execution: every run is persisted, inspectable, resumable after crashes, retryable from the failed node.
+3. Tenant isolation from day one.
+4. One node SDK, three ways to build nodes: built-in Go, declarative (no code), WASM plugins (§7).
+5. API-first: the UI, the CLI and the AI agent all use the same public API.
+
+### 1.2 Non-Goals (first slice)
+UI, real-time co-editing, SSO, plugin marketplace, AI agent, n8n importer, hosted SaaS/billing. All **[LATER]**.
+
+---
+
+## 2. Glossary
+
+| Term | Meaning |
+|---|---|
+| **Tenant** | An isolated customer/organization. All data is tenant-scoped. |
+| **Project** | Permission boundary inside a tenant: workflows, credentials, members (users and groups). |
+| **Folder** | Organization only inside a project. No own permissions. |
+| **Group** | Set of users in a tenant; can be added to projects as a unit. |
+| **Workflow** | Named graph of nodes + connections. Has a version history. |
+| **Version** | Immutable, content-addressed snapshot of a workflow definition (git-like, with a parent pointer). |
+| **Draft / Published** | A workflow has one working draft and at most one published (live) version. Triggers only run the published version. |
+| **Node** / **Node Type** | Step in a workflow / its versioned implementation (`http.request@1`). |
+| **Item** | Unit of data between nodes: typed JSON + binary refs + lineage (§5.1). |
+| **Execution** / **Node Run** | One run of a workflow version / one run of a node in it. |
+| **Credential** | Encrypted secret referenced by nodes, never embedded in definitions. |
+
+---
+
+## 3. Product Principles
+
+1. **Low floor:** every node is usable through forms. Expressions are optional. Field pickers and autocomplete based on known data schemas (§5.1). Readable error messages with the failing item shown.
+2. **High ceiling:** Code node, expressions, workflows-as-code (JSON/YAML + CLI + Git), full API, custom nodes.
+3. **Nothing runs by accident:** editing never affects production; only publishing does. Rollback is one click.
+4. **Boring infrastructure:** every extra stateful component must justify itself with a concrete feature.
+5. **Licensing hygiene:** take inspiration from n8n (Sustainable Use License) and Node-RED (Apache 2.0) concepts and UX only; never copy code or node descriptions. Prefer permissively licensed dependencies (MIT/BSD/Apache) so all future license options (OSS, open core, SaaS) stay open.
+
+---
+
+## 4. First Slice (MVP Pilot) — Scope
+
+**Goal:** a manually triggered workflow with a handful of nodes runs end-to-end, durably persisted and inspectable, through API and CLI, in a multi-tenant setup.
+
+### 4.1 In scope
+- Tenants, users, groups, projects, folders (data model + API; basic RBAC enforcement).
+- Workflow CRUD + versioning, draft/publish, rollback.
+- Manual trigger via API, with an optional input payload.
+- Durable execution engine (§6): DAG traversal, typed items, branching/merging, error handling, retries, crash recovery.
+- Expressions (`expr-lang/expr`) **[DECIDED]**.
+- Code node (JavaScript, sandboxed) **[DECIDED]**.
+- Initial node set (§8.2).
+- Encrypted credentials store.
+- Auth: email/password + API tokens.
+- CLI: `cocon run workflow.json` for local runs and engine tests.
+- Docker Compose setup (cocon + Postgres).
+
+### 4.2 Definition of Done (slice 1)
+- [ ] `Manual Trigger → HTTP Request → IF → (Set | Code) → Merge → Postgres insert` can be created via API, published and executed.
+- [ ] Each node's input/output and timing can be queried; the inferred output schema is visible per node.
+- [ ] Failing node → execution failed with error + failing item; `continueOnFail`, error output and retry policy work.
+- [ ] Killing a worker mid-execution: another worker resumes from the last completed node.
+- [ ] "Retry from failed node" works on a failed execution.
+- [ ] Two tenants on one installation cannot see or affect each other's data (automated tests against RLS policies).
+- [ ] Code node cannot exceed CPU/memory/time limits or reach the network/filesystem.
+- [ ] Rolling back to a previous version publishes it as the new live version.
+
+---
+
+## 5. Data Model
+
+### 5.1 Item model: "typed items" **[REC]**
+
+We keep n8n's proven core idea (nodes take a list of items and return lists of items per output port) and fix its known weak spots:
+
+| n8n pain point | cocon approach |
+|---|---|
+| Data shape unknown until you run the workflow → no autocomplete, late errors | **Schemas:** each port carries a JSON Schema: declared by the node type (e.g. Postgres from table columns, HTTP from an OpenAPI spec), or inferred from the last run. This enables field pickers, design-time validation, and it lets the AI agent understand workflows. |
+| `pairedItem` lineage frequently breaks, "can't determine matching item" errors | **Engine-managed lineage:** for 1:1 and 1:N nodes the engine records lineage automatically; only N:M nodes (Aggregate, Merge) declare it explicitly. |
+| Confusion between "run once for all items" vs "once per item" | Explicit per-node **mode** (`perItem` / `batch`), shown in the UI; most nodes are `perItem` and the SDK handles the loop. |
+| Loops are awkward (SplitInBatches) | A dedicated **Loop** node with clear semantics; the engine checkpoints each iteration. |
+| Large binary data in memory | Binary data is always a **reference** to a content-addressed blob store (filesystem → S3), never inline. |
+| Reaching into other nodes via `$node["X"]` creates hidden coupling | Kept for power users, plus **execution variables** (`$vars`): an explicitly set, scoped key-value store for workflow-wide state. |
+
+```go
+type Item struct {
+    JSON    map[string]any
+    Binary  map[string]BlobRef // content-addressed reference
+    Lineage []ItemRef          // set by the engine
+}
+```
+
+**Streaming-ready SDK:** nodes consume input as an iterator (`iter.Seq[Item]`) instead of a slice. Slice 1 materializes the list; later the engine can stream in chunks (Go channels, backpressure, checkpoint per chunk) for large datasets **without changing the node API**.
+
+### 5.2 Workflow definition format
+JSON, ID-keyed (stable references, good for diffs and future CRDT co-editing), UI layout kept apart from logic.
+
+```json
+{
+  "schemaVersion": 1,
+  "name": "Sync new leads",
+  "nodes": [
+    { "id": "n_trigger", "type": "core.manualTrigger@1", "name": "Start", "params": {} },
+    { "id": "n_http", "type": "http.request@1", "name": "Fetch leads",
+      "params": { "method": "GET", "url": "{{ env.CRM_URL + '/leads' }}" },
+      "credentials": { "auth": "cred_123" },
+      "settings": { "retry": { "maxAttempts": 3, "backoff": "exponential" }, "onError": "stop" } },
+    { "id": "n_if", "type": "core.if@1", "name": "Is new?",
+      "params": { "condition": "{{ json.status == 'new' }}" } }
+  ],
+  "connections": [
+    { "from": "n_trigger", "fromPort": "main", "to": "n_http", "toPort": "main" },
+    { "from": "n_http",    "fromPort": "main", "to": "n_if",   "toPort": "main" }
+  ],
+  "settings": { "timezone": "Europe/Berlin", "saveData": "all" },
+  "ui": { "positions": { "n_trigger": [0, 0], "n_http": [240, 0] } }
+}
+```
+Validation on save: unknown node types, required parameters, expression syntax, cycles (only through Loop nodes), dangling connections, schema compatibility (warning, not error).
+
+### 5.3 Versioning, draft/publish & rollback **[REC]**
+- **Postgres is the source of truth** for versions, modeled git-like: `version_id = hash(content)`, `parent_id`, author, timestamp, message. Append-only.
+- Each workflow has one **draft** (editable, autosaved) and a pointer to the **published** version.
+- **Publish** = snapshot draft → new version → move the published pointer (atomic). **Rollback** = move the pointer to an older version (recorded as a new event in the history).
+- Executions always reference an exact `version_id`.
+- **Git sync [LATER, slice 4]:** because versions are already content-addressed commits, mirroring a project to a Git repo (one file per workflow, one commit per version) is a natural mapping, not a redesign.
+
+*Why not Git as primary storage:* tenant isolation, concurrent writes, querying ("which workflows use credential X"), and transactional consistency with executions are all much harder with Git repositories than with Postgres. Git stays an export/sync target.
+
+### 5.4 Multi-tenancy **[REC]**
+- **Shared database, shared schema, `tenant_id` on every tenant-scoped table, enforced by Postgres Row-Level Security.** The app sets `SET LOCAL app.tenant_id` per transaction; RLS is defense in depth against application bugs.
+- Path for later: very large or regulated tenants can get a dedicated database (same schema) via a tenant → DB routing table.
+- **Fairness / noisy neighbors:** per-tenant concurrency and rate quotas in the scheduler, so one tenant cannot starve the queue.
+- Per-tenant encryption keys for credentials (§11).
+- Blob storage keys prefixed with tenant ID; separate buckets per tenant possible later.
+- Admin (installation-level) plane separate from tenant plane.
+
+---
+
+## 6. Execution Engine
+
+### 6.1 Durable execution: checkpoint per node **[DECIDED in principle]**
+
+The workflow graph *is* the program, and the engine interprets it deterministically. Therefore **"durable execution" = persisting which node runs have completed and what they produced.** Unlike code-based engines (Temporal, Restate), we need no replay of user code. Checkpoint-per-node *is* a full durable execution engine for graph workflows.
+
+Flow:
+1. A job "execute node X of execution E" is taken from the queue (Postgres, `SKIP LOCKED`).
+2. The node runs (goroutine, `context` with timeout/cancellation).
+3. **In one transaction:** store the node run's output, then compute newly ready successor nodes and enqueue them.
+4. A worker crash → lease expires → another worker re-runs the node from its persisted input.
+
+Durable primitives on top of this (slice 2):
+- **Durable timers:** Wait node stores `wake_at`; no goroutine is held for minutes or days.
+- **Signals:** "wait for webhook / human approval" stores a resume token; an incoming request resumes the execution.
+- **Retry from failed node:** re-enqueue the failed node with its persisted input.
+
+**Known downsides and mitigations:**
+
+| Downside | Impact | Mitigation |
+|---|---|---|
+| **At-least-once side effects:** crash after the external call but before the checkpoint → node runs again (e.g. duplicate email) | Real, but the same with Temporal/any engine | Node types declare `idempotent: bool`. Non-idempotent nodes are not auto-resumed (marked "uncertain", user decides) or get an **idempotency key** (`executionId:nodeId:attempt`) passed to APIs that support it. |
+| **Write amplification:** every node output goes to Postgres | Negligible at the current scale (thousands of executions/month); relevant at millions | Payload offload to blob storage above a threshold, `saveData: errorsOnly`, retention policies, table partitioning by month. |
+| **Latency:** ~1–5 ms DB round trip per node | Irrelevant for business automation | Optional "fast mode" later: run a chain of pure, cheap nodes (Set, IF, Filter) in memory and checkpoint only at the chain's end. |
+| **State inside a node is not durable** (a node processing 10k items crashes at 9k → restarts) | Only for long batch nodes | Chunked processing with checkpoint per chunk (§5.1 streaming), Loop node checkpoints per iteration. |
+
+**Why not Temporal/Restate now:** an extra cluster to run, a programming model that dictates the whole architecture, and mostly duplicate value for graph workflows. **Escape hatch:** the engine sits behind an `Executor` interface. **Evaluate DBOS Transact for Go** during slice 0 (a library, Postgres-only, no extra infrastructure). If it fits the per-node model, it could provide the durable workflow/queue primitives instead of hand-rolled ones.
+
+### 6.2 Scheduling & concurrency
+- A node becomes ready when its required inputs have arrived (Merge nodes have a wait policy: all / any / per pair).
+- Independent branches run concurrently across goroutines/workers; per-execution, per-worker and per-tenant limits.
+- Within a node, per-item parallelism is opt-in (`concurrency: 5`) to respect target API rate limits.
+- Deterministic ordering of results regardless of parallelism.
+
+### 6.3 Error handling (per node)
+- `onError`: `stop` | `continue` (error as item) | `errorOutput` (dedicated error port).
+- `retry`: `{ maxAttempts, backoff: fixed|exponential, initialDelay, maxDelay }`.
+- `timeout`.
+- Workflow-level **error workflow** [slice 2].
+
+### 6.4 Expressions **[DECIDED]**
+- `expr-lang/expr`: safe, fast, typed, compiled once per version and cached.
+- Context: `json` (current item), `nodes["Name"]`, `vars`, `env`, `execution`, `now`, helper functions (dates, strings, JSON path).
+- Schemas (§5.1) drive autocomplete and type checking at design time.
+- Anything beyond expressions → Code node.
+
+### 6.5 Code node **[DECIDED: in slice 1]**
+Multi-tenancy makes sandboxing security-critical.
+
+| Option | Isolation | Notes |
+|---|---|---|
+| goja (JS interpreter in Go) | In-process, can interrupt CPU, **no memory limit** | Simplest, but one tenant's script can exhaust worker memory. |
+| **QuickJS compiled to WASM, run in wazero** [REC] | Separate WASM memory with hard limits, fuel/time limits, no host access unless granted | Pure Go (no cgo); the same runtime as the plugin system (§7) → one sandbox technology for everything. |
+
+Slice 0 spike: compare both (startup time per invocation, throughput, memory). Code node API: `items` in, `items` out, plus `vars`, `log`, and an optional capability-checked `fetch`. No npm packages in slice 1 (curated helpers are bundled instead).
+**[LATER]** Python via WASM.
+
+### 6.6 Data retention
+Per workflow `saveData: all | errorsOnly | none` plus a tenant-level retention period (full data for N days, metadata afterwards).
+
+---
+
+## 7. Node System & Plugins
+
+### 7.1 One SDK, three tiers **[REC]**
+
+| Tier | Who | How | Isolation | Slice |
+|---|---|---|---|---|
+| **Built-in** | core team | Go code compiled into the binary | none (trusted) | 1 |
+| **Declarative** | anyone, no coding | YAML/JSON node definition: HTTP endpoints, parameters, auth, response mapping. Optionally **generated from an OpenAPI spec**. | runs through the trusted HTTP engine → safe | 2 |
+| **WASM plugin** | third parties, any language (Go, Rust, TS, …) | WASM component, loaded at runtime, hot-pluggable | wazero sandbox + capability-based host API (HTTP with SSRF policy, credentials, logging, blobs) | 3–5 |
+
+Declarative nodes are the main lever against n8n's integration breadth: most integrations are "call a REST API with auth", which needs no code at all.
+
+### 7.2 SDK contract (sketch)
+```go
+type NodeType interface {
+    Describe() NodeDescription // id@version, ports, param JSON Schema, output schema, credential types, mode, idempotent
+    Execute(ctx context.Context, in Input) (Output, error)
+}
+
+type Input interface {
+    Items(port string) iter.Seq[Item]
+    Param(name string, item Item) (any, error) // evaluates expressions per item
+    Credential(name string) (Credential, error)
+    Blobs() BlobStore
+    Logger() *slog.Logger
+}
+```
+- Node types are versioned; saved workflows keep their node version forever.
+- The WASM ABI mirrors this interface so built-in nodes could also be compiled as plugins.
+- **[LATER]** Plugin registry per tenant/installation, signed packages, permissions requested by a plugin are shown on install.
+
+---
+
+## 8. Node Catalog
+
+### 8.1 Typical use case: fetch → transform → store → notify
+Recommended top integrations, driven by that pattern:
+
+| # | Integration | Role in pattern | Slice |
+|---|---|---|---|
+| 1 | **HTTP Request** (+ declarative/OpenAPI later) | fetch / push to any API | 1 |
+| 2 | **Postgres** (then MySQL, MSSQL via one SQL node family) | fetch / store | 1 |
+| 3 | **Webhook trigger + Respond to Webhook** | inbound events, simple APIs | 2 |
+| 4 | **Schedule (cron) trigger** | periodic jobs | 2 |
+| 5 | **S3-compatible storage** (AWS S3, MinIO, Cloudflare R2, Hetzner, …) | file storage | 2 |
+| 6 | **SFTP / FTP** | file exchange with B2B partners (still very common) | 2 |
+| 7 | **Email: SMTP send, IMAP trigger** | notify / inbound | 2 |
+| 8 | **Microsoft 365: Teams, Outlook, OneDrive/SharePoint, Excel** | notify / files | 2–3 |
+| 9 | **Slack** | notify | 2 |
+| 10 | **SMS via Twilio** (or a generic SMS provider abstraction) | notify | 3 |
+| 11 | **LLM** (provider-agnostic) | generate/classify/extract | 2 (§10) |
+| — | Google Workspace (Sheets, Drive, Gmail) | after Microsoft 365 | 4+ |
+
+### 8.2 Slice 1 node set
+Manual Trigger · HTTP Request · Postgres · Set/Edit Fields · IF · Switch · Filter · Merge · Loop · Split Out · Aggregate · Code (JS) · Wait (short, in-process in slice 1, durable in slice 2) · No-Op · Stop and Error.
+
+Utility nodes slice 2: Date & Time, CSV/JSON/XML parse & build, Crypto/Hash, Compression, Execute Sub-Workflow, Error Trigger.
+
+---
+
+## 9. Organization, Access Control & Collaboration
+
+### 9.1 Hierarchy **[DECIDED]**
+```
+Tenant
+ ├── Users, Groups
+ └── Project  ← permission boundary; members = users and/or groups, each with a role
+      ├── Folder (nestable, organization only, no own permissions)
+      │    └── Workflow
+      └── Credential (project-scoped)
+```
+Every user gets a personal project for private drafts.
+
+### 9.2 Roles **[DECIDED]**
+| Scope | Role | Can |
+|---|---|---|
+| Tenant | Owner | everything incl. tenant settings |
+| Tenant | Admin | manage users, groups, projects |
+| Tenant | Member | create projects, see what they are invited to |
+| Project | Admin | manage members, delete project |
+| Project | Editor | create/edit/publish/run workflows, use credentials |
+| Project | Runner | run and view workflows/executions |
+| Project | Viewer | read-only, cannot use credentials |
+
+RBAC with permission strings (`workflow:publish`, `credential:use`); roles = permission sets; effective role = maximum of direct and group memberships. Using a credential ≠ reading its secret values.
+
+### 9.3 Reuse across projects: fork & reference **[REC, slice 4]**
+Instead of sharing individual workflows (which blurs the permission model), two explicit mechanisms:
+- **Fork:** copy a workflow into another project, with a provenance link (`forked from P/W@v7`). The fork is fully independent; the UI can show "upstream has newer versions" and offer a diff. Simple for end users ("make my own copy").
+- **Reference (callable workflow):** a project marks a workflow as **callable** with a typed input/output schema (like a function) and grants `workflow:invoke` to other projects. They use it through the Execute Sub-Workflow node and always run the *published* version of the owner. Credentials stay with the owning project and are never exposed. Great for shared building blocks ("Send notification according to company standard").
+
+Both build on existing concepts (versions, schemas, sub-workflows), so they add little end-user complexity.
+
+### 9.4 Collaboration
+**Slice 1–3 (asynchronous):**
+- Everyone with project access sees its workflows; editing according to role.
+- Optimistic concurrency on drafts (`baseRevision`, HTTP 409 on conflict).
+- Soft edit lock + presence ("Alice is editing"), auto-expiring.
+- Version history: list, diff, restore, author/message per version.
+
+**[LATER]** Real-time co-editing via CRDT (Yjs over WebSocket); the ID-keyed format (§5.2) is prepared for it.
+
+### 9.5 Authentication
+Slice 1: email/password (argon2id) + personal API tokens (hashed). **[LATER]** OIDC, SAML, SCIM, MFA.
+
+---
+
+## 10. AI Features
+
+### 10.0 Model access: BYOK **[DECIDED]**
+- **Bring Your Own Key:** tenants store their own LLM provider credentials (credential type `llmProvider`: provider, API key, base URL, allowed models). cocon never pays for or resells tokens in this mode.
+- Because the base URL is configurable, BYOK covers hosted APIs, EU-hosted endpoints and self-hosted models (Ollama/vLLM via the OpenAI-compatible API), so the data-protection choice lies with the tenant.
+- Tenant-level **AI settings** pick the default credential/model used by the cocon Agent (§10.2); individual LLM nodes can override.
+- Token usage recorded per node run and per agent action (cost visibility for the tenant).
+- **[LATER, SaaS]** Optional platform-provided models (operator key, metered per tenant), coexisting with BYOK.
+
+### 10.1 LLM node (slice 2)
+- Provider-agnostic via BYOK credentials (§10.0).
+- Modes: generate text, **structured output** (returns typed items matching a JSON Schema, fits §5.1 well), classify, extract.
+- Credentials per provider; token usage and cost recorded per node run.
+- **[LATER]** Tool use: let the LLM call other workflows (callable workflows, §9.3) as tools.
+
+### 10.2 cocon Agent — "AI operations for workflows" (slice 4–5)
+Different from n8n's "build an AI agent inside a workflow". This agent works *on* the workflows:
+- **Build:** create/modify workflows from a description. Changes always land as **drafts**; a human reviews the diff and publishes. The draft/publish gate makes AI changes safe.
+- **Maintain:** watch failing executions, diagnose ("API returned 401 since Tuesday, credential probably expired"), propose fix drafts.
+- **Report:** periodic summaries per project (runs, failures, slowest nodes, cost, LLM usage).
+- **Knowledge retrieval over workflows:** "Which workflows write to the CRM?", "What happens when an order is cancelled?". RAG over workflow definitions, node docs, execution history and errors; embeddings in **pgvector** (stays Postgres-only).
+
+Prerequisites already in the design: API-first, typed schemas, readable JSON format, version diffs, draft/publish.
+**[LATER]** Expose cocon as an **MCP server** so external AI assistants can discover, run and edit workflows (with RBAC), and expose callable workflows as MCP tools.
+
+---
+
+## 11. Security
+- **Credentials:** envelope encryption: per-credential data key, wrapped by a per-tenant key, wrapped by the master key (env/file in slice 1; KMS/Vault later). Write-only via the API, redacted from logs and execution data.
+- **Tenant isolation:** RLS (§5.4), tenant-scoped blob paths, automated isolation tests in CI.
+- **Sandboxing:** Code node and plugins in WASM with memory/CPU/time limits and capability-based host functions (§6.5, §7).
+- **SSRF protection:** outbound HTTP from nodes goes through one client with a deny-list for internal ranges (configurable per installation), DNS rebinding protection.
+- **Audit log:** append-only, tenant-scoped (who changed, published, ran, shared what).
+- Rate limiting per tenant and token.
+
+---
+
+## 12. Architecture & Tech Stack
+
+### 12.1 Overview
+```
+                 ┌───────────────────────────┐
+ SvelteKit UI ──▶│ API  (REST/OpenAPI, SSE)  │
+ CLI, Agent      └─────────────┬─────────────┘
+                               ▼
+                 ┌───────────────────────────┐      ┌──────────────────────┐
+                 │ Postgres                  │◀────▶│ Workers (N replicas) │
+                 │ state · queue · RLS ·     │ jobs │ engine · nodes ·     │
+                 │ versions · pgvector       │      │ wazero sandbox       │
+                 └───────────────────────────┘      └──────────┬───────────┘
+                                                               ▼
+                                              Blob store (FS → S3/MinIO)
+ [LATER] NATS JetStream: event triggers, live updates, high fan-out
+ [LATER] Valkey: rate limits, caches, webhook dedupe
+```
+One binary, roles via flag: `cocon serve --role=api|worker|scheduler|all`. Slice 1 runs `all`.
+
+### 12.2 Stack (latest stable versions at project start)
+| Area | Choice |
+|---|---|
+| Language | Go (latest stable), `log/slog`, `iter`, generics |
+| HTTP | stdlib `net/http` routing (or `chi`), OpenAPI 3.1 spec-first with `oapi-codegen` |
+| DB | PostgreSQL (latest stable, 18+), `pgx`, `sqlc`, migrations with `goose` or `atlas`, RLS, `pgvector` later |
+| Queue / durability | `node_runs` table as queue (ENGINE.md §5.1); River and DBOS Transact Go compared in a slice 0 spike |
+| Expressions | `expr-lang/expr` |
+| Sandbox | `wazero` (+ QuickJS-WASM), goja as fallback |
+| CLI | `cobra` |
+| Observability | OpenTelemetry (traces per execution/node), Prometheus metrics |
+| Frontend [LATER] | SvelteKit + Svelte 5 (runes), Svelte Flow, TypeScript, typed API client generated from OpenAPI, Tailwind |
+| Dev env | Docker Compose (cocon, Postgres, MinIO later), `Taskfile`/`make`, testcontainers-go for integration tests |
+| Deploy [LATER] | Container image, Helm chart for Kubernetes |
+
+### 12.3 Repository layout (monorepo)
+```
+cmd/cocon/          CLI + server entrypoint
+internal/api/       handlers, middleware (auth, tenant, RBAC)
+internal/engine/    scheduler, executor, items, expressions, durability
+internal/nodes/     built-in node types (one package per node)
+internal/sandbox/   wazero, QuickJS, host functions
+internal/store/     sqlc queries, migrations, RLS policies
+internal/auth/      users, tokens, RBAC
+internal/crypto/    envelope encryption
+pkg/sdk/            public node SDK
+api/openapi.yaml    API contract
+web/                SvelteKit app [LATER]
+deploy/             docker-compose, helm [LATER]
+docs/               specs, ADRs
+```
+
+---
+
+## 13. Non-Functional Requirements
+Expected load: **a few thousand executions per month** at the start (≈ 0.1/min). That is trivial; we design for **100× growth without architectural change** and document what changes at 10,000×.
+
+| Area | Target |
+|---|---|
+| Capacity | ≥ 50 executions/s on one worker for simple workflows (≈ 100M+/month headroom) |
+| Engine overhead | < 10 ms per node excluding node work and checkpoint |
+| Scaling | Stateless workers, horizontal scale by adding replicas |
+| Availability | Worker loss → automatic resume via lease expiry |
+| Isolation | No cross-tenant data access, enforced in DB |
+| Observability | Structured logs, metrics, traces correlated by `execution_id` |
+| Testing | Golden tests (workflow JSON + input → expected outputs), tenant isolation tests, chaos test (kill worker mid-run) |
+
+---
+
+## 14. Roadmap
+
+| Slice | Content |
+|---|---|
+| **0 — Foundations & spikes** | Repo, CI, Compose, migrations, RLS skeleton, OpenAPI skeleton, CLI. **Spikes:** River vs DBOS for durability; goja vs QuickJS-WASM for the Code node. Write ADRs. |
+| **1 — Pilot** | §4: engine, typed items, expressions, Code node, ~15 nodes, manual trigger, versions/draft/publish/rollback, tenants/projects/groups/RBAC basics, credentials |
+| **2 — Production triggers** | Webhook, schedule, durable Wait/approval, error workflows, sub-workflows, LLM node, declarative nodes, integrations #3–#9, retention |
+| **3 — UI** | SvelteKit editor (Svelte Flow), schema-driven forms, execution viewer, version diff |
+| **4 — Teams & governance** | Fork/reference, Git sync, audit log UI, SSO (OIDC), cocon Agent (build + RAG) |
+| **5 — Ecosystem & scale** | WASM plugins + registry, agent maintain/report, MCP server, NATS, chunked streaming, real-time co-editing, n8n importer |
+
+---
+
+## 15. Decision Log
+| # | Decision | Status |
+|---|---|---|
+| D1 | Working name `cocon` | decided |
+| D2 | License/business model open; keep dependencies permissive | decided (deferred) |
+| D3 | No SSO in slice 1, OIDC later | decided |
+| D4 | Multi-tenant on one installation; shared schema + RLS (dedicated DB per tenant possible later) | decided |
+| D5 | Durable execution via per-node checkpoints in Postgres; `node_runs` as queue; Temporal/Restate not used; River/DBOS compared in spike | decided in principle |
+| D6 | Typed items (n8n item model + schemas, auto lineage, iterator SDK) | decided |
+| D7 | Expressions: `expr-lang/expr` | decided |
+| D8 | Code node in slice 1, JavaScript only, no npm, sandboxed (WASM preferred); no Python for now | decided |
+| D9 | Three-tier node system; WASM for third-party plugins | recommended |
+| D10 | Groups assignable to projects; folders without permissions | decided |
+| D11 | Roles as in §9.2; no single-workflow sharing; fork & reference instead | decided / recommended |
+| D12 | n8n importer later | decided |
+| D13 | Postgres as version store (git-like), Git sync as export | decided |
+| D14 | AI: LLM node (slice 2) + operations agent (slice 4–5) | decided |
+| D15 | UI: SvelteKit + Svelte 5 + Svelte Flow | decided |
+| D16 | LLM access via BYOK per tenant; platform models optional later | decided |
+| D17 | Microsoft 365 before Google Workspace | decided |
+| D18 | Engine design detailed before slice 0 spikes (ENGINE.md) | decided |
+| D19 | Engine defaults E1–E5 accepted (ENGINE.md §13) | decided |
+| D20 | Documentation-as-code with Ma'at (`maat sync` / `maat check`) | decided |
+
+---
+
+## 16. Risks
+- **Scope vs. solo developer:** the biggest risk. Slice 1 is deliberately engine + API only; spikes in slice 0 settle the risky choices early.
+- **Integration breadth** (n8n has 400+ nodes): countered by declarative/OpenAPI-generated nodes and HTTP + Code nodes.
+- **One-way doors:** definition format, expression language, item model and SDK contract. Review them carefully before slice 1 ends.
+- **Multi-tenant security:** sandboxing and RLS must be tested continuously, not assumed.
