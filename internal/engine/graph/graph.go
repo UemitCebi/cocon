@@ -6,9 +6,11 @@ package graph
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
+	"github.com/UemitCebi/cocon/internal/expression"
 	"github.com/UemitCebi/cocon/internal/workflow"
 )
 
@@ -20,6 +22,8 @@ type Graph struct {
 	// are broken by the order of nodes in the definition.
 	Nodes    []*Node
 	Triggers []*Node
+	// Settings are the workflow settings (time zone, vars, …).
+	Settings workflow.Settings
 	// Warnings found during validation and compilation; they do not block execution.
 	Warnings workflow.Issues
 	byID     map[string]*Node
@@ -55,6 +59,8 @@ type Node struct {
 	Depth int
 	// Idempotent: safe to re-run after a crash (from the node type).
 	Idempotent bool
+	// Params are the compiled parameters (expressions compiled once per version).
+	Params map[string]expression.Value
 }
 
 // InBody reports whether n is inside the body of loop (at any nesting depth).
@@ -89,7 +95,7 @@ func Compile(def *workflow.Definition, types workflow.TypeResolver) (*Graph, err
 	if err != nil {
 		return nil, err
 	}
-	c := &compiler{g: &Graph{VersionID: versionID, Name: def.Name, byID: make(map[string]*Node, len(def.Nodes))}}
+	c := &compiler{g: &Graph{VersionID: versionID, Name: def.Name, Settings: def.Settings, byID: make(map[string]*Node, len(def.Nodes))}}
 	c.build(def, types)
 	c.sort()
 	if !c.issues.HasErrors() {
@@ -128,6 +134,15 @@ func (c *compiler) build(def *workflow.Definition, types workflow.TypeResolver) 
 			RunAlways:  info.RunAlways || dn.Settings.AlwaysRun || info.Kind == workflow.KindLoop,
 			Idempotent: info.Idempotent,
 			In:         map[string][]*Edge{}, Out: map[string][]*Edge{},
+		}
+		n.Params = make(map[string]expression.Value, len(dn.Params))
+		for _, name := range slices.Sorted(maps.Keys(dn.Params)) {
+			compiled, err := expression.Compile(dn.Params[name], expression.Options{Timezone: def.Settings.Timezone})
+			if err != nil { // validation checked the syntax already
+				c.fail(workflow.CodeExpression, fmt.Sprintf("nodes[%d].params.%s", i, name), "%v", err)
+				continue
+			}
+			n.Params[name] = compiled
 		}
 		c.nodes = append(c.nodes, n)
 		c.g.byID[n.ID] = n

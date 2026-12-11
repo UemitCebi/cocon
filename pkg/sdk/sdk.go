@@ -67,6 +67,13 @@ type Node interface {
 	Execute(ctx context.Context, in Input, out Output) error
 }
 
+// DynamicOutputs is implemented by node types whose output ports depend on
+// their parameters (e.g. one port per Switch rule). The ports replace
+// Description.Outputs for validation. params are the raw definition values.
+type DynamicOutputs interface {
+	OutputPorts(params map[string]any) ([]Port, error)
+}
+
 // Input gives a node its input items, parameters and context.
 type Input interface {
 	// Items iterates the items of an input port in order.

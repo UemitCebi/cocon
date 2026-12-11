@@ -58,13 +58,23 @@ func TestValidateIssues(t *testing.T) {
 		{"self loop", func(d *workflow.Definition) {
 			d.Connections = append(d.Connections, workflow.Connection{From: "a", FromPort: "main", To: "a", ToPort: "main"})
 		}, workflow.CodeSelfLoop, "connections[2]", workflow.SeverityError},
+		{"expression syntax", func(d *workflow.Definition) {
+			d.Nodes[1].Params = map[string]any{"fields": map[string]any{"x": "{{ json. }}"}}
+		}, workflow.CodeExpression, "nodes[1].params.fields", workflow.SeverityError},
+		{"expression unknown name", func(d *workflow.Definition) { d.Nodes[1].Params = map[string]any{"v": "{{ jsn.a }}"} }, workflow.CodeExpression, "nodes[1].params.v", workflow.SeverityError},
+		{"expression in vars", func(d *workflow.Definition) { d.Settings.Vars = map[string]any{"u": "{{ json.a }}"} }, workflow.CodeInvalidValue, "settings.vars.u", workflow.SeverityError},
+		{"dynamic outputs", func(d *workflow.Definition) { d.Nodes[1].Type = "test.switch@1"; d.Connections[1].FromPort = "nope" }, workflow.CodeUnknownPort, "connections[1].fromPort", workflow.SeverityError},
+		{"dynamic outputs error", func(d *workflow.Definition) {
+			d.Nodes[1].Type = "test.switch@1"
+			d.Nodes[1].Params = map[string]any{"bad": true}
+		}, workflow.CodeInvalidValue, "nodes[1].params", workflow.SeverityError},
 		{"unused error output", func(d *workflow.Definition) { d.Nodes[1].Settings.OnError = "errorOutput" }, workflow.CodeUnusedErrorOutput, "nodes[1].settings.onError", workflow.SeverityWarning},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			def := workflowtest.Def([]string{"t:trigger", "a:set", "b:set"}, "t.main>a.main", "a.main>b.main")
 			tt.mutate(def)
-			issues := workflow.Validate(def, workflowtest.Types())
+			issues := workflow.Validate(def, workflowtest.Types().Register(switchType))
 			for _, i := range issues {
 				if i.Code == tt.code && i.Path == tt.path && i.Severity == tt.sev {
 					return
@@ -72,6 +82,24 @@ func TestValidateIssues(t *testing.T) {
 			}
 			t.Fatalf("want %s %s at %s, got %v", tt.sev, tt.code, tt.path, issues)
 		})
+	}
+}
+
+// switchType derives its outputs from params: one port "out" plus "fallback".
+var switchType = workflow.TypeInfo{
+	Ref: workflow.TypeRef{Name: "test.switch", Version: 1}, Inputs: []string{"main"},
+	OutputsFor: func(p map[string]any) ([]string, error) {
+		if p["bad"] != nil {
+			return nil, errors.New("bad rules")
+		}
+		return []string{"out", "fallback"}, nil
+	},
+}
+
+func TestDynamicOutputsValid(t *testing.T) {
+	def := workflowtest.Def([]string{"t:trigger", "s:test.switch@1", "b:set"}, "t.main>s.main", "s.out>b.main")
+	if issues := workflow.Validate(def, workflowtest.Types().Register(switchType)); len(issues) != 0 {
+		t.Fatalf("unexpected issues: %v", issues)
 	}
 }
 
