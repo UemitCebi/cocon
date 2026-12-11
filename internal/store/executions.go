@@ -133,11 +133,12 @@ func (s *Store) Heartbeat(ctx context.Context, c Claim, lease time.Duration) (ca
 
 // Result is the outcome of executing a claimed node run.
 type Result struct {
-	Failed   bool
-	Error    json.RawMessage // set when Failed
-	Outputs  []Output
-	LoopDone bool            // Loop nodes: emitted on done
-	State    json.RawMessage // node-private durable state (Loop cursor)
+	Failed    bool
+	Cancelled bool            // stopped because the execution was cancelled
+	Error     json.RawMessage // set when Failed
+	Outputs   []Output
+	LoopDone  bool            // Loop nodes: emitted on done
+	State     json.RawMessage // node-private durable state (Loop cursor)
 }
 
 // CompleteNodeRun stores the result and plans the next steps in one
@@ -147,7 +148,10 @@ func (s *Store) CompleteNodeRun(ctx context.Context, c Claim, r Result, plan Pla
 		return err
 	}
 	status := planner.StatusSucceeded
-	if r.Failed {
+	switch {
+	case r.Cancelled:
+		status = planner.StatusCancelled
+	case r.Failed:
 		status = planner.StatusFailed
 	}
 	return s.InTenant(ctx, c.TenantID, func(q *sqlcgen.Queries) error {
@@ -287,8 +291,8 @@ func replan(ctx context.Context, q *sqlcgen.Queries, executionID uuid.UUID, plan
 	return applyActions(ctx, q, ref, actions)
 }
 
-// inputRef is the persisted form of planner.InputRef in node_runs.inputs.
-type inputRef struct {
+// InputRef is the persisted form of planner.InputRef in node_runs.inputs.
+type InputRef struct {
 	Port      string `json:"port"`
 	FromNode  string `json:"fromNode"`
 	FromScope string `json:"fromScope"`
@@ -323,9 +327,9 @@ func applyActions(ctx context.Context, q *sqlcgen.Queries, exec ExecutionRef, ac
 }
 
 func insertRun(ctx context.Context, q *sqlcgen.Queries, exec ExecutionRef, key planner.RunKey, inputs []planner.InputRef, iteration int, idempotent bool, status planner.Status) error {
-	refs := make([]inputRef, len(inputs))
+	refs := make([]InputRef, len(inputs))
 	for i, in := range inputs {
-		refs[i] = inputRef{Port: in.Port, FromNode: in.From.NodeID, FromScope: in.From.Scope, FromPort: in.FromPort, Items: in.Items}
+		refs[i] = InputRef{Port: in.Port, FromNode: in.From.NodeID, FromScope: in.From.Scope, FromPort: in.FromPort, Items: in.Items}
 	}
 	inputsJSON, err := json.Marshal(refs)
 	if err != nil {

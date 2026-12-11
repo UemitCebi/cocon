@@ -16,6 +16,7 @@ import (
 	"github.com/UemitCebi/cocon/internal/engine/planner"
 	"github.com/UemitCebi/cocon/internal/store"
 	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
+	"github.com/UemitCebi/cocon/internal/store/storetest"
 	"github.com/UemitCebi/cocon/internal/workflow/workflowtest"
 )
 
@@ -35,13 +36,7 @@ func newFixture(t *testing.T, st *store.Store, slug string, nodes []string, edge
 	t.Helper()
 	ctx := context.Background()
 	tenant := createTenant(t, st, slug)
-	project := uuid.Must(uuid.NewV7())
-	if err := st.InTenant(ctx, tenant, func(q *sqlcgen.Queries) error {
-		_, err := q.CreateProject(ctx, sqlcgen.CreateProjectParams{ID: project, TenantID: tenant, Name: "p"})
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
+	project := storetest.Project(t, st, tenant, "p")
 	wf := uuid.Must(uuid.NewV7())
 	if err := st.CreateWorkflow(ctx, tenant, project, wf, "wf"); err != nil {
 		t.Fatal(err)

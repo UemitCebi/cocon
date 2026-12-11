@@ -1,0 +1,105 @@
+// Package storetest starts a real Postgres for integration tests, prepared
+// exactly like production: roles from deploy/postgres/init, migrations applied
+// as the non-superuser cocon_owner, application connected as cocon_app.
+package storetest
+
+import (
+	"context"
+	"net/url"
+	"path/filepath"
+	"runtime"
+	"testing"
+
+	"github.com/google/uuid"
+	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/modules/postgres"
+
+	"github.com/UemitCebi/cocon/internal/store"
+	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
+)
+
+// Setup starts Postgres 18 and returns a migrated Store. It skips the test
+// under -short or when Docker is unavailable.
+func Setup(t *testing.T) *store.Store {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("integration test (needs Docker)")
+	}
+	testcontainers.SkipIfProviderIsNotHealthy(t)
+	ctx := context.Background()
+
+	_, file, _, _ := runtime.Caller(0)
+	initScript := filepath.Join(filepath.Dir(file), "..", "..", "..", "deploy", "postgres", "init", "01-roles.sql")
+	ctr, err := postgres.Run(ctx, "postgres:18-alpine",
+		postgres.WithDatabase("cocon"),
+		postgres.WithUsername("cocon"),
+		postgres.WithPassword("cocon"),
+		postgres.WithInitScripts(initScript),
+		postgres.BasicWaitStrategies(),
+	)
+	testcontainers.CleanupContainer(t, ctr)
+	if err != nil {
+		t.Fatalf("start postgres: %v", err)
+	}
+	superURL, err := ctr.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	m, err := store.NewMigrator(WithUser(t, superURL, "cocon_owner"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = m.Close() }()
+	if _, err := m.Up(ctx); err != nil {
+		t.Fatalf("migrate up: %v", err)
+	}
+
+	st, err := store.Open(ctx, WithUser(t, superURL, "cocon_app"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(st.Close)
+	return st
+}
+
+// WithUser swaps the credentials in a connection URL (password = role name in tests).
+func WithUser(t *testing.T, raw, role string) string {
+	t.Helper()
+	u, err := url.Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u.User = url.UserPassword(role, role)
+	return u.String()
+}
+
+// Tenant creates a tenant and returns its ID.
+func Tenant(t *testing.T, st *store.Store, slug string) uuid.UUID {
+	t.Helper()
+	var id uuid.UUID
+	ctx := context.Background()
+	err := st.Admin(ctx, func(q *sqlcgen.Queries) error {
+		tn, err := q.CreateTenant(ctx, sqlcgen.CreateTenantParams{ID: uuid.Must(uuid.NewV7()), Slug: slug, Name: slug})
+		id = tn.ID
+		return err
+	})
+	if err != nil {
+		t.Fatalf("create tenant %s: %v", slug, err)
+	}
+	return id
+}
+
+// Project creates a project in a tenant and returns its ID.
+func Project(t *testing.T, st *store.Store, tenant uuid.UUID, name string) uuid.UUID {
+	t.Helper()
+	ctx := context.Background()
+	id := uuid.Must(uuid.NewV7())
+	if err := st.InTenant(ctx, tenant, func(q *sqlcgen.Queries) error {
+		_, err := q.CreateProject(ctx, sqlcgen.CreateProjectParams{ID: id, TenantID: tenant, Name: name})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}

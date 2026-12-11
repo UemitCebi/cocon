@@ -171,6 +171,47 @@ func (q *Queries) GetNodeRun(ctx context.Context, id uuid.UUID) (NodeRun, error)
 	return i, err
 }
 
+const getNodeRunByKey = `-- name: GetNodeRunByKey :one
+SELECT id, tenant_id, execution_id, node_id, scope, iteration, status, idempotent, loop_done, attempt, crash_attempt, available_at, lease_token, lease_until, worker_id, inputs, state, output_source, error, attempts_log, created_at, started_at, finished_at FROM node_runs WHERE execution_id = $1 AND node_id = $2 AND scope = $3
+`
+
+type GetNodeRunByKeyParams struct {
+	ExecutionID uuid.UUID `json:"execution_id"`
+	NodeID      string    `json:"node_id"`
+	Scope       string    `json:"scope"`
+}
+
+func (q *Queries) GetNodeRunByKey(ctx context.Context, arg GetNodeRunByKeyParams) (NodeRun, error) {
+	row := q.db.QueryRow(ctx, getNodeRunByKey, arg.ExecutionID, arg.NodeID, arg.Scope)
+	var i NodeRun
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ExecutionID,
+		&i.NodeID,
+		&i.Scope,
+		&i.Iteration,
+		&i.Status,
+		&i.Idempotent,
+		&i.LoopDone,
+		&i.Attempt,
+		&i.CrashAttempt,
+		&i.AvailableAt,
+		&i.LeaseToken,
+		&i.LeaseUntil,
+		&i.WorkerID,
+		&i.Inputs,
+		&i.State,
+		&i.OutputSource,
+		&i.Error,
+		&i.AttemptsLog,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+	)
+	return i, err
+}
+
 const getNodeRunOutput = `-- name: GetNodeRunOutput :one
 SELECT o.node_run_id, o.port, o.tenant_id, o.item_count, o.size_bytes, o.items FROM node_runs nr
 JOIN node_run_outputs o ON o.node_run_id = coalesce(nr.output_source, nr.id)
