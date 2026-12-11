@@ -1,0 +1,406 @@
+package runner
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"iter"
+	"log/slog"
+	"maps"
+	"math"
+	"math/rand/v2"
+	"runtime/debug"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/UemitCebi/cocon/internal/engine/graph"
+	"github.com/UemitCebi/cocon/internal/store"
+	"github.com/UemitCebi/cocon/internal/workflow"
+	"github.com/UemitCebi/cocon/pkg/sdk"
+)
+
+// WorkerConfig tunes a worker. Zero values get defaults.
+type WorkerConfig struct {
+	ID           string        // unique per process
+	Concurrency  int           // parallel node runs (default 16)
+	Lease        time.Duration // lease per claim, renewed by heartbeats (default 30s)
+	PollInterval time.Duration // fallback when notifications are missed (default 2s)
+	TenantCap    int           // default per-tenant cap on running node runs (default 32)
+	NodeTimeout  time.Duration // default node timeout (default 5m, ADR 0013)
+}
+
+func (c *WorkerConfig) defaults() {
+	if c.Concurrency <= 0 {
+		c.Concurrency = 16
+	}
+	if c.Lease <= 0 {
+		c.Lease = 30 * time.Second
+	}
+	if c.PollInterval <= 0 {
+		c.PollInterval = 2 * time.Second
+	}
+	if c.TenantCap <= 0 {
+		c.TenantCap = 32
+	}
+	if c.NodeTimeout <= 0 {
+		c.NodeTimeout = 5 * time.Minute
+	}
+	if c.ID == "" {
+		c.ID = "worker"
+	}
+}
+
+// Worker claims node runs and executes them.
+type Worker struct {
+	engine *Engine
+	cfg    WorkerConfig
+	log    *slog.Logger
+}
+
+// NewWorker creates a worker.
+func NewWorker(e *Engine, cfg WorkerConfig, log *slog.Logger) *Worker {
+	cfg.defaults()
+	return &Worker{engine: e, cfg: cfg, log: log.With("worker", cfg.ID)}
+}
+
+// Run claims and executes node runs until ctx ends, then waits for in-flight
+// runs (their leases expire if the process is killed instead).
+func (w *Worker) Run(ctx context.Context) error {
+	notify := w.engine.store.ListenNodeRuns(ctx, func(err error) { w.log.Warn("listen failed, retrying", "err", err) })
+	slots := make(chan struct{}, w.cfg.Concurrency)
+	var wg sync.WaitGroup
+	defer wg.Wait()
+
+	// Runs execute with a context that is not cancelled on shutdown: in-flight
+	// work finishes and commits (graceful drain).
+	runCtx := context.WithoutCancel(ctx)
+	ticker := time.NewTicker(w.cfg.PollInterval)
+	defer ticker.Stop()
+	freed := make(chan struct{}, 1)
+
+	for {
+		free := w.cfg.Concurrency - len(slots)
+		if free > 0 {
+			claims, err := w.engine.store.ClaimNodeRuns(ctx, w.cfg.ID, free, w.cfg.Lease, w.cfg.TenantCap)
+			if err != nil && ctx.Err() == nil {
+				w.log.Error("claim failed", "err", err)
+			}
+			for _, c := range claims {
+				slots <- struct{}{}
+				wg.Add(1)
+				go func() {
+					defer func() {
+						<-slots
+						wg.Done()
+						select {
+						case freed <- struct{}{}:
+						default:
+						}
+					}()
+					w.process(runCtx, c)
+				}()
+			}
+			if len(claims) == free {
+				continue // there may be more work
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-notify:
+		case <-ticker.C:
+		case <-freed:
+		}
+	}
+}
+
+// process executes one claimed run and commits its result.
+func (w *Worker) process(ctx context.Context, c store.Claim) {
+	log := w.log.With("execution", c.ExecutionID, "node", c.NodeID, "node_run", c.NodeRunID)
+	if err := w.execute(ctx, c, log); err != nil {
+		if errors.Is(err, store.ErrLeaseLost) {
+			log.Warn("lease lost; result discarded")
+			return
+		}
+		log.Error("node run processing failed; lease will expire and the sweeper recovers it", "err", err)
+	}
+}
+
+func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger) error {
+	rc, err := w.engine.store.LoadRunContext(ctx, c)
+	if err != nil {
+		return err
+	}
+	g, err := w.engine.Graph(ctx, c.TenantID, rc.Execution.WorkflowID, rc.Execution.VersionID)
+	if err != nil {
+		return err
+	}
+	node, ok := g.Node(c.NodeID)
+	if !ok {
+		return fmt.Errorf("runner: node %q not in graph", c.NodeID)
+	}
+	impl, ok := w.engine.registry.Node(node.Type)
+	if !ok {
+		return fmt.Errorf("runner: node type %s not installed", node.Type)
+	}
+
+	in, err := w.buildInput(ctx, c, rc, node, log)
+	if err != nil {
+		return err
+	}
+	out := &output{ports: map[string][]sdk.Item{}}
+
+	// Execute with timeout; heartbeats renew the lease and deliver cancellation.
+	timeout := w.cfg.NodeTimeout
+	if d, err := time.ParseDuration(node.Def.Settings.Timeout); err == nil && d > 0 {
+		timeout = d
+	}
+	runCtx, cancelRun := context.WithTimeoutCause(ctx, timeout, fmt.Errorf("node timed out after %s", timeout))
+	defer cancelRun()
+	cancelled, leaseLost := w.heartbeat(runCtx, cancelRun, c)
+	start := time.Now()
+	execErr := safeExecute(runCtx, impl, in, out)
+	cancelRun()
+	log.Debug("node executed", "duration", time.Since(start), "err", execErr)
+
+	switch {
+	case leaseLost():
+		return store.ErrLeaseLost
+	case cancelled():
+		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Cancelled: true, Error: errorJSON(errors.New("execution cancelled"))}, w.engine.Plan)
+	case execErr != nil:
+		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
+			// The node exceeded its timeout: report the cause, allow retries.
+			execErr = sdk.Retryable(context.Cause(runCtx))
+		}
+		return w.handleError(ctx, c, node, int(rc.Run.Attempt), execErr)
+	}
+
+	res := store.Result{LoopDone: out.loopDone, State: out.state}
+	for _, port := range slices.Sorted(maps.Keys(out.ports)) {
+		b, err := json.Marshal(out.ports[port])
+		if err != nil {
+			return w.handleError(ctx, c, node, int(rc.Run.Attempt), sdk.Permanent(fmt.Errorf("encode output: %w", err)))
+		}
+		res.Outputs = append(res.Outputs, store.Output{Port: port, Items: b, Count: len(out.ports[port])})
+	}
+	err = w.engine.store.CompleteNodeRun(ctx, c, res, w.engine.Plan)
+	if errors.Is(err, store.ErrOutputTooLarge) {
+		return w.handleError(ctx, c, node, int(rc.Run.Attempt), sdk.Permanent(err))
+	}
+	return err
+}
+
+// handleError applies retry policy, then the node's onError setting for
+// errors that concern the whole run (per-item errors are handled by sdk.PerItem).
+func (w *Worker) handleError(ctx context.Context, c store.Claim, node *graph.Node, attempt int, execErr error) error {
+	if r := node.Def.Settings.Retry; r != nil && sdk.IsRetryable(execErr) && attempt < r.MaxAttempts {
+		return w.engine.store.RetryNodeRun(ctx, c, time.Now().Add(backoff(r, attempt)), errorJSON(execErr))
+	}
+	item := sdk.ErrorItem(execErr, nil)
+	switch node.Def.Settings.OnError {
+	case "continue", "errorOutput":
+		port := workflow.PortMain
+		if node.Def.Settings.OnError == "errorOutput" {
+			port = workflow.PortError
+		}
+		b, _ := json.Marshal([]sdk.Item{item})
+		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Outputs: []store.Output{{Port: port, Items: b, Count: 1}}}, w.engine.Plan)
+	default:
+		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Failed: true, Error: errorJSON(execErr)}, w.engine.Plan)
+	}
+}
+
+// backoff returns the delay before attempt+1 (exponential with ±20% jitter by default).
+func backoff(r *workflow.Retry, attempt int) time.Duration {
+	initial, maxDelay := time.Second, time.Minute
+	if d, err := time.ParseDuration(r.InitialDelay); err == nil {
+		initial = d
+	}
+	if d, err := time.ParseDuration(r.MaxDelay); err == nil {
+		maxDelay = d
+	}
+	d := initial
+	if r.Backoff != "fixed" {
+		d = time.Duration(float64(initial) * math.Pow(2, float64(attempt-1)))
+		d = time.Duration(float64(d) * (0.8 + 0.4*rand.Float64())) //nolint:gosec // jitter, not security
+	}
+	return min(d, maxDelay)
+}
+
+// heartbeat renews the lease every Lease/3 until ctx ends. It cancels the run
+// when the execution is cancelled or the lease is lost.
+func (w *Worker) heartbeat(ctx context.Context, cancelRun context.CancelFunc, c store.Claim) (cancelled, leaseLost func() bool) {
+	var mu sync.Mutex
+	var isCancelled, isLost bool
+	go func() {
+		t := time.NewTicker(w.cfg.Lease / 3)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+			}
+			cancel, err := w.engine.store.Heartbeat(ctx, c, w.cfg.Lease)
+			mu.Lock()
+			switch {
+			case errors.Is(err, store.ErrLeaseLost):
+				isLost = true
+			case err == nil && cancel:
+				isCancelled = true
+			}
+			stop := isLost || isCancelled
+			mu.Unlock()
+			if stop {
+				cancelRun()
+				return
+			}
+		}
+	}()
+	get := func(p *bool) func() bool {
+		return func() bool { mu.Lock(); defer mu.Unlock(); return *p }
+	}
+	return get(&isCancelled), get(&isLost)
+}
+
+// safeExecute turns panics in node code into permanent errors.
+func safeExecute(ctx context.Context, n sdk.Node, in sdk.Input, out sdk.Output) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = sdk.Permanent(fmt.Errorf("node panicked: %v\n%s", r, debug.Stack()))
+		}
+	}()
+	return n.Execute(ctx, in, out)
+}
+
+func (w *Worker) buildInput(ctx context.Context, c store.Claim, rc store.RunContext, node *graph.Node, log *slog.Logger) (*input, error) {
+	in := &input{ports: map[string][]sdk.Item{}, params: node.Def.Params, state: rc.PrevState, log: log,
+		info: sdk.ExecutionInfo{
+			ExecutionID: c.ExecutionID.String(), NodeID: node.ID, NodeName: node.Name, Scope: rc.Run.Scope,
+			Iteration: int(rc.Run.Iteration), Attempt: int(rc.Run.Attempt), OnError: node.Def.Settings.OnError,
+		}}
+	for _, ref := range rc.Inputs {
+		if ref.Items == 0 {
+			continue
+		}
+		raw, err := w.engine.store.LoadOutputItems(ctx, c.TenantID, c.ExecutionID, ref)
+		if err != nil {
+			return nil, err
+		}
+		items, err := decodeItems(raw)
+		if err != nil {
+			return nil, fmt.Errorf("runner: decode items of %s: %w", ref.FromNode, err)
+		}
+		for i := range items {
+			items[i].Lineage = nil // lineage refers to the producer's inputs
+		}
+		in.ports[ref.Port] = append(in.ports[ref.Port], items...)
+	}
+	return in, nil
+}
+
+func errorJSON(err error) json.RawMessage {
+	b, _ := json.Marshal(map[string]any{"message": err.Error(), "retryable": sdk.IsRetryable(err)})
+	return b
+}
+
+// input implements sdk.Input for a run.
+type input struct {
+	ports  map[string][]sdk.Item
+	params map[string]any
+	info   sdk.ExecutionInfo
+	state  json.RawMessage
+	log    *slog.Logger
+}
+
+func (in *input) Items(port string) iter.Seq2[int, sdk.Item] {
+	return func(yield func(int, sdk.Item) bool) {
+		for i, it := range in.ports[port] {
+			if !yield(i, it) {
+				return
+			}
+		}
+	}
+}
+
+func (in *input) Count(port string) int { return len(in.ports[port]) }
+
+// Param returns the literal parameter; expression evaluation plugs in here.
+func (in *input) Param(name string, _ int) (any, bool, error) {
+	v, ok := in.params[name]
+	return v, ok, nil
+}
+
+func (in *input) ParamInto(name string, i int, dst any) error {
+	v, ok, err := in.Param(name, i)
+	if err != nil || !ok {
+		return err
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(b, dst); err != nil {
+		return fmt.Errorf("parameter %s: %w", name, err)
+	}
+	return nil
+}
+
+func (in *input) Execution() sdk.ExecutionInfo { return in.info }
+func (in *input) State() json.RawMessage       { return in.state }
+func (in *input) Logger() *slog.Logger         { return in.log }
+
+// output collects a run's results.
+type output struct {
+	mu       sync.Mutex
+	ports    map[string][]sdk.Item
+	state    json.RawMessage
+	loopDone bool
+}
+
+func (o *output) Emit(port string, it sdk.Item) {
+	o.mu.Lock()
+	o.ports[port] = append(o.ports[port], it)
+	o.mu.Unlock()
+}
+func (o *output) SetState(s json.RawMessage) { o.mu.Lock(); o.state = s; o.mu.Unlock() }
+func (o *output) LoopDone()                  { o.mu.Lock(); o.loopDone = true; o.mu.Unlock() }
+
+// Sweeper recovers node runs whose worker disappeared.
+type Sweeper struct {
+	engine           *Engine
+	interval         time.Duration
+	maxCrashAttempts int
+	log              *slog.Logger
+}
+
+// NewSweeper creates a sweeper that runs every interval (default 10s).
+func NewSweeper(e *Engine, interval time.Duration, log *slog.Logger) *Sweeper {
+	if interval <= 0 {
+		interval = 10 * time.Second
+	}
+	return &Sweeper{engine: e, interval: interval, maxCrashAttempts: 3, log: log.With("component", "sweeper")}
+}
+
+// Run sweeps until ctx ends.
+func (s *Sweeper) Run(ctx context.Context) error {
+	t := time.NewTicker(s.interval)
+	defer t.Stop()
+	for {
+		swept, err := s.engine.store.SweepExpired(ctx, s.maxCrashAttempts, s.engine.Plan)
+		if err != nil && ctx.Err() == nil {
+			s.log.Error("sweep failed", "err", err)
+		}
+		for _, r := range swept {
+			s.log.Warn("recovered node run with expired lease", "node_run", r.NodeRunID, "execution", r.ExecutionID, "status", r.NewStatus)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+		}
+	}
+}

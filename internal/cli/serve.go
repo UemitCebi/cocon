@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"slices"
 	"time"
 
@@ -14,6 +15,9 @@ import (
 
 	"github.com/UemitCebi/cocon/internal/api"
 	"github.com/UemitCebi/cocon/internal/config"
+	"github.com/UemitCebi/cocon/internal/engine/registry"
+	"github.com/UemitCebi/cocon/internal/engine/runner"
+	"github.com/UemitCebi/cocon/internal/nodes/core"
 	"github.com/UemitCebi/cocon/internal/store"
 	"github.com/UemitCebi/cocon/internal/version"
 )
@@ -50,15 +54,22 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 	}
 	defer st.Close()
 
+	engine := runner.New(st, registry.New().Register(core.All()...))
+
 	g, ctx := errgroup.WithContext(ctx)
 	if role == "api" || role == "all" {
 		g.Go(func() error { return runHTTP(ctx, cfg, log, st) })
 	}
 	if role == "worker" || role == "all" {
-		g.Go(func() error { return idle(ctx, log, "worker") })
+		g.Go(func() error {
+			w := runner.NewWorker(engine, runner.WorkerConfig{ID: workerID(cfg), Concurrency: cfg.WorkerConcurrency}, log)
+			log.Info("worker started", "id", workerID(cfg), "concurrency", cfg.WorkerConcurrency)
+			return w.Run(ctx)
+		})
 	}
 	if role == "scheduler" || role == "all" {
-		g.Go(func() error { return idle(ctx, log, "scheduler") })
+		// The scheduler role runs the crash sweeper; cron and webhook triggers join it later.
+		g.Go(func() error { return runner.NewSweeper(engine, 0, log).Run(ctx) })
 	}
 	err = g.Wait()
 	log.Info("cocon stopped")
@@ -89,9 +100,15 @@ func runHTTP(ctx context.Context, cfg config.Config, log *slog.Logger, st *store
 	return srv.Shutdown(shutdownCtx)
 }
 
-// idle is a placeholder for roles implemented in slice 1 (engine workers, sweeper).
-func idle(ctx context.Context, log *slog.Logger, role string) error {
-	log.Info("role has no work yet (slice 0 skeleton)", "role", role)
-	<-ctx.Done()
-	return nil
+// workerID returns the configured worker ID or hostname-pid, so leases and logs
+// name the process that holds a node run.
+func workerID(cfg config.Config) string {
+	if cfg.WorkerID != "" {
+		return cfg.WorkerID
+	}
+	host, err := os.Hostname()
+	if err != nil {
+		host = "cocon"
+	}
+	return fmt.Sprintf("%s-%d", host, os.Getpid())
 }

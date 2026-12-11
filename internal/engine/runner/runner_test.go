@@ -1,0 +1,365 @@
+package runner_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/UemitCebi/cocon/internal/engine/registry"
+	"github.com/UemitCebi/cocon/internal/engine/runner"
+	"github.com/UemitCebi/cocon/internal/nodes/core"
+	"github.com/UemitCebi/cocon/internal/store"
+	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
+	"github.com/UemitCebi/cocon/internal/store/storetest"
+	"github.com/UemitCebi/cocon/internal/workflow"
+	"github.com/UemitCebi/cocon/pkg/sdk"
+)
+
+// --- test-only node types -------------------------------------------------
+
+var mainPort = []sdk.Port{{Name: "main"}}
+
+// flaky fails with a retryable error until its counter reaches failTimes.
+type flaky struct{ calls atomic.Int32 }
+
+func (*flaky) Describe() sdk.Description {
+	return sdk.Description{Type: "test.flaky", Version: 1, Inputs: mainPort, Outputs: mainPort, Idempotent: true}
+}
+func (f *flaky) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
+	var failTimes int32
+	_ = in.ParamInto("failTimes", 0, &failTimes)
+	if f.calls.Add(1) <= failTimes {
+		return sdk.Retryable(errors.New("temporarily unavailable"))
+	}
+	return core.NoOp{}.Execute(context.Background(), in, out)
+}
+
+// failing always fails permanently.
+type failing struct{}
+
+func (failing) Describe() sdk.Description {
+	return sdk.Description{Type: "test.fail", Version: 1, Inputs: mainPort, Outputs: mainPort, Idempotent: true}
+}
+func (failing) Execute(context.Context, sdk.Input, sdk.Output) error {
+	return sdk.Permanent(errors.New("boom"))
+}
+
+// block waits until its context ends (timeouts, cancellation).
+type block struct{}
+
+func (block) Describe() sdk.Description {
+	return sdk.Description{Type: "test.block", Version: 1, Inputs: mainPort, Outputs: mainPort, Idempotent: true}
+}
+func (block) Execute(ctx context.Context, _ sdk.Input, _ sdk.Output) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+type panicking struct{}
+
+func (panicking) Describe() sdk.Description {
+	return sdk.Description{Type: "test.panic", Version: 1, Inputs: mainPort, Outputs: mainPort, Idempotent: true}
+}
+func (panicking) Execute(context.Context, sdk.Input, sdk.Output) error { panic("node bug") }
+
+// --- harness ----------------------------------------------------------------
+
+type env struct {
+	t       *testing.T
+	st      *store.Store
+	engine  *runner.Engine
+	tenant  uuid.UUID
+	project uuid.UUID
+	flaky   *flaky
+}
+
+func newEnv(t *testing.T, st *store.Store, workers int, cfg runner.WorkerConfig) *env {
+	t.Helper()
+	fl := &flaky{}
+	reg := registry.New().Register(core.All()...).Register(fl, failing{}, block{}, panicking{})
+	e := &env{t: t, st: st, engine: runner.New(st, reg), flaky: fl}
+	e.tenant = storetest.Tenant(t, st, fmt.Sprintf("t-%d", time.Now().UnixNano()%1e9))
+	e.project = storetest.Project(t, st, e.tenant, "p")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{}, workers+1)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	for i := 0; i < workers; i++ {
+		c := cfg
+		c.ID = fmt.Sprintf("w%d", i)
+		go func() { _ = runner.NewWorker(e.engine, c, log).Run(ctx); done <- struct{}{} }()
+	}
+	go func() { _ = runner.NewSweeper(e.engine, 100*time.Millisecond, log).Run(ctx); done <- struct{}{} }()
+	t.Cleanup(func() {
+		cancel()
+		for i := 0; i < workers+1; i++ {
+			<-done
+		}
+	})
+	return e
+}
+
+// deploy stores a definition given as JSON and returns workflow and version IDs.
+func (e *env) deploy(defJSON string) (uuid.UUID, string) {
+	e.t.Helper()
+	def, err := workflow.Parse([]byte(defJSON))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	wf := uuid.Must(uuid.NewV7())
+	ctx := context.Background()
+	if err := e.st.CreateWorkflow(ctx, e.tenant, e.project, wf, def.Name); err != nil {
+		e.t.Fatal(err)
+	}
+	v, err := e.st.SaveVersion(ctx, e.tenant, wf, def, store.VersionPublished, "", "")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return wf, v
+}
+
+func (e *env) start(wf uuid.UUID, v, input string) uuid.UUID {
+	e.t.Helper()
+	id, err := e.engine.Start(context.Background(), runner.StartRequest{TenantID: e.tenant, WorkflowID: wf, VersionID: v, Input: json.RawMessage(input)})
+	if err != nil {
+		e.t.Fatalf("start: %v", err)
+	}
+	return id
+}
+
+// wait polls until the execution is no longer running.
+func (e *env) wait(id uuid.UUID) sqlcgen.Execution {
+	e.t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		ex, err := e.st.Execution(context.Background(), e.tenant, id)
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		if ex.Status != "running" {
+			return ex
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	e.t.Fatalf("execution %s did not finish", id)
+	return sqlcgen.Execution{}
+}
+
+// output returns the items a node emitted on a port.
+func (e *env) output(id uuid.UUID, node, port string) []map[string]any {
+	e.t.Helper()
+	raw, err := e.st.LoadOutputItems(context.Background(), e.tenant, id, store.InputRef{FromNode: node, FromPort: port})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	dec := json.NewDecoder(strings.NewReader(string(raw)))
+	dec.UseNumber()
+	var items []sdk.Item
+	if err := dec.Decode(&items); err != nil {
+		e.t.Fatal(err)
+	}
+	out := make([]map[string]any, len(items))
+	for i, it := range items {
+		out[i] = it.JSON
+	}
+	return out
+}
+
+func (e *env) nodeRun(id uuid.UUID, node string) sqlcgen.NodeRun {
+	e.t.Helper()
+	var nr sqlcgen.NodeRun
+	err := e.st.InTenant(context.Background(), e.tenant, func(q *sqlcgen.Queries) (err error) {
+		nr, err = q.GetNodeRunByKey(context.Background(), sqlcgen.GetNodeRunByKeyParams{ExecutionID: id, NodeID: node})
+		return err
+	})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return nr
+}
+
+func wf(nodes, conns string) string {
+	return `{"schemaVersion":1,"name":"wf","settings":{},"nodes":[` + nodes + `],"connections":[` + conns + `]}`
+}
+
+func node(id, typ, params, settings string) string {
+	if params == "" {
+		params = "{}"
+	}
+	if settings == "" {
+		settings = "{}"
+	}
+	return fmt.Sprintf(`{"id":%q,"name":%q,"type":%q,"params":%s,"settings":%s}`, id, id, typ, params, settings)
+}
+
+func conn(from, fromPort, to, toPort string) string {
+	return fmt.Sprintf(`{"from":%q,"fromPort":%q,"to":%q,"toPort":%q}`, from, fromPort, to, toPort)
+}
+
+const trigger = `{"id":"t","name":"t","type":"core.manualTrigger@1","settings":{}}`
+
+// --- tests ------------------------------------------------------------------
+
+func TestEndToEnd(t *testing.T) {
+	st := storetest.Setup(t)
+	e := newEnv(t, st, 2, runner.WorkerConfig{Lease: time.Second, PollInterval: 200 * time.Millisecond})
+
+	t.Run("split, loop in batches, set, aggregate", func(t *testing.T) {
+		w, v := e.deploy(wf(
+			strings.Join([]string{trigger,
+				node("split", "core.splitOut@1", `{"field":"orders"}`, ""),
+				node("loop", "core.loop@1", `{"batchSize":2}`, ""),
+				node("mark", "core.set@1", `{"fields":{"processed":true}}`, ""),
+				node("agg", "core.aggregate@1", `{"field":"orders"}`, ""),
+				node("end", "core.noop@1", "", "")}, ","),
+			strings.Join([]string{conn("t", "main", "split", "main"), conn("split", "main", "loop", "main"),
+				conn("loop", "loop", "mark", "main"), conn("mark", "main", "loop", "continue"),
+				conn("loop", "done", "agg", "main"), conn("agg", "main", "end", "main")}, ",")))
+		id := e.start(w, v, `{"orders":[{"id":9007199254740993},{"id":2},{"id":3}]}`)
+		if ex := e.wait(id); ex.Status != "succeeded" {
+			t.Fatalf("status %s error %s", ex.Status, ex.Error)
+		}
+		out := e.output(id, "agg", "main")
+		orders := out[0]["orders"].([]any)
+		if len(orders) != 3 {
+			t.Fatalf("aggregated %d orders: %v", len(orders), out)
+		}
+		first := orders[0].(map[string]any)
+		if first["processed"] != true || first["id"].(json.Number).String() != "9007199254740993" {
+			t.Errorf("first order %v (large ID must survive exactly)", first)
+		}
+		// 3 items, batch size 2 → 2 iterations + final run.
+		if nr := e.nodeRun(id, "end"); nr.Status != "succeeded" {
+			t.Errorf("end status %s", nr.Status)
+		}
+	})
+
+	t.Run("retry with backoff until success", func(t *testing.T) {
+		w, v := e.deploy(wf(trigger+","+node("f", "test.flaky@1", `{"failTimes":2}`,
+			`{"retry":{"maxAttempts":3,"backoff":"fixed","initialDelay":"10ms"}}`), conn("t", "main", "f", "main")))
+		id := e.start(w, v, `{}`)
+		if ex := e.wait(id); ex.Status != "succeeded" {
+			t.Fatalf("status %s", ex.Status)
+		}
+		if nr := e.nodeRun(id, "f"); nr.Attempt != 3 {
+			t.Errorf("attempts = %d, want 3", nr.Attempt)
+		}
+	})
+
+	t.Run("permanent error fails the execution", func(t *testing.T) {
+		w, v := e.deploy(wf(trigger+","+node("x", "test.fail@1", "", `{"retry":{"maxAttempts":5}}`), conn("t", "main", "x", "main")))
+		id := e.start(w, v, `{}`)
+		ex := e.wait(id)
+		nr := e.nodeRun(id, "x")
+		if ex.Status != "failed" || nr.Attempt != 1 || !strings.Contains(string(nr.Error), "boom") {
+			t.Fatalf("status %s attempt %d error %s (permanent errors are not retried)", ex.Status, nr.Attempt, nr.Error)
+		}
+	})
+
+	t.Run("onError errorOutput routes the failure", func(t *testing.T) {
+		w, v := e.deploy(wf(trigger+","+node("x", "test.fail@1", "", `{"onError":"errorOutput"}`)+","+node("handler", "core.noop@1", "", ""),
+			conn("t", "main", "x", "main")+","+conn("x", "error", "handler", "main")))
+		id := e.start(w, v, `{}`)
+		if ex := e.wait(id); ex.Status != "succeeded" {
+			t.Fatalf("status %s", ex.Status)
+		}
+		if out := e.output(id, "handler", "main"); len(out) != 1 || out[0]["error"] == nil {
+			t.Fatalf("handler got %v", out)
+		}
+	})
+
+	t.Run("timeout", func(t *testing.T) {
+		w, v := e.deploy(wf(trigger+","+node("b", "test.block@1", "", `{"timeout":"100ms"}`), conn("t", "main", "b", "main")))
+		id := e.start(w, v, `{}`)
+		ex := e.wait(id)
+		if nr := e.nodeRun(id, "b"); ex.Status != "failed" || !strings.Contains(string(nr.Error), "timed out after 100ms") {
+			t.Fatalf("status %s error %s", ex.Status, nr.Error)
+		}
+	})
+
+	t.Run("panic in node code fails the run, not the worker", func(t *testing.T) {
+		w, v := e.deploy(wf(trigger+","+node("p", "test.panic@1", "", ""), conn("t", "main", "p", "main")))
+		id := e.start(w, v, `{}`)
+		ex := e.wait(id)
+		if nr := e.nodeRun(id, "p"); ex.Status != "failed" || !strings.Contains(string(nr.Error), "node panicked") {
+			t.Fatalf("status %s error %s", ex.Status, nr.Error)
+		}
+	})
+
+	t.Run("cancel stops a running node", func(t *testing.T) {
+		w, v := e.deploy(wf(trigger+","+node("b", "test.block@1", "", `{"timeout":"1m"}`), conn("t", "main", "b", "main")))
+		id := e.start(w, v, `{}`)
+		for e.nodeRun(id, "b").Status != "running" {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if err := e.engine.Cancel(context.Background(), e.tenant, id); err != nil {
+			t.Fatal(err)
+		}
+		if ex := e.wait(id); ex.Status != "cancelled" {
+			t.Fatalf("status %s", ex.Status)
+		}
+	})
+
+	t.Run("invalid input is rejected", func(t *testing.T) {
+		w, v := e.deploy(wf(trigger, ""))
+		if _, err := e.engine.Start(context.Background(), runner.StartRequest{TenantID: e.tenant, WorkflowID: w, VersionID: v, Input: json.RawMessage(`[1,2]`)}); !errors.Is(err, runner.ErrInvalidInput) {
+			t.Fatalf("got %v", err)
+		}
+	})
+}
+
+func TestCrashRecoveryAndConcurrency(t *testing.T) {
+	st := storetest.Setup(t)
+
+	t.Run("work of a crashed worker is finished by another", func(t *testing.T) {
+		e := newEnv(t, st, 0, runner.WorkerConfig{}) // no workers yet: we play the crashed one
+		w, v := e.deploy(wf(trigger+","+node("a", "core.noop@1", "", ""), conn("t", "main", "a", "main")))
+		id := e.start(w, v, `{"x":1}`)
+		if c, err := st.ClaimNodeRuns(context.Background(), "crashed", 1, 200*time.Millisecond, 10); err != nil || len(c) != 1 {
+			t.Fatalf("claim: %v %v", c, err)
+		}
+		// The crashed worker never completes. A sweeper (in env) requeues the
+		// run after the lease expires, and a fresh worker finishes it.
+		log := slog.New(slog.NewTextHandler(io.Discard, nil))
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go func() {
+			_ = runner.NewWorker(e.engine, runner.WorkerConfig{ID: "rescuer", PollInterval: 50 * time.Millisecond}, log).Run(ctx)
+		}()
+		if ex := e.wait(id); ex.Status != "succeeded" {
+			t.Fatalf("status %s", ex.Status)
+		}
+		if nr := e.nodeRun(id, "a"); nr.CrashAttempt != 1 {
+			t.Errorf("crash attempts = %d, want 1", nr.CrashAttempt)
+		}
+	})
+
+	t.Run("many executions on several workers", func(t *testing.T) {
+		e := newEnv(t, st, 4, runner.WorkerConfig{Concurrency: 4, PollInterval: 100 * time.Millisecond})
+		w, v := e.deploy(wf(strings.Join([]string{trigger,
+			node("a", "core.noop@1", "", ""), node("b", "core.set@1", `{"fields":{"b":1}}`, ""), node("m", "core.merge@1", "", "")}, ","),
+			strings.Join([]string{conn("t", "main", "a", "main"), conn("t", "main", "b", "main"),
+				conn("a", "main", "m", "input1"), conn("b", "main", "m", "input2")}, ",")))
+		ids := make([]uuid.UUID, 30)
+		for i := range ids {
+			ids[i] = e.start(w, v, fmt.Sprintf(`{"n":%d}`, i))
+		}
+		for _, id := range ids {
+			if ex := e.wait(id); ex.Status != "succeeded" {
+				t.Fatalf("execution %s: %s", id, ex.Status)
+			}
+			if out := e.output(id, "m", "main"); len(out) != 2 {
+				t.Fatalf("merge emitted %d items", len(out))
+			}
+		}
+	})
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -21,6 +22,10 @@ type Config struct {
 	LogLevel             slog.Level
 	LogFormat            string // "json" or "text"
 	ShutdownTimeout      time.Duration
+	// WorkerID identifies this process in leases and logs (default hostname-pid).
+	WorkerID string
+	// WorkerConcurrency is the number of node runs a worker executes in parallel.
+	WorkerConcurrency int
 }
 
 // Load reads the configuration using getenv (usually os.Getenv).
@@ -31,6 +36,8 @@ func Load(getenv func(string) string) (Config, error) {
 		HTTPAddr:             orDefault(getenv("COCON_HTTP_ADDR"), ":8080"),
 		LogFormat:            strings.ToLower(orDefault(getenv("COCON_LOG_FORMAT"), "json")),
 		ShutdownTimeout:      30 * time.Second,
+		WorkerID:             getenv("COCON_WORKER_ID"),
+		WorkerConcurrency:    16,
 	}
 	var errs []error
 
@@ -52,6 +59,14 @@ func Load(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("COCON_SHUTDOWN_TIMEOUT: invalid duration %q", v))
 		} else {
 			cfg.ShutdownTimeout = d
+		}
+	}
+	if v := getenv("COCON_WORKER_CONCURRENCY"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 1024 {
+			errs = append(errs, fmt.Errorf("COCON_WORKER_CONCURRENCY: must be an integer between 1 and 1024, got %q", v))
+		} else {
+			cfg.WorkerConcurrency = n
 		}
 	}
 	return cfg, errors.Join(errs...)

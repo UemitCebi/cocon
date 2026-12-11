@@ -19,21 +19,22 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.MigrationDatabaseURL != cfg.DatabaseURL {
 		t.Errorf("migration URL should default to database URL, got %q", cfg.MigrationDatabaseURL)
 	}
-	if cfg.HTTPAddr != ":8080" || cfg.LogFormat != "json" || cfg.LogLevel != slog.LevelInfo || cfg.ShutdownTimeout != 30*time.Second {
+	if cfg.HTTPAddr != ":8080" || cfg.LogFormat != "json" || cfg.LogLevel != slog.LevelInfo || cfg.ShutdownTimeout != 30*time.Second || cfg.WorkerConcurrency != 16 {
 		t.Errorf("unexpected defaults: %+v", cfg)
 	}
 }
 
 func TestLoadErrors(t *testing.T) {
 	_, err := Load(env(map[string]string{
-		"COCON_LOG_LEVEL":        "loud",
-		"COCON_LOG_FORMAT":       "xml",
-		"COCON_SHUTDOWN_TIMEOUT": "soon",
+		"COCON_LOG_LEVEL":          "loud",
+		"COCON_LOG_FORMAT":         "xml",
+		"COCON_SHUTDOWN_TIMEOUT":   "soon",
+		"COCON_WORKER_CONCURRENCY": "0",
 	}))
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	for _, want := range []string{"COCON_DATABASE_URL", "COCON_LOG_LEVEL", "COCON_LOG_FORMAT", "COCON_SHUTDOWN_TIMEOUT"} {
+	for _, want := range []string{"COCON_DATABASE_URL", "COCON_LOG_LEVEL", "COCON_LOG_FORMAT", "COCON_SHUTDOWN_TIMEOUT", "COCON_WORKER_CONCURRENCY"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not mention %s", err, want)
 		}
