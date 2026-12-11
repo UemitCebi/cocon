@@ -1,0 +1,41 @@
+---
+title: sdk package
+status: current
+summary: Public node SDK (pkg/sdk) — the Node interface, items, input/output, error classification, per-item helper and test doubles.
+related_code:
+  - pkg/sdk
+---
+
+# pkg/sdk
+
+## Responsibility
+
+The contract between the engine and node implementations ([engine design §7](../../ENGINE.md)).
+Built-in nodes use it today; declarative nodes and WASM plugins will map onto
+the same interface later (ADR 0010). It is the only public package: keep it
+small and stable, and do not import `internal/` from it.
+
+## Key files
+
+Package `github.com/UemitCebi/cocon/pkg/sdk`.
+
+- `sdk.go` — `Item` (`JSON` + engine-managed `Lineage`), `Port`, `Kind`, `Description`, `Node`, `Input`, `Output`, `ExecutionInfo`.
+- `errors.go` — `Retryable`, `Permanent`, `IsRetryable`.
+- `peritem.go` — `PerItem` helper and `ErrorItem`.
+- `json.go` — `DecodeJSON` (numbers stay exact).
+- `sdktest/` — in-memory `Input`/`Output` for unit-testing nodes.
+
+## Interfaces / contracts
+
+- `Node.Execute(ctx, in, out)` must honour `ctx` (timeouts and cancellation arrive there) and must not keep references to items after returning.
+- `Description` carries `RunAlways` (run even with no input items, e.g. Merge, Loop) and `Idempotent` (the sweeper may re-run it after a crash, ADR 0013).
+- `Input.Param(name, itemIndex)` returns the parameter for an item; expressions will be evaluated there. `State()` is the node-private state written by the previous iteration (`Output.SetState`), used by Loop.
+- `Output.LoopDone()` is only meaningful for `KindLoop` nodes: it marks the final run, whose `done` items continue after the loop.
+- **Errors:** explicit `Retryable`/`Permanent` wins; unclassified network timeouts are retryable, everything else permanent. Retries follow the node's `settings.retry`.
+- `PerItem` loops over `main`, sets lineage, and applies `onError` per item (`continue` → error item on `main`, `errorOutput` → error item on port `error`, `stop` → the whole run fails).
+- `ExecutionInfo.IdempotencyKey()` is `{execution}:{node}:{scope}`, stable across attempts.
+
+## Gotchas
+
+- Decode persisted JSON (e.g. `State()`) with `DecodeJSON`, not `json.Unmarshal`: the latter turns numbers inside `any` into float64 and corrupts IDs above 2^53.
+- `sdktest.Output` uses the field `Done` for the loop flag because a field named `LoopDone` would clash with the method.

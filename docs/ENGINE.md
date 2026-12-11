@@ -202,6 +202,8 @@ Everything after the claim runs in transactions with `SET LOCAL app.tenant_id`, 
 
 **Wake-up:** `LISTEN cocon_jobs`; the commit that enqueues runs issues `NOTIFY`. Polling every 1–2 s is the fallback.
 
+*Implemented in slice 1:* the channel is `cocon_node_runs`, notified by a trigger whenever a run becomes `queued`; workers also claim when a slot frees and every 2 s (see the [runner module](architecture/modules/engine-runner.md)).
+
 **Fairness (slice 1):** a per-tenant cap on running node runs (`tenant_limits` counter, checked in the claim function). Weighted fair queuing comes later.
 
 ### 5.2 Go structure
@@ -244,6 +246,8 @@ It needs only item **counts** per port, never payloads, so loading state stays c
 *Implemented in slice 1* (`internal/engine/planner`, see its [module page](architecture/modules/engine-planner.md)). Actions are `Enqueue{Key, Inputs, Iteration}`, `Skip{Key, Inputs}` and `Finish{Status, Reason}`; skips cascade within one call; a stalled execution finishes as `failed` with a reason instead of succeeding.
 
 ### 5.5 Retries & errors
+*Implemented in slice 1* (`internal/engine/runner`): backoff is exponential with ±20% jitter (or `fixed`), capped by `maxDelay` (default 1 min); node timeouts count as retryable; panics in node code are recovered as permanent errors. Per-run errors with `continue`/`errorOutput` emit one error item.
+
 - Node returns an error → classified by the SDK: `Retryable` (default for network errors, HTTP 429/5xx) or `Permanent`.
 - Retryable and attempts left → `queued`, `available_at = now() + backoff(attempt)` with jitter; the attempt is recorded in `attempts_log`.
 - Otherwise apply `onError`: `stop` → `failed`; `continue` → `succeeded` with error items on `main`; `errorOutput` → `succeeded` with error items on port `error`.
@@ -269,6 +273,7 @@ It needs only item **counts** per port, never payloads, so loading state stays c
 
 ### 6.1 Item encoding
 - `Item.JSON` is `map[string]any` decoded with numbers preserved: integers that fit int64 → `int64`, others → `float64`, out of range → `json.Number`. This avoids silently corrupting large IDs (a classic JS/n8n issue).
+- *Implemented in slice 1:* all numbers decode as `json.Number` (`sdk.DecodeJSON`), which is exact and simpler; typed access goes through `ParamInto` and, later, expressions. Node state is decoded the same way.
 - Evaluate `encoding/json/v2` (if stable in the Go version at project start) for speed and stricter semantics.
 - Canonical JSON (sorted keys) for content hashes of definitions.
 
@@ -417,8 +422,8 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 1. Definition model, validation, compiler → `Graph` (pure, fully tested).
 2. Planner (pure) incl. dead paths, Merge, Loop.
 3. Schema + migrations + RLS + repositories (sqlc).
-4. Worker: claim, execute, commit, heartbeat, sweeper.
-5. SDK + core nodes (Set, IF, Switch, Filter, Merge, NoOp, Stop, SplitOut, Aggregate, Loop).
+4. Worker: claim, execute, commit, heartbeat, sweeper. *(done)*
+5. SDK + core nodes (Set, IF, Switch, Filter, Merge, NoOp, Stop, SplitOut, Aggregate, Loop). *(done except IF, Switch, Filter, which need expressions)*
 6. Expressions.
 7. HTTP node + credentials + SSRF client.
 8. Postgres node.

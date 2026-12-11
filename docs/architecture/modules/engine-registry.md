@@ -1,0 +1,25 @@
+---
+title: engine/registry module
+status: current
+summary: Installed node types — registration at startup, lookup by type@version for validation and execution, descriptions for the API.
+related_code:
+  - internal/engine/registry
+---
+
+# engine/registry
+
+## Responsibility
+
+Maps `type@version` references to `sdk.Node` implementations. It is built once
+at startup (`registry.New().Register(core.All()...)`) and read-only afterwards,
+so lookups need no locking.
+
+## Key files
+
+- `registry.go` — `New`, `Register`, `Lookup`, `Node`, `Descriptions`.
+
+## Interfaces / contracts
+
+- `Register` panics on duplicate or invalid types: that is a programming error found at startup, not a runtime condition.
+- `Lookup` implements `workflow.TypeResolver` (ports, kind, `RunAlways`, `Idempotent`), so validation and graph compilation use the same source of truth as execution.
+- Several versions of one type can coexist (`core.set@1`, `core.set@2`).

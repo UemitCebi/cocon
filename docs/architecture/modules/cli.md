@@ -30,7 +30,7 @@ and starts the requested server roles with graceful shutdown on SIGINT/SIGTERM.
 
 ## Interfaces / contracts
 
-- `cocon serve --role=api|worker|scheduler|all` (default `all`). In slice 0, `worker` and `scheduler` are placeholders that wait for shutdown.
+- `cocon serve --role=api|worker|scheduler|all` (default `all`). `worker` runs an engine worker (registry with `core.All()`), `scheduler` runs the crash sweeper; `all` runs api, worker and scheduler in one process. The connection pool is sized to worker concurrency + 8 unless `COCON_DATABASE_MAX_CONNS` is set.
 - `cocon migrate up|down|status` connects via `COCON_MIGRATION_DATABASE_URL`.
 - Exit code 1 on any error; errors are printed once to stderr.
 

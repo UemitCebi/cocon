@@ -1,0 +1,37 @@
+---
+title: engine/runner module
+status: current
+summary: Executes workflows — starting executions, the worker (claim, execute with timeout and heartbeat, retry/onError, commit) and the crash sweeper.
+related_code:
+  - internal/engine/runner
+---
+
+# engine/runner
+
+## Responsibility
+
+Ties store, graph, planner and registry together ([engine design §5](../../ENGINE.md)).
+`Engine` starts and cancels executions; `Worker` runs node runs; `Sweeper`
+recovers work whose lease expired. `cocon serve` runs workers in the `worker`
+role and the sweeper in the `scheduler` role (`all` runs both).
+
+## Key files
+
+- `engine.go` — `Engine` (`New`, `Graph` cache, `Plan`, `Start`, `Cancel`), trigger selection and input → items.
+- `worker.go` — `Worker`, `WorkerConfig`, heartbeat, retry/backoff, `onError`, `Sweeper`, the `sdk.Input`/`sdk.Output` adapters.
+- `items.go` — item decoding with exact numbers.
+- `runner_test.go` — end-to-end tests against Postgres (testcontainers): loop/split/aggregate, retry, permanent errors, `errorOutput`, timeout, panic, cancel, crash recovery, 30 concurrent executions on 4 workers sharing a 4-connection pool (regression test for listener starvation).
+
+## Interfaces / contracts
+
+- **Start:** the only `core.manualTrigger` is used unless a trigger node is named. Input object → 1 item, array of objects → n items, anything else `ErrInvalidInput`.
+- **Worker loop:** claims up to free slots whenever notified (`LISTEN cocon_node_runs`), a slot frees, or every `PollInterval`. Defaults: concurrency 16, lease 30s, poll 2s, tenant cap 32, node timeout 5m.
+- **Per run:** load run context → build input → execute with timeout (`settings.timeout` or default) → commit. A heartbeat every lease/3 renews the lease; it cancels the node when the execution is cancelled or the lease is lost (the result is then discarded).
+- **Errors:** retryable and attempts left (`settings.retry`) → requeued with backoff (exponential ±20% jitter, or `fixed`; capped by `maxDelay`, default 1m). Otherwise `onError`: `stop` fails the run, `continue`/`errorOutput` emit one error item on `main`/`error`. Timeouts are retryable; panics are recovered as permanent errors.
+- **Shutdown:** claiming stops, in-flight runs finish and commit (their context ignores the shutdown signal); if the process is killed, leases expire and the sweeper recovers the runs.
+- **Sweeper:** every 10s, idempotent runs with an expired lease are requeued (max 3 crash attempts), others become `interrupted` and fail the execution.
+
+## Gotchas
+
+- `Param` returns literal parameters until the expression step lands; nodes must still call it per item.
+- Input lineage is cleared on load: stored lineage refers to the producer's inputs, not the consumer's.

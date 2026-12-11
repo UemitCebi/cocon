@@ -79,3 +79,6 @@ UPDATE node_runs nr
 SET lease_until = now() + make_interval(secs => sqlc.arg(lease_seconds)::float8)
 WHERE nr.id = $1 AND nr.lease_token = $2 AND nr.status = 'running'
 RETURNING (SELECT e.cancel_requested_at IS NOT NULL FROM executions e WHERE e.id = nr.execution_id)::boolean AS cancel_requested;
+
+-- name: GetNodeRunByKey :one
+SELECT * FROM node_runs WHERE execution_id = $1 AND node_id = $2 AND scope = $3;

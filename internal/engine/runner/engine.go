@@ -1,0 +1,164 @@
+// Package runner executes workflows: it starts executions, runs node runs on
+// workers (claim → execute → commit) and recovers crashed work (ENGINE.md §5).
+package runner
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sync"
+
+	"github.com/google/uuid"
+
+	"github.com/UemitCebi/cocon/internal/engine/graph"
+	"github.com/UemitCebi/cocon/internal/engine/planner"
+	"github.com/UemitCebi/cocon/internal/engine/registry"
+	"github.com/UemitCebi/cocon/internal/store"
+	"github.com/UemitCebi/cocon/internal/workflow"
+	"github.com/UemitCebi/cocon/pkg/sdk"
+)
+
+// Engine holds what starting, planning and executing need: the store, the
+// node registry and a cache of compiled graphs.
+type Engine struct {
+	store    *store.Store
+	registry *registry.Registry
+	mu       sync.Mutex
+	graphs   map[graphKey]*graph.Graph
+}
+
+type graphKey struct {
+	workflowID uuid.UUID
+	versionID  string
+}
+
+// New creates an Engine.
+func New(st *store.Store, reg *registry.Registry) *Engine {
+	return &Engine{store: st, registry: reg, graphs: map[graphKey]*graph.Graph{}}
+}
+
+// Graph returns the compiled graph of a version. Versions are immutable, so
+// compiled graphs are cached forever (per process).
+func (e *Engine) Graph(ctx context.Context, tenantID, workflowID uuid.UUID, versionID string) (*graph.Graph, error) {
+	key := graphKey{workflowID, versionID}
+	e.mu.Lock()
+	g, ok := e.graphs[key]
+	e.mu.Unlock()
+	if ok {
+		return g, nil
+	}
+	def, err := e.store.LoadDefinition(ctx, tenantID, workflowID, versionID)
+	if err != nil {
+		return nil, err
+	}
+	g, err = graph.Compile(def, e.registry)
+	if err != nil {
+		return nil, fmt.Errorf("runner: compile %s: %w", versionID, err)
+	}
+	e.mu.Lock()
+	e.graphs[key] = g
+	e.mu.Unlock()
+	return g, nil
+}
+
+// Plan is the store.PlanFunc backed by the cached graphs.
+func (e *Engine) Plan(ctx context.Context, ref store.ExecutionRef, st planner.State) ([]planner.Action, error) {
+	g, err := e.Graph(ctx, ref.TenantID, ref.WorkflowID, ref.VersionID)
+	if err != nil {
+		return nil, err
+	}
+	return planner.Plan(g, st), nil
+}
+
+// StartRequest starts an execution of a stored version.
+type StartRequest struct {
+	TenantID   uuid.UUID
+	WorkflowID uuid.UUID
+	VersionID  string
+	// TriggerNodeID selects the trigger; empty means the only manual trigger.
+	TriggerNodeID string
+	// Input is the trigger payload: a JSON object (one item) or an array of
+	// objects (one item each). Empty means one empty item.
+	Input json.RawMessage
+	Mode  string // default "manual"
+}
+
+// ErrInvalidInput reports an unusable trigger payload.
+var ErrInvalidInput = errors.New("runner: input must be a JSON object or an array of objects")
+
+// Start validates the request, creates the execution and plans its first runs.
+func (e *Engine) Start(ctx context.Context, r StartRequest) (uuid.UUID, error) {
+	g, err := e.Graph(ctx, r.TenantID, r.WorkflowID, r.VersionID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	trigger, err := pickTrigger(g, r.TriggerNodeID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	items, count, err := triggerItems(r.Input)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if r.Mode == "" {
+		r.Mode = "manual"
+	}
+	id := uuid.Must(uuid.NewV7())
+	err = e.store.StartExecution(ctx, store.StartParams{
+		ExecutionID: id, TenantID: r.TenantID, WorkflowID: r.WorkflowID, VersionID: r.VersionID, Mode: r.Mode,
+		TriggerNodeID: trigger.ID, TriggerOutput: store.Output{Port: workflow.PortMain, Items: items, Count: count},
+	}, e.Plan)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
+}
+
+// Cancel requests cancellation of a running execution.
+func (e *Engine) Cancel(ctx context.Context, tenantID, executionID uuid.UUID) error {
+	return e.store.CancelExecution(ctx, tenantID, executionID, e.Plan)
+}
+
+func pickTrigger(g *graph.Graph, id string) (*graph.Node, error) {
+	if id != "" {
+		n, ok := g.Node(id)
+		if !ok || n.Kind != workflow.KindTrigger {
+			return nil, fmt.Errorf("runner: %q is not a trigger node of this workflow", id)
+		}
+		return n, nil
+	}
+	var manual []*graph.Node
+	for _, t := range g.Triggers {
+		if t.Type.Name == "core.manualTrigger" {
+			manual = append(manual, t)
+		}
+	}
+	if len(manual) != 1 {
+		return nil, fmt.Errorf("runner: workflow has %d manual triggers; name the trigger to start", len(manual))
+	}
+	return manual[0], nil
+}
+
+// triggerItems converts the payload to the persisted items array.
+func triggerItems(input json.RawMessage) (json.RawMessage, int, error) {
+	if len(input) == 0 {
+		input = json.RawMessage(`{}`)
+	}
+	var objs []map[string]any
+	var single map[string]any
+	if err := sdk.DecodeJSON(input, &single); err == nil && single != nil {
+		objs = []map[string]any{single}
+	} else if err := sdk.DecodeJSON(input, &objs); err != nil {
+		return nil, 0, ErrInvalidInput
+	}
+	items := make([]sdk.Item, len(objs))
+	for i, o := range objs {
+		if o == nil {
+			return nil, 0, ErrInvalidInput
+		}
+		items[i] = sdk.Item{JSON: o}
+	}
+	b, err := json.Marshal(items)
+	return b, len(items), err
+}

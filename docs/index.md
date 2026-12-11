@@ -23,6 +23,10 @@ humans can use the map below.
 - [cli module](architecture/modules/cli.md) — The cocon binary — command tree, server roles, configuration loading and logging.
 - [engine/graph module](architecture/modules/engine-graph.md) — Compiles a workflow definition into an immutable graph — topological order, fan-in order, loop bodies and scopes, graph validation.
 - [engine/planner module](architecture/modules/engine-planner.md) — Pure scheduling function — given the compiled graph and persisted run state, decides which node runs to enqueue, skip, or whether the execution finishes.
+- [engine/registry module](architecture/modules/engine-registry.md) — Installed node types — registration at startup, lookup by type@version for validation and execution, descriptions for the API.
+- [engine/runner module](architecture/modules/engine-runner.md) — Executes workflows — starting executions, the worker (claim, execute with timeout and heartbeat, retry/onError, commit) and the crash sweeper.
+- [nodes/core module](architecture/modules/nodes-core.md) — Built-in core nodes — manual trigger, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
+- [sdk package](architecture/modules/sdk.md) — Public node SDK (pkg/sdk) — the Node interface, items, input/output, error classification, per-item helper and test doubles.
 - [store module](architecture/modules/store.md) — Postgres access — tenant-scoped transactions with RLS, migrations, workflows/versions, executions and the node run queue.
 - [workflow module](architecture/modules/workflow.md) — Workflow definition format — strict parsing, canonical encoding, content-addressed version IDs, structural validation.
 - [Architecture Overview](architecture/overview.md) — High-level shape of the system — components and how they interact.
