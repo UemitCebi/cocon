@@ -15,7 +15,7 @@ Workflows must survive worker crashes and support retry from a failed node, long
 
 ## Decision
 
-We will persist state at node boundaries: a node run's result and outputs are committed in the same transaction that lets a pure planner (`Plan(graph, state) → actions`) enqueue the next ready node runs. Work is claimed with leases and fencing tokens; expired leases are requeued for idempotent nodes and marked `interrupted` for non-idempotent ones. The engine sits behind an `Executor` interface. The queue implementation (own `node_runs` table vs. River vs. DBOS Transact) is chosen by a separate ADR after the slice 0 spike. Details: [engine design](../ENGINE.md) §5.
+We will persist state at node boundaries: a node run's result and outputs are committed in the same transaction that lets a pure planner (`Plan(graph, state) → actions`) enqueue the next ready node runs. Work is claimed with leases and fencing tokens; expired leases are requeued for idempotent nodes and marked `interrupted` for non-idempotent ones. The engine sits behind an `Executor` interface. The queue implementation (own `node_runs` table vs. River vs. DBOS Transact) is chosen by a separate ADR after the slice 0 spike ([ADR 0014](0014-job-queue-implementation.md)). Details: [engine design](../ENGINE.md) §5.
 
 ## Consequences
 

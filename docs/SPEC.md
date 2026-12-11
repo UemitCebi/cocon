@@ -194,7 +194,7 @@ Durable primitives on top of this (slice 2):
 | **Latency:** ~1–5 ms DB round trip per node | Irrelevant for business automation | Optional "fast mode" later: run a chain of pure, cheap nodes (Set, IF, Filter) in memory and checkpoint only at the chain's end. |
 | **State inside a node is not durable** (a node processing 10k items crashes at 9k → restarts) | Only for long batch nodes | Chunked processing with checkpoint per chunk (§5.1 streaming), Loop node checkpoints per iteration. |
 
-**Why not Temporal/Restate now:** an extra cluster to run, a programming model that dictates the whole architecture, and mostly duplicate value for graph workflows. **Escape hatch:** the engine sits behind an `Executor` interface. **Evaluate DBOS Transact for Go** during slice 0 (a library, Postgres-only, no extra infrastructure). If it fits the per-node model, it could provide the durable workflow/queue primitives instead of hand-rolled ones.
+**Why not Temporal/Restate now:** an extra cluster to run, a programming model that dictates the whole architecture, and mostly duplicate value for graph workflows. **Escape hatch:** the engine sits behind an `Executor` interface. DBOS Transact for Go and River were evaluated in slice 0 and not adopted. The queue is implemented on `node_runs` ([ADR 0014](decisions/0014-job-queue-implementation.md)).
 
 ### 6.2 Scheduling & concurrency
 - A node becomes ready when its required inputs have arrived (Merge nodes have a wait policy: all / any / per pair).
@@ -400,7 +400,7 @@ One binary, roles via flag: `cocon serve --role=api|worker|scheduler|all`. Slice
 | Language | Go (latest stable), `log/slog`, `iter`, generics |
 | HTTP | stdlib `net/http` routing, OpenAPI spec-first (`api/openapi.yaml`, 3.0.3 until a code generator is chosen) |
 | DB | PostgreSQL (latest stable, 18+), `pgx`, `sqlc`, migrations with `goose` or `atlas`, RLS, `pgvector` later |
-| Queue / durability | `node_runs` table as queue (ENGINE.md §5.1); River and DBOS Transact Go compared in a slice 0 spike |
+| Queue / durability | Own queue on the `node_runs` table (ENGINE.md §5.1, ADR 0014); River and DBOS evaluated and not used |
 | Expressions | `expr-lang/expr` |
 | Sandbox | `wazero` (+ QuickJS-WASM), goja as fallback |
 | CLI | `cobra` |
@@ -447,7 +447,7 @@ Expected load: **a few thousand executions per month** at the start (≈ 0.1/min
 
 | Slice | Content |
 |---|---|
-| **0 — Foundations & spikes** | Repo, CI, Compose, migrations, RLS skeleton, OpenAPI skeleton, CLI. **Spikes:** River vs DBOS for durability; goja vs QuickJS-WASM for the Code node. Write ADRs. |
+| **0 — Foundations & spikes** | Repo, CI, Compose, migrations, RLS skeleton, OpenAPI skeleton, CLI. **Spikes:** own queue vs River vs DBOS (done, ADR 0014); goja vs QuickJS-WASM for the Code node. Write ADRs. |
 | **1 — Pilot** | §4: engine, typed items, expressions, Code node, ~15 nodes, manual trigger, versions/draft/publish/rollback, tenants/projects/groups/RBAC basics, credentials |
 | **2 — Production triggers** | Webhook, schedule, durable Wait/approval, error workflows, sub-workflows, LLM node, declarative nodes, integrations #3–#9, retention |
 | **3 — UI** | SvelteKit editor (Svelte Flow), schema-driven forms, execution viewer, version diff |
@@ -482,6 +482,7 @@ Significant decisions are recorded as ADRs in [`decisions/`](decisions/README.md
 | D20 | Documentation-as-code with Ma'at | [ADR 0001](decisions/0001-record-architecture-decisions.md) |
 | D21 | Go single binary with roles | [ADR 0002](decisions/0002-go-single-binary.md) |
 | D22 | Postgres as only stateful dependency | [ADR 0003](decisions/0003-postgres-only-infrastructure.md) |
+| D23 | Job queue on `node_runs` (own implementation) | [ADR 0014](decisions/0014-job-queue-implementation.md) |
 
 ---
 
