@@ -21,7 +21,7 @@ HTTP. Graph-level rules (cycles, loops, reachability) live in
 Package `github.com/UemitCebi/cocon/internal/workflow`.
 
 - `definition.go` — `Definition`, `Node`, `Connection`, settings; `Parse`, `Canonical`, `VersionID`.
-- `types.go` — `TypeRef` (`http.request@1`), `TypeInfo` (kind + port names), `TypeResolver`, `StaticTypes`; well-known port names.
+- `types.go` — `TypeRef` (`http.request@1`), `TypeInfo` (kind, port names, `RunAlways` run policy), `TypeResolver`, `StaticTypes`; well-known port names.
 - `validate.go` — `Validate` → `Issues` (severity, code, path, message), `ValidationError`.
 - `workflowtest/` — node type fixtures and a compact `Def(nodes, edges...)` builder for tests.
 

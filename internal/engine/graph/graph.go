@@ -49,6 +49,10 @@ type Node struct {
 	Loop *Node
 	// Body lists the loop body in topological order (only for Loop nodes).
 	Body []*Node
+	// RunAlways: run even with zero input items (type policy or alwaysRun setting).
+	RunAlways bool
+	// Depth is the number of enclosing loops (0 at top level).
+	Depth int
 }
 
 // InBody reports whether n is inside the body of loop (at any nesting depth).
@@ -119,7 +123,8 @@ func (c *compiler) build(def *workflow.Definition, types workflow.TypeResolver) 
 		info, _ := types.Lookup(ref)
 		n := &Node{
 			ID: dn.ID, Name: dn.Name, Type: ref, Kind: info.Kind, Def: dn, DefIndex: i,
-			In: map[string][]*Edge{}, Out: map[string][]*Edge{},
+			RunAlways: info.RunAlways || dn.Settings.AlwaysRun || info.Kind == workflow.KindLoop,
+			In:        map[string][]*Edge{}, Out: map[string][]*Edge{},
 		}
 		c.nodes = append(c.nodes, n)
 		c.g.byID[n.ID] = n
@@ -266,6 +271,11 @@ func (c *compiler) loops() {
 			if bodies[l][n] && (n.Loop == nil || len(bodies[l]) < len(bodies[n.Loop])) {
 				n.Loop = l
 			}
+		}
+	}
+	for _, n := range c.g.Nodes {
+		for l := n.Loop; l != nil; l = l.Loop {
+			n.Depth++
 		}
 	}
 	for _, l := range loops {

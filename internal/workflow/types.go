@@ -51,6 +51,9 @@ type TypeInfo struct {
 	Kind    Kind
 	Inputs  []string // input port names
 	Outputs []string // output port names (PortError is added implicitly for onError: errorOutput)
+	// RunAlways selects run policy Always: the node runs even with zero input
+	// items (e.g. Merge, Aggregate). Default is AnyItems: skipped without items.
+	RunAlways bool
 }
 
 // TypeResolver looks up node types by reference.

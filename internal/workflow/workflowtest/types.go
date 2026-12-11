@@ -23,10 +23,10 @@ func Types() workflow.StaticTypes {
 		Register(workflow.TypeInfo{Ref: ref("core.set@1"), Inputs: main, Outputs: main}).
 		Register(workflow.TypeInfo{Ref: ref("core.noop@1"), Inputs: main, Outputs: main}).
 		Register(workflow.TypeInfo{Ref: ref("core.if@1"), Inputs: main, Outputs: []string{"true", "false"}}).
-		Register(workflow.TypeInfo{Ref: ref("core.merge@1"), Inputs: []string{"input1", "input2"}, Outputs: main}).
+		Register(workflow.TypeInfo{Ref: ref("core.merge@1"), Inputs: []string{"input1", "input2"}, Outputs: main, RunAlways: true}).
 		Register(workflow.TypeInfo{Ref: ref("http.request@1"), Inputs: main, Outputs: main}).
 		Register(workflow.TypeInfo{
-			Ref: ref("core.loop@1"), Kind: workflow.KindLoop,
+			Ref: ref("core.loop@1"), Kind: workflow.KindLoop, RunAlways: true,
 			Inputs:  []string{workflow.PortMain, workflow.PortContinue},
 			Outputs: []string{workflow.PortLoop, workflow.PortDone},
 		})

@@ -22,6 +22,7 @@ humans can use the map below.
 - [api module](architecture/modules/api.md) — HTTP API — handlers, middleware and the OpenAPI contract.
 - [cli module](architecture/modules/cli.md) — The cocon binary — command tree, server roles, configuration loading and logging.
 - [engine/graph module](architecture/modules/engine-graph.md) — Compiles a workflow definition into an immutable graph — topological order, fan-in order, loop bodies and scopes, graph validation.
+- [engine/planner module](architecture/modules/engine-planner.md) — Pure scheduling function — given the compiled graph and persisted run state, decides which node runs to enqueue, skip, or whether the execution finishes.
 - [store module](architecture/modules/store.md) — Postgres access — connection pool, tenant-scoped transactions with RLS, embedded migrations, sqlc queries.
 - [workflow module](architecture/modules/workflow.md) — Workflow definition format — strict parsing, canonical encoding, content-addressed version IDs, structural validation.
 - [Architecture Overview](architecture/overview.md) — High-level shape of the system — components and how they interact.
