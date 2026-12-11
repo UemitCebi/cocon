@@ -309,6 +309,44 @@ func TestEndToEnd(t *testing.T) {
 		}
 	})
 
+	t.Run("expressions route and transform items", func(t *testing.T) {
+		def := `{"schemaVersion":1,"name":"expr","settings":{"timezone":"Europe/Berlin","vars":{"vip":100}},"nodes":[` +
+			strings.Join([]string{trigger,
+				node("label", "core.set@1", `{"fields":{"label":"{{ upper(json.name) }} #{{ item.index }}","double":"{{ json.amount * 2 }}","idCopy":"{{ json.id }}","mode":"{{ execution.mode }}"}}`, ""),
+				node("big", "core.if@1", `{"condition":"{{ json.amount >= vars.vip }}"}`, ""),
+				node("vip", "core.noop@1", "", ""),
+				node("rest", "core.filter@1", `{"condition":"{{ json.amount > 0 }}"}`, ""),
+				node("route", "core.switch@1", `{"rules":[{"output":"small","condition":"{{ json.amount < 10 }}"},{"output":"medium","condition":"{{ json.amount < 100 }}"}]}`, ""),
+				node("small", "core.noop@1", "", ""), node("medium", "core.noop@1", "", ""), node("zero", "core.noop@1", "", "")}, ",") +
+			`],"connections":[` + strings.Join([]string{conn("t", "main", "label", "main"), conn("label", "main", "big", "main"),
+			conn("big", "true", "vip", "main"), conn("big", "false", "rest", "main"), conn("rest", "discarded", "zero", "main"),
+			conn("rest", "main", "route", "main"), conn("route", "small", "small", "main"), conn("route", "medium", "medium", "main")}, ",") + `]}`
+		w, v := e.deploy(def)
+		id := e.start(w, v, `[{"name":"ada","amount":150,"id":9007199254740993},{"name":"bob","amount":5},{"name":"cy","amount":50},{"name":"dee","amount":0}]`)
+		if ex := e.wait(id); ex.Status != "succeeded" {
+			t.Fatalf("status %s %s", ex.Status, ex.Error)
+		}
+		vip := e.output(id, "vip", "main")
+		if len(vip) != 1 || vip[0]["label"] != "ADA #0" || vip[0]["double"].(json.Number).String() != "300" ||
+			vip[0]["idCopy"].(json.Number).String() != "9007199254740993" || vip[0]["mode"] != "manual" {
+			t.Errorf("vip = %v", vip)
+		}
+		for node, want := range map[string]string{"small": "bob", "medium": "cy", "zero": "dee"} {
+			if out := e.output(id, node, "main"); len(out) != 1 || out[0]["name"] != want {
+				t.Errorf("%s got %v, want %s", node, out, want)
+			}
+		}
+	})
+
+	t.Run("expression error fails the node with the parameter path", func(t *testing.T) {
+		w, v := e.deploy(wf(trigger+","+node("x", "core.set@1", `{"fields":{"r":"{{ json.a / json.b }}"}}`, ""), conn("t", "main", "x", "main")))
+		id := e.start(w, v, `{"a":1,"b":"zero"}`)
+		ex := e.wait(id)
+		if nr := e.nodeRun(id, "x"); ex.Status != "failed" || !strings.Contains(string(nr.Error), "parameter fields: r:") {
+			t.Fatalf("status %s error %s", ex.Status, nr.Error)
+		}
+	})
+
 	t.Run("invalid input is rejected", func(t *testing.T) {
 		w, v := e.deploy(wf(trigger, ""))
 		if _, err := e.engine.Start(context.Background(), runner.StartRequest{TenantID: e.tenant, WorkflowID: w, VersionID: v, Input: json.RawMessage(`[1,2]`)}); !errors.Is(err, runner.ErrInvalidInput) {
