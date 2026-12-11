@@ -50,6 +50,7 @@ Package `github.com/UemitCebi/cocon/internal/store`; generated queries in `…/i
 
 - All three roles must exist **before** migrating (the init script creates them in Compose and tests). Local volumes created before this change need `task reset`.
 - `claim_node_runs` and `sweep_expired_node_runs` return `SETOF` rows that sqlc cannot type, so they are called with hand-written pgx queries.
+- `ListenNodeRuns` uses a dedicated connection outside the pool. `LISTEN` holds its connection forever; taking it from the pool starved claims and commits when several workers shared a small pool (pgx defaults to max(4, CPUs)) and deadlocked CI. Size the pool with `WithMaxConns`.
 - `set_config(..., true)` is transaction-local; pooled connections never leak tenant context across requests.
 - Superusers bypass RLS even with `FORCE` — never use one as the app role.
 - Close the `Migrator` explicitly (`defer func() { _ = m.Close() }()`); it holds its own `database/sql` connection separate from the pgx pool.

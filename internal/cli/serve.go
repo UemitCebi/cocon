@@ -48,7 +48,13 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 	log := newLogger(cfg)
 	log.Info("starting cocon", "version", version.Version, "role", role)
 
-	st, err := store.Open(ctx, cfg.DatabaseURL)
+	// Each worker slot uses at most one connection at a time; the extra
+	// connections serve claims, the sweeper and the API.
+	maxConns := cfg.DatabaseMaxConns
+	if maxConns == 0 {
+		maxConns = cfg.WorkerConcurrency + 8
+	}
+	st, err := store.Open(ctx, cfg.DatabaseURL, store.WithMaxConns(int32(maxConns))) //nolint:gosec // bounded by config validation
 	if err != nil {
 		return err
 	}

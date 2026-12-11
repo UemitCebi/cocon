@@ -105,18 +105,20 @@ func (s *Store) ListenNodeRuns(ctx context.Context, onError func(error)) <-chan 
 }
 
 func (s *Store) listen(ctx context.Context, signal func()) error {
-	conn, err := s.pool.Acquire(ctx)
+	// A dedicated connection, not one from the pool: LISTEN holds its
+	// connection forever, and several listeners on a small pool would leave
+	// no connections for claims and commits (deadlock, seen in CI).
+	conn, err := pgx.ConnectConfig(ctx, s.pool.Config().ConnConfig.Copy())
 	if err != nil {
 		return fmt.Errorf("store: listen: %w", err)
 	}
-	defer conn.Release()
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 	if _, err := conn.Exec(ctx, "LISTEN "+NotifyChannel); err != nil {
 		return fmt.Errorf("store: listen: %w", err)
 	}
-	defer func() { _, _ = conn.Exec(context.WithoutCancel(ctx), "UNLISTEN *") }()
 	signal() // catch up on anything queued while not listening
 	for {
-		if _, err := conn.Conn().WaitForNotification(ctx); err != nil {
+		if _, err := conn.WaitForNotification(ctx); err != nil {
 			return fmt.Errorf("store: wait for notification: %w", err)
 		}
 		signal()

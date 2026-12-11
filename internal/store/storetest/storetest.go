@@ -20,7 +20,7 @@ import (
 
 // Setup starts Postgres 18 and returns a migrated Store. It skips the test
 // under -short or when Docker is unavailable.
-func Setup(t *testing.T) *store.Store {
+func Setup(t *testing.T, opts ...store.Option) *store.Store {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("integration test (needs Docker)")
@@ -55,7 +55,7 @@ func Setup(t *testing.T) *store.Store {
 		t.Fatalf("migrate up: %v", err)
 	}
 
-	st, err := store.Open(ctx, WithUser(t, superURL, "cocon_app"))
+	st, err := store.Open(ctx, WithUser(t, superURL, "cocon_app"), opts...)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -20,7 +20,7 @@ role and the sweeper in the `scheduler` role (`all` runs both).
 - `engine.go` — `Engine` (`New`, `Graph` cache, `Plan`, `Start`, `Cancel`), trigger selection and input → items.
 - `worker.go` — `Worker`, `WorkerConfig`, heartbeat, retry/backoff, `onError`, `Sweeper`, the `sdk.Input`/`sdk.Output` adapters.
 - `items.go` — item decoding with exact numbers.
-- `runner_test.go` — end-to-end tests against Postgres (testcontainers): loop/split/aggregate, retry, permanent errors, `errorOutput`, timeout, panic, cancel, crash recovery, 30 concurrent executions on 4 workers.
+- `runner_test.go` — end-to-end tests against Postgres (testcontainers): loop/split/aggregate, retry, permanent errors, `errorOutput`, timeout, panic, cancel, crash recovery, 30 concurrent executions on 4 workers sharing a 4-connection pool (regression test for listener starvation).
 
 ## Interfaces / contracts
 

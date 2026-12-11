@@ -30,11 +30,12 @@ func TestLoadErrors(t *testing.T) {
 		"COCON_LOG_FORMAT":         "xml",
 		"COCON_SHUTDOWN_TIMEOUT":   "soon",
 		"COCON_WORKER_CONCURRENCY": "0",
+		"COCON_DATABASE_MAX_CONNS": "x",
 	}))
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	for _, want := range []string{"COCON_DATABASE_URL", "COCON_LOG_LEVEL", "COCON_LOG_FORMAT", "COCON_SHUTDOWN_TIMEOUT", "COCON_WORKER_CONCURRENCY"} {
+	for _, want := range []string{"COCON_DATABASE_URL", "COCON_LOG_LEVEL", "COCON_LOG_FORMAT", "COCON_SHUTDOWN_TIMEOUT", "COCON_WORKER_CONCURRENCY", "COCON_DATABASE_MAX_CONNS"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not mention %s", err, want)
 		}

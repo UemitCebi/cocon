@@ -22,6 +22,8 @@ type Config struct {
 	LogLevel             slog.Level
 	LogFormat            string // "json" or "text"
 	ShutdownTimeout      time.Duration
+	// DatabaseMaxConns is the pool size; 0 means worker concurrency + 8.
+	DatabaseMaxConns int
 	// WorkerID identifies this process in leases and logs (default hostname-pid).
 	WorkerID string
 	// WorkerConcurrency is the number of node runs a worker executes in parallel.
@@ -59,6 +61,14 @@ func Load(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("COCON_SHUTDOWN_TIMEOUT: invalid duration %q", v))
 		} else {
 			cfg.ShutdownTimeout = d
+		}
+	}
+	if v := getenv("COCON_DATABASE_MAX_CONNS"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 2 || n > 10000 {
+			errs = append(errs, fmt.Errorf("COCON_DATABASE_MAX_CONNS: must be an integer between 2 and 10000, got %q", v))
+		} else {
+			cfg.DatabaseMaxConns = n
 		}
 	}
 	if v := getenv("COCON_WORKER_CONCURRENCY"); v != "" {

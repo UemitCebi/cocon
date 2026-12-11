@@ -19,3 +19,4 @@ host runs, copy `.env.example` to `.env`; Taskfile loads it.
 | `COCON_SHUTDOWN_TIMEOUT` | no | `30s` | Grace period for in-flight requests on shutdown (Go duration). |
 | `COCON_WORKER_ID` | no | `<hostname>-<pid>` | Identifies the worker in leases and logs; must be unique per process. |
 | `COCON_WORKER_CONCURRENCY` | no | `16` | Node runs a worker executes in parallel (1–1024). |
+| `COCON_DATABASE_MAX_CONNS` | no | worker concurrency + 8 | Size of the Postgres connection pool (2–10000). The worker's `LISTEN` uses one extra dedicated connection. |

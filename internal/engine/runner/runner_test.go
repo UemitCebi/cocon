@@ -318,7 +318,9 @@ func TestEndToEnd(t *testing.T) {
 }
 
 func TestCrashRecoveryAndConcurrency(t *testing.T) {
-	st := storetest.Setup(t)
+	// A pool as small as on a 2-CPU CI runner: listeners must not use pool
+	// connections, or 4 workers starve everything else (regression).
+	st := storetest.Setup(t, store.WithMaxConns(4))
 
 	t.Run("work of a crashed worker is finished by another", func(t *testing.T) {
 		e := newEnv(t, st, 0, runner.WorkerConfig{}) // no workers yet: we play the crashed one
