@@ -33,13 +33,14 @@ humans can use the map below.
 - [0005 Durable execution via per-node checkpoints](decisions/0005-durable-execution-checkpoints.md) — Each completed node run and its outputs are persisted in the same transaction that schedules successors; crashed work is resumed from the last checkpoint.
 - [0006 Typed items as the data model](decisions/0006-typed-items-data-model.md) — Nodes exchange lists of items (JSON + binary refs + engine-managed lineage), with JSON Schemas per port, consumed through an iterator API.
 - [0007 expr-lang/expr as expression language](decisions/0007-expression-language.md) — Parameter expressions use expr-lang/expr; anything beyond expressions goes to the JavaScript Code node.
-- [0008 JavaScript Code node in a sandbox](decisions/0008-code-node-sandbox.md) — The Code node runs JavaScript (no npm) in a sandbox with hard memory/CPU/time limits; WASM-based isolation preferred, final runtime chosen after the slice 0 spike.
+- [0008 JavaScript Code node in a sandbox](decisions/0008-code-node-sandbox.md) _(deprecated)_ — The Code node runs JavaScript (no npm) in a sandbox with hard memory/CPU/time limits; WASM-based isolation preferred, final runtime chosen after the slice 0 spike.
 - [0009 Content-addressed versions with draft/publish in Postgres](decisions/0009-versioning-draft-publish.md) — Workflow versions are immutable, content-addressed and stored in Postgres; edits go to a draft, only published versions run on triggers; Git is a sync target.
 - [0010 Three-tier node system with WASM plugins](decisions/0010-node-tiers-wasm-plugins.md) — Nodes come as built-in Go code, declarative definitions (YAML/OpenAPI) or sandboxed WASM plugins, all implementing one SDK contract.
 - [0011 Projects, groups and RBAC as access model](decisions/0011-access-model.md) — Tenant → project (permission boundary) → folder (organization only); users and groups get roles on projects; cross-project reuse via fork and callable workflows.
 - [0012 LLM access via bring-your-own-key](decisions/0012-llm-byok.md) — Tenants bring their own LLM provider credentials (configurable base URL); platform-provided models are an optional later addition.
 - [0013 Graph execution semantics](decisions/0013-graph-execution-semantics.md) — Fan-in concatenates once, empty inputs skip nodes along dead paths, execution variables are immutable, interrupted non-idempotent nodes fail the execution.
 - [0014 Job queue on the node_runs table](decisions/0014-job-queue-implementation.md) — The engine uses its own Postgres queue on the node_runs table (SKIP LOCKED claim, lease fencing, execution row lock, LISTEN/NOTIFY), not River or DBOS.
+- [0015 Code node runs on modernc.org/quickjs](decisions/0015-code-node-modernc-quickjs.md) — The JavaScript Code node uses modernc.org/quickjs (QuickJS transpiled to pure Go) with a fresh VM per invocation; QuickJS-WASM (fastschema/qjs) and goja were rejected after the slice 0 spike.
 - [Architecture Decision Records](decisions/README.md) — Index of ADRs — the append-only log of why the system is the way it is.
 
 ### Guides — how to work on it

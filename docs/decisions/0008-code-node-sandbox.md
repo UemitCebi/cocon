@@ -1,12 +1,12 @@
 ---
 title: 0008 JavaScript Code node in a sandbox
-status: current
+status: deprecated
 summary: The Code node runs JavaScript (no npm) in a sandbox with hard memory/CPU/time limits; WASM-based isolation preferred, final runtime chosen after the slice 0 spike.
 ---
 
 # 0008. JavaScript Code node in a sandbox
 
-- **Status:** proposed
+- **Status:** superseded by [ADR 0015](0015-code-node-modernc-quickjs.md) — the spike rejected QuickJS-WASM (fastschema/qjs) and goja and chose modernc.org/quickjs
 - **Date:** 2026-12-11
 
 ## Context
