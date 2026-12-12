@@ -80,3 +80,26 @@ func (s *Store) InTenant(ctx context.Context, tenantID uuid.UUID, fn func(q *sql
 		return fn(sqlcgen.New(tx))
 	})
 }
+
+// ErrSchemaOutdated reports a database that lacks migrations this binary needs.
+var ErrSchemaOutdated = errors.New("store: database schema is out of date (run `cocon migrate up`)")
+
+// requiredFunctions are the newest database objects the code calls; their
+// presence shows that the schema is new enough. Update with each migration
+// that changes a function signature.
+var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid)"}
+
+// CheckSchema returns ErrSchemaOutdated when migrations are missing, so
+// processes fail at startup instead of logging errors on every claim.
+func (s *Store) CheckSchema(ctx context.Context) error {
+	for _, fn := range requiredFunctions {
+		var ok bool
+		if err := s.pool.QueryRow(ctx, "SELECT to_regprocedure($1) IS NOT NULL", fn).Scan(&ok); err != nil {
+			return fmt.Errorf("store: check schema: %w", err)
+		}
+		if !ok {
+			return fmt.Errorf("%w: missing %s", ErrSchemaOutdated, fn)
+		}
+	}
+	return nil
+}

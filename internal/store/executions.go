@@ -97,12 +97,13 @@ type Claim struct {
 	LeaseToken  uuid.UUID
 }
 
-// ClaimNodeRuns leases up to limit queued node runs across all tenants,
-// honouring per-tenant caps (tenants.max_running_node_runs, else tenantCap).
-func (s *Store) ClaimNodeRuns(ctx context.Context, worker string, limit int, lease time.Duration, tenantCap int) ([]Claim, error) {
+// ClaimNodeRuns leases up to limit queued node runs, honouring per-tenant
+// caps (tenants.max_running_node_runs, else tenantCap). A zero tenant claims
+// across all tenants; otherwise only that tenant's runs are claimed.
+func (s *Store) ClaimNodeRuns(ctx context.Context, worker string, limit int, lease time.Duration, tenantCap int, tenant uuid.UUID) ([]Claim, error) {
 	rows, err := s.pool.Query(ctx,
-		`SELECT id, tenant_id, execution_id, node_id, lease_token FROM claim_node_runs($1, $2, make_interval(secs => $3), $4)`,
-		worker, limit, lease.Seconds(), tenantCap)
+		`SELECT id, tenant_id, execution_id, node_id, lease_token FROM claim_node_runs($1, $2, make_interval(secs => $3), $4, $5)`,
+		worker, limit, lease.Seconds(), tenantCap, pgtype.UUID{Bytes: tenant, Valid: tenant != uuid.Nil})
 	if err != nil {
 		return nil, fmt.Errorf("store: claim: %w", err)
 	}

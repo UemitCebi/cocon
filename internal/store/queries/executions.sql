@@ -82,3 +82,18 @@ RETURNING (SELECT e.cancel_requested_at IS NOT NULL FROM executions e WHERE e.id
 
 -- name: GetNodeRunByKey :one
 SELECT * FROM node_runs WHERE execution_id = $1 AND node_id = $2 AND scope = $3;
+
+-- name: EnsureWorkflow :exec
+-- Creates the workflow unless it exists (cocon run uses stable IDs).
+INSERT INTO workflows (id, tenant_id, project_id, name) VALUES ($1, $2, $3, $4)
+ON CONFLICT (id) DO NOTHING;
+
+-- name: ListNodeRuns :many
+-- All runs of an execution in creation order, with their output item counts.
+SELECT nr.node_id, nr.scope, nr.iteration, nr.status, nr.attempt, nr.error, nr.started_at, nr.finished_at,
+       coalesce(jsonb_object_agg(o.port, o.item_count) FILTER (WHERE o.port IS NOT NULL), '{}'::jsonb)::jsonb AS item_counts
+FROM node_runs nr
+LEFT JOIN node_run_outputs o ON o.node_run_id = coalesce(nr.output_source, nr.id)
+WHERE nr.execution_id = $1
+GROUP BY nr.id
+ORDER BY nr.created_at, nr.id;

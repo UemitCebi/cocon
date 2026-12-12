@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "name": "vat",
+  "settings": {
+    "vars": {
+      "rate": 0.19
+    }
+  },
+  "nodes": [
+    {
+      "id": "t",
+      "name": "Start",
+      "type": "core.manualTrigger@1",
+      "settings": {}
+    },
+    {
+      "id": "gross",
+      "name": "Gross",
+      "type": "core.code@1",
+      "params": {
+        "code": "return items.map(i => ({ json: { ...i.json, gross: Math.round(i.json.net * (1 + $vars.rate) * 100) / 100 } }));"
+      },
+      "settings": {}
+    },
+    {
+      "id": "big",
+      "name": "Big?",
+      "type": "core.if@1",
+      "params": {
+        "condition": "{{ json.gross > 100 }}"
+      },
+      "settings": {}
+    }
+  ],
+  "connections": [
+    {
+      "from": "t",
+      "fromPort": "main",
+      "to": "gross",
+      "toPort": "main"
+    },
+    {
+      "from": "gross",
+      "fromPort": "main",
+      "to": "big",
+      "toPort": "main"
+    }
+  ]
+}

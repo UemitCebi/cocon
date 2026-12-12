@@ -449,7 +449,7 @@ func TestCrashRecoveryAndConcurrency(t *testing.T) {
 		e := newEnv(t, st, 0, runner.WorkerConfig{}) // no workers yet: we play the crashed one
 		w, v := e.deploy(wf(trigger+","+node("a", "core.noop@1", "", ""), conn("t", "main", "a", "main")))
 		id := e.start(w, v, `{"x":1}`)
-		if c, err := st.ClaimNodeRuns(context.Background(), "crashed", 1, 200*time.Millisecond, 10); err != nil || len(c) != 1 {
+		if c, err := st.ClaimNodeRuns(context.Background(), "crashed", 1, 200*time.Millisecond, 10, uuid.Nil); err != nil || len(c) != 1 {
 			t.Fatalf("claim: %v %v", c, err)
 		}
 		// The crashed worker never completes. A sweeper (in env) requeues the
