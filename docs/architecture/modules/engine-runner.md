@@ -19,7 +19,7 @@ role and the sweeper in the `scheduler` role (`all` runs both).
 
 Package `cocon.xebi.io/internal/engine/runner`.
 
-- `engine.go` — `Engine` (`New`, `Graph` cache, `Plan`, `Start`, `Cancel`), trigger selection and input → items.
+- `engine.go` — `Engine` (`New`, `Graph` cache, `Plan`, `Start`, `Cancel`, `Retry`), trigger selection and input → items, `Downstream` (a node and everything reachable from it, loop bodies included).
 - `worker.go` — `Worker`, `WorkerConfig`, heartbeat, retry/backoff, `onError`, `Sweeper`, the `sdk.Input`/`sdk.Output` adapters.
 - `items.go` — item decoding with exact numbers.
 - `runner_test.go` — end-to-end tests against Postgres (testcontainers): loop/split/aggregate, retry, permanent errors, `errorOutput`, timeout, panic, cancel, crash recovery, 30 concurrent executions on 4 workers sharing a 4-connection pool (regression test for listener starvation).
@@ -30,6 +30,7 @@ Package `cocon.xebi.io/internal/engine/runner`.
 - **Worker loop:** claims up to free slots whenever notified (`LISTEN cocon_node_runs`), a slot frees, or every `PollInterval`. Defaults: concurrency 16, lease 30s, poll 2s, tenant cap 32, node timeout 5m.
 - **Per run:** load run context → build input → execute with timeout (`settings.timeout` or default) → commit. A heartbeat every lease/3 renews the lease; it cancels the node when the execution is cancelled or the lease is lost (the result is then discarded). Cancellation therefore reaches a running node within lease/3 (10 s with the default 30 s lease; `cocon run` uses 3 s).
 - **Errors:** retryable and attempts left (`settings.retry`) → requeued with backoff (exponential ±20% jitter, or `fixed`; capped by `maxDelay`, default 1m). Otherwise `onError`: `stop` fails the run, `continue`/`errorOutput` emit one error item on `main`/`error`. Timeouts are retryable; panics are recovered as permanent errors.
+- **Retry** (ENGINE.md §5.8): `Retry(tenant, execution, fromNode)` keeps every node not in `Downstream(x)` and lets `store.RetryExecution` carry over their succeeded/skipped runs; `ErrRetryNode` for triggers, nodes inside a loop body and unknown nodes.
 - **Start errors:** `ErrInvalidInput` (payload not an object/array of objects), `ErrTrigger` (trigger missing or ambiguous), compile errors as `*workflow.ValidationError`.
 - **Tenant filter:** `WorkerConfig.TenantID` restricts a worker to one tenant (used by `cocon run`); zero claims across all tenants.
 - **Execution info:** `Input.Execution()` carries execution, workflow, mode, node, scope, iteration, attempt, `onError` and the normalized workflow `vars`.

@@ -91,7 +91,7 @@ UI, real-time co-editing, SSO, plugin marketplace, AI agent, n8n importer, hoste
 - [ ] Each node's input/output and timing can be queried; the inferred output schema is visible per node.
 - [ ] Failing node → execution failed with error + failing item; `continueOnFail`, error output and retry policy work.
 - [ ] Killing a worker mid-execution: another worker resumes from the last completed node.
-- [ ] "Retry from failed node" works on a failed execution.
+- [x] "Retry from failed node" works on a failed execution.
 - [ ] Two tenants on one installation cannot see or affect each other's data (automated tests against RLS policies).
 - [ ] Code node cannot exceed CPU/memory/time limits or reach the network/filesystem.
 - [x] Rolling back to a previous version publishes it as the new live version.
@@ -183,7 +183,7 @@ Flow:
 Durable primitives on top of this (slice 2):
 - **Durable timers:** Wait node stores `wake_at`; no goroutine is held for minutes or days.
 - **Signals:** "wait for webhook / human approval" stores a resume token; an incoming request resumes the execution.
-- **Retry from failed node:** re-enqueue the failed node with its persisted input.
+- **Retry from failed node:** a new linked execution that reuses the completed runs' outputs and reruns the node and everything downstream ([ENGINE.md §5.8](ENGINE.md#58-retry-from-node--draft-runs)).
 
 **Known downsides and mitigations:**
 

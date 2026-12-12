@@ -24,7 +24,7 @@ Package `cocon.xebi.io/internal/api`.
 - `internal/api/server.go` — `NewHandler(log, Deps{DB, Auth})` (stdlib `net/http` routing with method patterns), operational endpoints, access log and panic recovery middleware. Without `Deps.Auth` only the operational endpoints are served.
 - `internal/api/auth.go` — bearer middleware (`authed`), error mapping, strict JSON decoding, the `/v1` auth, user, token, project and member handlers; `routes()` lists every `/v1` route.
 - `internal/api/workflows.go` — workflows, drafts, publish, rollback, versions, publications, starting executions.
-- `internal/api/executions.go` — execution listing, detail, node run detail, cancel.
+- `internal/api/executions.go` — execution listing, detail, node run detail, cancel, retry.
 - `internal/api/credentials.go` — credentials (write-only secrets), credential and node types.
 - `internal/api/workflows_integration_test.go` — workflows, executions and credentials over HTTP with real workers.
 - `internal/api/contract_test.go` — the served routes must equal the operations in `api/openapi.yaml`, and only the operational endpoints and login may be public.
@@ -52,6 +52,7 @@ Package `cocon.xebi.io/internal/api`.
 | `GET /v1/workflows/{id}/versions[/{versionId}]`, `GET …/publications` | version history; publish/rollback history |
 | `POST`/`GET /v1/workflows/{id}/executions` | start (`workflow:run`; `version`: `published` default, `draft`, or an ID; 202 + `Location`) / list (cursor pagination, `status`, `limit` ≤ 200) |
 | `GET /v1/executions/{id}`, `GET …/node-runs/{nodeId}?scope=`, `POST …/cancel` | execution with node runs; node run with attempts and output items; cancel (`execution:cancel`, 409 when finished) |
+| `POST /v1/executions/{id}/retry` | `{fromNodeId}` → new execution (`mode` `retry`, `retryOf`), 202 + `Location` (`execution:retry`); 400 for triggers, loop body and unknown nodes, 409 `execution_running`. Reused runs are marked `reused` in node run lists |
 | `GET`/`POST /v1/projects/{id}/credentials`, `PATCH`/`DELETE /v1/credentials/{id}` | credentials (`credential:use` to list, `credential:write` to change); secrets are never returned |
 | `GET /v1/credential-types`, `GET /v1/node-types` | installed types |
 
