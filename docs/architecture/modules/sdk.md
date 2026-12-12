@@ -33,6 +33,7 @@ Package `cocon.xebi.io/pkg/sdk`.
 - `Node.Execute(ctx, in, out)` must honour `ctx` (timeouts and cancellation arrive there) and must not keep references to items after returning.
 - `Description` carries `RunAlways` (run even with no input items, e.g. Merge, Loop) and `Idempotent` (the sweeper may re-run it after a crash, ADR 0013).
 - `Input.Param(name, itemIndex)` returns the parameter for item `itemIndex` of the first input port, with expressions evaluated ([ADR 0016](../../decisions/0016-expression-semantics.md)). `State()` is the node-private state written by the previous iteration (`Output.SetState`), used by Loop.
+- `ParamValidator` (optional): `ValidateParams(params)` checks raw params at save time (e.g. Postgres: no expressions in SQL text).
 - `DynamicOutputs` (optional): node types whose output ports depend on params (Switch) implement `OutputPorts(params)`; validation uses it instead of `Description.Outputs`.
 - `Input.Credential(slot)` returns the decrypted credential assigned in the definition (`node.credentials`); `ErrNoCredential` if none. Slots and accepted types come from `Description.Credentials`.
 - `Output.LoopDone()` is only meaningful for `KindLoop` nodes: it marks the final run, whose `done` items continue after the loop.

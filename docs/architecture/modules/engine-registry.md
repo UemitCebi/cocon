@@ -23,6 +23,6 @@ Package `cocon.xebi.io/internal/engine/registry`.
 ## Interfaces / contracts
 
 - `Register` panics on duplicate or invalid types: that is a programming error found at startup, not a runtime condition.
-- `Lookup` implements `workflow.TypeResolver` (ports, kind, `RunAlways`, `Idempotent`; `OutputsFor` for nodes implementing `sdk.DynamicOutputs`), so validation and graph compilation use the same source of truth as execution.
+- `Lookup` implements `workflow.TypeResolver` (ports, kind, `RunAlways`, `Idempotent`; `OutputsFor` for nodes implementing `sdk.DynamicOutputs`, `ValidateParams` for `sdk.ParamValidator`), so validation and graph compilation use the same source of truth as execution.
 - `RegisterCredentialTypes` / `CredentialType` hold the credential types (used by the vault); node credential slots go into `TypeInfo.CredentialSlots` for validation.
 - Several versions of one type can coexist (`core.set@1`, `core.set@2`).
