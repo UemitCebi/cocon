@@ -166,7 +166,7 @@ func (q *Queries) FinishExecution(ctx context.Context, arg FinishExecutionParams
 }
 
 const getExecution = `-- name: GetExecution :one
-SELECT id, tenant_id, workflow_id, version_id, mode, status, retry_of, vars, error, cancel_requested_at, created_at, finished_at FROM executions WHERE id = $1
+SELECT id, tenant_id, workflow_id, version_id, mode, status, retry_of, vars, error, cancel_requested_at, created_at, finished_at, traceparent FROM executions WHERE id = $1
 `
 
 func (q *Queries) GetExecution(ctx context.Context, id uuid.UUID) (Execution, error) {
@@ -185,6 +185,7 @@ func (q *Queries) GetExecution(ctx context.Context, id uuid.UUID) (Execution, er
 		&i.CancelRequestedAt,
 		&i.CreatedAt,
 		&i.FinishedAt,
+		&i.Traceparent,
 	)
 	return i, err
 }
@@ -327,17 +328,18 @@ func (q *Queries) GetWorkflowVersion(ctx context.Context, arg GetWorkflowVersion
 }
 
 const insertExecution = `-- name: InsertExecution :exec
-INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars)
-VALUES ($1, $2, $3, $4, $5, 'running', $6)
+INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, traceparent)
+VALUES ($1, $2, $3, $4, $5, 'running', $6, $7)
 `
 
 type InsertExecutionParams struct {
-	ID         uuid.UUID `json:"id"`
-	TenantID   uuid.UUID `json:"tenant_id"`
-	WorkflowID uuid.UUID `json:"workflow_id"`
-	VersionID  string    `json:"version_id"`
-	Mode       string    `json:"mode"`
-	Vars       []byte    `json:"vars"`
+	ID          uuid.UUID   `json:"id"`
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	WorkflowID  uuid.UUID   `json:"workflow_id"`
+	VersionID   string      `json:"version_id"`
+	Mode        string      `json:"mode"`
+	Vars        []byte      `json:"vars"`
+	Traceparent pgtype.Text `json:"traceparent"`
 }
 
 func (q *Queries) InsertExecution(ctx context.Context, arg InsertExecutionParams) error {
@@ -348,6 +350,7 @@ func (q *Queries) InsertExecution(ctx context.Context, arg InsertExecutionParams
 		arg.VersionID,
 		arg.Mode,
 		arg.Vars,
+		arg.Traceparent,
 	)
 	return err
 }
@@ -415,17 +418,18 @@ func (q *Queries) InsertNodeRunOutput(ctx context.Context, arg InsertNodeRunOutp
 }
 
 const insertRetryExecution = `-- name: InsertRetryExecution :exec
-INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, retry_of)
-VALUES ($1, $2, $3, $4, 'retry', 'running', $5, $6)
+INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, retry_of, traceparent)
+VALUES ($1, $2, $3, $4, 'retry', 'running', $5, $6, $7)
 `
 
 type InsertRetryExecutionParams struct {
-	ID         uuid.UUID   `json:"id"`
-	TenantID   uuid.UUID   `json:"tenant_id"`
-	WorkflowID uuid.UUID   `json:"workflow_id"`
-	VersionID  string      `json:"version_id"`
-	Vars       []byte      `json:"vars"`
-	RetryOf    pgtype.UUID `json:"retry_of"`
+	ID          uuid.UUID   `json:"id"`
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	WorkflowID  uuid.UUID   `json:"workflow_id"`
+	VersionID   string      `json:"version_id"`
+	Vars        []byte      `json:"vars"`
+	RetryOf     pgtype.UUID `json:"retry_of"`
+	Traceparent pgtype.Text `json:"traceparent"`
 }
 
 func (q *Queries) InsertRetryExecution(ctx context.Context, arg InsertRetryExecutionParams) error {
@@ -436,6 +440,7 @@ func (q *Queries) InsertRetryExecution(ctx context.Context, arg InsertRetryExecu
 		arg.VersionID,
 		arg.Vars,
 		arg.RetryOf,
+		arg.Traceparent,
 	)
 	return err
 }

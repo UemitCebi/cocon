@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -89,6 +90,10 @@ var ErrSchemaOutdated = errors.New("store: database schema is out of date (run `
 // that changes a function signature.
 var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid)", "authenticate_token(bytea)", "queue_stats()"}
 
+// requiredColumns ("table.column") are the newest columns the queries use, for
+// migrations that add columns only.
+var requiredColumns = []string{"executions.traceparent"}
+
 // CheckSchema returns ErrSchemaOutdated when migrations are missing, so
 // processes fail at startup instead of logging errors on every claim.
 func (s *Store) CheckSchema(ctx context.Context) error {
@@ -99,6 +104,18 @@ func (s *Store) CheckSchema(ctx context.Context) error {
 		}
 		if !ok {
 			return fmt.Errorf("%w: missing %s", ErrSchemaOutdated, fn)
+		}
+	}
+	for _, col := range requiredColumns {
+		table, column, _ := strings.Cut(col, ".")
+		var ok bool
+		err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+			WHERE table_schema = current_schema() AND table_name = $1 AND column_name = $2)`, table, column).Scan(&ok)
+		if err != nil {
+			return fmt.Errorf("store: check schema: %w", err)
+		}
+		if !ok {
+			return fmt.Errorf("%w: missing column %s", ErrSchemaOutdated, col)
 		}
 	}
 	return nil
