@@ -275,7 +275,7 @@ It needs only item **counts** per port, never payloads, so loading state stays c
 
 ### 6.1 Item encoding
 - `Item.JSON` is `map[string]any` decoded with numbers preserved: integers that fit int64 → `int64`, others → `float64`, out of range → `json.Number`. This avoids silently corrupting large IDs (a classic JS/n8n issue).
-- *Implemented in slice 1:* all numbers decode as `json.Number` (`sdk.DecodeJSON`), which is exact and simpler; typed access goes through `ParamInto` and, later, expressions. Node state is decoded the same way.
+- *Implemented in slice 1:* all numbers decode as `json.Number` (`sdk.DecodeJSON`), which is exact and simpler; typed access goes through `ParamInto`. Node state is decoded the same way. Inside expressions numbers are `int` (fits int64) or `float64`; integers beyond int64 are strings ([ADR 0022](decisions/0022-one-way-doors.md)).
 - Evaluate `encoding/json/v2` (if stable in the Go version at project start) for speed and stricter semantics.
 - Canonical JSON for content hashes of definitions: RFC 8785 with exact number normalization, over the executable content only (no workflow name, no `ui`); the bytes are stored in `workflow_versions.content` ([ADR 0022](decisions/0022-one-way-doors.md)).
 
@@ -288,7 +288,7 @@ It needs only item **counts** per port, never payloads, so loading state stays c
 ### 6.4 Expression context
 `json`, `binary`, `item` (index, lineage), `nodes["<node id>"].json` (by node id, [ADR 0022](decisions/0022-one-way-doors.md); paired item via lineage, falling back to the first item; `.all()` for all items), `vars`, `env` (tenant/project-scoped variables, non-secret), `execution` (`id`, `mode`, `startedAt`), `now()`, helpers (date, string, math, JSON path). Compiled per version, evaluated per item. Evaluation errors are node errors pointing at the parameter path.
 
-*Implemented in slice 1* (`internal/expression`, [ADR 0016](decisions/0016-expression-semantics.md)): `json`, `item.index`, `vars` (static `settings.vars`), `execution` and expr's builtins; `now()`/`date()` use the workflow time zone. `nodes[...]`, `binary` and `env` are not implemented yet.
+*Implemented in slice 1* (`internal/expression`, [ADR 0016](decisions/0016-expression-semantics.md)): `json`, `item.index`, `vars` (static `settings.vars`), `execution` and expr's builtins (without `duration`/`timezone`); dates via `now`, `date`, `formatDate`, `dateAdd`, `dateDiff` with LDML patterns in the workflow time zone. Method calls on values are compile errors; `1/0` and durations are evaluation errors; `{{ "{{" }}` is the escape for a literal `{{`. A conformance corpus pins the semantics ([ADR 0022](decisions/0022-one-way-doors.md)). `nodes[...]`, `binary` and `env` are not implemented yet.
 
 ### 6.5 Schema inference
 After a node run, the engine infers a JSON Schema per port from up to N items (union of shapes, types, optional fields) and stores it. The API exposes "latest known schema per node and port" for autocomplete. A node's declared output schema takes precedence.
