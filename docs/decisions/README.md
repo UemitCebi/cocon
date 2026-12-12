@@ -18,6 +18,7 @@ Copy [`_template.md`](_template.md) to `NNNN-short-title.md` (next number).
 
 Newest first.
 
+- [0021 Folders, groups and personal projects move to the UI and teams slices](0021-defer-folders-groups-personal-projects.md) — accepted
 - [0020 Observability — Prometheus metrics, OTel traces, structured logs](0020-observability.md) — accepted
 - [0019 Authentication, API tokens and authorization (slice 1)](0019-authentication-and-authorization.md) — accepted
 - [0018 Credential encryption and guarded outbound HTTP](0018-credentials-and-outbound-http.md) — accepted
