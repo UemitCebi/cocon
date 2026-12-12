@@ -17,6 +17,7 @@ type Status string
 const (
 	StatusQueued      Status = "queued"
 	StatusRunning     Status = "running"
+	StatusWaiting     Status = "waiting" // suspended until a time or a resume (ADR 0023)
 	StatusSucceeded   Status = "succeeded"
 	StatusSkipped     Status = "skipped"
 	StatusFailed      Status = "failed"
@@ -25,7 +26,7 @@ const (
 )
 
 // Active reports whether the run has not finished yet.
-func (s Status) Active() bool { return s == StatusQueued || s == StatusRunning }
+func (s Status) Active() bool { return s == StatusQueued || s == StatusRunning || s == StatusWaiting }
 
 // Done reports whether the run finished in a way that lets successors proceed.
 func (s Status) Done() bool { return s == StatusSucceeded || s == StatusSkipped }

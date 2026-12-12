@@ -540,11 +540,11 @@ func TestEndToEnd(t *testing.T) {
 
 	t.Run("evaluated params are checked against the schema", func(t *testing.T) {
 		def := strings.Replace(wf(trigger+","+node("w", "core.wait@1", `{"seconds":"{{ vars.s }}"}`, ""), conn("t", "main", "w", "main")),
-			`"settings":{}`, `"settings":{"vars":{"s":120}}`, 1)
+			`"settings":{}`, `"settings":{"vars":{"s":40000000}}`, 1)
 		w, v := e.deploy(def)
 		id := e.start(w, v, `{}`)
 		ex := e.wait(id)
-		if nr := e.nodeRun(id, "w"); ex.Status != "failed" || !strings.Contains(string(nr.Error), "parameter seconds: must be at most 60") {
+		if nr := e.nodeRun(id, "w"); ex.Status != "failed" || !strings.Contains(string(nr.Error), "parameter seconds: must be at most 31622400") {
 			t.Fatalf("status %s error %s", ex.Status, nr.Error)
 		}
 	})

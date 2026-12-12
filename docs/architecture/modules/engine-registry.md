@@ -19,7 +19,7 @@ so lookups need no locking.
 Package `cocon.xebi.io/internal/engine/registry`.
 
 - `registry.go` — `New`, `Register`, `Lookup`, `Node`, `ParamSchema`, `Descriptions`, `CredentialTypes` (sorted, for the API).
-- `registry_test.go` — params checked against the schema at compile time; unsupported schema keywords panic.
+- `registry_test.go` — params checked against the schema at compile time (example: `core.wait` `seconds` above its maximum); unsupported schema keywords panic.
 
 ## Interfaces / contracts
 

@@ -147,12 +147,106 @@ func TestStopAndErrorAndWait(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 	defer cancel()
-	_, err = sdktest.Run(ctx, core.Wait{}, &sdktest.Input{Params: obj{"seconds": 30}})
+	_, err = sdktest.Run(ctx, core.Wait{}, &sdktest.Input{Params: obj{"seconds": 3}})
 	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Errorf("wait must stop on context, got %v", err)
+		t.Errorf("an in-process wait must stop on context, got %v", err)
 	}
-	if _, err := sdktest.Run(context.Background(), core.Wait{}, &sdktest.Input{Params: obj{"seconds": 61}}); err == nil {
-		t.Error("more than 60s must be rejected")
+	if _, err := sdktest.Run(context.Background(), core.Wait{}, &sdktest.Input{Params: obj{"seconds": 40_000_000}}); err == nil {
+		t.Error("more than a year must be rejected")
+	}
+}
+
+func TestDurableWait(t *testing.T) {
+	ctx := context.Background()
+	items := map[string][]sdk.Item{"main": sdktest.Items(obj{"id": 1}, obj{"id": 2})}
+	run := func(params obj, resume *sdk.Resume) (*sdktest.Output, error) {
+		return sdktest.Run(ctx, core.Wait{}, &sdktest.Input{Ports: items, Params: params, Resume: resume})
+	}
+
+	// Long durations and points in time suspend; nothing is emitted.
+	out, err := run(obj{"seconds": 3600}, nil)
+	if err != nil || out.Wait == nil || out.Wait.Resumable || time.Until(out.Wait.Until) < 59*time.Minute || len(out.Ports) != 0 {
+		t.Fatalf("duration: %v %+v", err, out)
+	}
+	at := time.Now().Add(48 * time.Hour).UTC().Truncate(time.Second)
+	out, err = run(obj{"mode": "until", "until": at.Format(time.RFC3339)}, nil)
+	if err != nil || out.Wait == nil || !out.Wait.Until.Equal(at) {
+		t.Fatalf("until: %v %+v", err, out.Wait)
+	}
+	// A time in the past passes at once; short waits happen in-process.
+	out, err = run(obj{"mode": "until", "until": "2020-01-01T00:00:00Z"}, nil)
+	if err != nil || out.Wait != nil || len(out.Ports["main"]) != 2 {
+		t.Fatalf("past: %v %+v", err, out)
+	}
+	if _, err := run(obj{"mode": "until", "until": "tomorrow"}, nil); err == nil {
+		t.Error("bad until must fail")
+	}
+	// Woken by the timer: the items pass.
+	out, err = run(obj{"seconds": 3600}, &sdk.Resume{Reason: sdk.WakeTimer})
+	if err != nil || out.Wait != nil || len(out.Ports["main"]) != 2 {
+		t.Fatalf("timer: %v %+v", err, out)
+	}
+
+	// Resume mode: resumable, with or without timeout.
+	out, err = run(obj{"mode": "resume"}, nil)
+	if err != nil || out.Wait == nil || !out.Wait.Resumable || !out.Wait.Until.IsZero() {
+		t.Fatalf("resume: %v %+v", err, out.Wait)
+	}
+	out, err = run(obj{"mode": "resume", "timeout": "2h"}, nil)
+	if err != nil || out.Wait == nil || time.Until(out.Wait.Until) < 119*time.Minute {
+		t.Fatalf("resume timeout: %v %+v", err, out.Wait)
+	}
+	if _, err := run(obj{"mode": "resume", "timeout": "soon"}, nil); err == nil {
+		t.Error("bad timeout must fail")
+	}
+	at = time.Date(2026, 5, 1, 12, 0, 0, 0, time.UTC)
+	out, err = run(obj{"mode": "resume"}, &sdk.Resume{Reason: sdk.WakeResumed, Data: json.RawMessage(`{"ok":true}`), By: "u1", At: at})
+	got := out.Ports["main"]
+	if err != nil || len(got) != 1 || len(got[0].Lineage) != 2 || got[0].JSON["by"] != "u1" || got[0].JSON["reason"] != "resumed" ||
+		got[0].JSON["at"] != "2026-05-01T12:00:00Z" || got[0].JSON["data"].(map[string]any)["ok"] != true {
+		t.Fatalf("resumed: %v %+v", err, got)
+	}
+	out, _ = run(obj{"mode": "resume"}, &sdk.Resume{Reason: sdk.WakeTimeout, At: at})
+	if got := out.Ports["main"]; len(got) != 1 || got[0].JSON["reason"] != "timeout" || got[0].JSON["data"] != nil {
+		t.Errorf("timeout: %+v", got)
+	}
+}
+
+func TestApproval(t *testing.T) {
+	ctx := context.Background()
+	items := map[string][]sdk.Item{"main": sdktest.Items(obj{"id": 1})}
+	run := func(resume *sdk.Resume) *sdktest.Output {
+		t.Helper()
+		out, err := sdktest.Run(ctx, core.Approval{}, &sdktest.Input{Ports: items, Params: obj{"timeout": "24h"}, Resume: resume})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	if out := run(nil); out.Wait == nil || !out.Wait.Resumable || time.Until(out.Wait.Until) < 23*time.Hour {
+		t.Fatalf("first run must suspend: %+v", out.Wait)
+	}
+	for name, tt := range map[string]struct {
+		resume sdk.Resume
+		port   string
+	}{
+		"approved":    {sdk.Resume{Reason: sdk.WakeResumed, Data: json.RawMessage(`{"approved":true,"comment":"ok"}`), By: "u1"}, "approved"},
+		"rejected":    {sdk.Resume{Reason: sdk.WakeResumed, Data: json.RawMessage(`{"approved":false}`)}, "rejected"},
+		"string true": {sdk.Resume{Reason: sdk.WakeResumed, Data: json.RawMessage(`{"approved":"true"}`)}, "rejected"},
+		"not object":  {sdk.Resume{Reason: sdk.WakeResumed, Data: json.RawMessage(`true`)}, "rejected"},
+		"timed out":   {sdk.Resume{Reason: sdk.WakeTimeout}, "rejected"},
+	} {
+		out := run(&tt.resume)
+		got := out.Ports[tt.port]
+		if len(got) != 1 || len(out.Ports) != 1 || got[0].JSON["approved"] != (tt.port == "approved") {
+			t.Errorf("%s: %+v", name, out.Ports)
+		}
+		if name == "approved" && (got[0].JSON["comment"] != "ok" || got[0].JSON["by"] != "u1") {
+			t.Errorf("approved item: %+v", got[0].JSON)
+		}
+		if name == "timed out" && got[0].JSON["timedOut"] != true {
+			t.Errorf("timeout item: %+v", got[0].JSON)
+		}
 	}
 }
 

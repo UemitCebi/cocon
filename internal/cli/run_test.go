@@ -117,7 +117,7 @@ func TestRunWorkflow(t *testing.T) {
 	t.Run("timeout cancels the execution", func(t *testing.T) {
 		slow := `{"schemaVersion":2,"name":"slow","settings":{},"nodes":[
  {"id":"t","name":"t","type":"core.manualTrigger@1","settings":{}},
- {"id":"w","name":"w","type":"core.wait@1","params":{"seconds":30},"settings":{}}],
+ {"id":"w","name":"w","type":"core.wait@1","params":{"seconds":5},"settings":{}}],
  "connections":[{"from":"t","fromPort":"main","to":"w","toPort":"main"}]}`
 		env, out := testEnv(t, st, "")
 		o := opts(writeFile(t, slow), "")

@@ -256,3 +256,11 @@ func (s *Store) TenantSlug(ctx context.Context, tenantID uuid.UUID) (string, err
 	})
 	return slug, err
 }
+
+// ResumeToken returns a new random resume token (the capability in an
+// execution's public resume URL).
+func ResumeToken() string {
+	b := make([]byte, 24)
+	_, _ = rand.Read(b) // never fails (crypto/rand)
+	return hex.EncodeToString(b)
+}

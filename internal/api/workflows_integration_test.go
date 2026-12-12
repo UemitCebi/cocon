@@ -29,8 +29,8 @@ func (c client) waitExecution(token, id string) resp {
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		r := c.want(c.do("GET", "/v1/executions/"+id, token, nil), 200, "get execution")
-		if str(r, "status") != "running" {
-			return r
+		if s := str(r, "status"); s != "running" {
+			return r // finished, or waiting durably
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

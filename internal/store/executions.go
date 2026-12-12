@@ -97,7 +97,7 @@ func startExecution(ctx context.Context, q *sqlcgen.Queries, p StartParams, plan
 	}
 	if err := q.InsertExecution(ctx, sqlcgen.InsertExecutionParams{
 		ID: p.ExecutionID, TenantID: p.TenantID, WorkflowID: p.WorkflowID,
-		VersionID: p.VersionID, Mode: p.Mode, Vars: p.Vars, Traceparent: optText(p.Traceparent),
+		VersionID: p.VersionID, Mode: p.Mode, Vars: p.Vars, Traceparent: optText(p.Traceparent), ResumeToken: optText(ResumeToken()),
 	}); err != nil {
 		return fmt.Errorf("store: insert execution: %w", err)
 	}
@@ -172,6 +172,14 @@ type Result struct {
 	// Response answers the webhook request that started the execution
 	// (Respond to Webhook); only the first response of an execution is kept.
 	Response *Response
+	// Wait suspends the run instead of completing it; Outputs are ignored.
+	Wait *Wait
+}
+
+// Wait is a suspension of a node run (ADR 0023).
+type Wait struct {
+	Until     time.Time // zero: until resumed
+	Resumable bool      // a resume request may wake it
 }
 
 // RunMetrics are the measurements stored with a completed node run
@@ -188,6 +196,9 @@ type RunMetrics struct {
 func (s *Store) CompleteNodeRun(ctx context.Context, c Claim, r Result, plan PlanFunc) error {
 	if err := checkOutputs(r.Outputs); err != nil {
 		return err
+	}
+	if r.Wait != nil && !r.Cancelled && !r.Failed {
+		return s.suspend(ctx, c, *r.Wait, r.Metrics, plan)
 	}
 	status := planner.StatusSucceeded
 	switch {
@@ -319,7 +330,7 @@ func replan(ctx context.Context, q *sqlcgen.Queries, executionID uuid.UUID, plan
 	if err != nil {
 		return fmt.Errorf("store: lock execution: %w", err)
 	}
-	if exec.Status != "running" {
+	if !Live(exec.Status) {
 		return nil
 	}
 	rows, err := q.LoadRunStates(ctx, executionID)
@@ -340,7 +351,41 @@ func replan(ctx context.Context, q *sqlcgen.Queries, executionID uuid.UUID, plan
 	if err != nil {
 		return fmt.Errorf("store: plan: %w", err)
 	}
-	return applyActions(ctx, q, ref, actions)
+	if err := applyActions(ctx, q, ref, actions); err != nil {
+		return err
+	}
+	return setLiveStatus(ctx, q, exec.ID, st, actions)
+}
+
+// Live reports whether an execution status is not final (running or waiting).
+func Live(status string) bool { return status == "running" || status == "waiting" }
+
+// setLiveStatus makes the execution waiting when its only unfinished runs
+// are waiting, and running otherwise (ADR 0023). A Finish action already set
+// the final status.
+func setLiveStatus(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, st planner.State, actions []planner.Action) error {
+	busy, waiting := false, false
+	for _, a := range actions {
+		switch a.(type) {
+		case planner.Finish:
+			return nil
+		case planner.Enqueue:
+			busy = true
+		}
+	}
+	for _, r := range st.Runs {
+		switch r.Status {
+		case planner.StatusQueued, planner.StatusRunning:
+			busy = true
+		case planner.StatusWaiting:
+			waiting = true
+		}
+	}
+	status := "running"
+	if waiting && !busy {
+		status = "waiting"
+	}
+	return q.SetExecutionLiveStatus(ctx, sqlcgen.SetExecutionLiveStatusParams{ID: id, Status: status})
 }
 
 // InputRef is the persisted form of planner.InputRef in node_runs.inputs.
@@ -464,7 +509,7 @@ func (s *Store) RetryExecution(ctx context.Context, p RetryParams, plan PlanFunc
 		if err != nil {
 			return notFound(err)
 		}
-		if orig.Status == "running" {
+		if Live(orig.Status) {
 			return ErrExecutionRunning
 		}
 		ex, err := q.GetExecution(ctx, p.OriginalID)
@@ -472,7 +517,8 @@ func (s *Store) RetryExecution(ctx context.Context, p RetryParams, plan PlanFunc
 			return err
 		}
 		if err := q.InsertRetryExecution(ctx, sqlcgen.InsertRetryExecutionParams{ID: p.RetryID, TenantID: p.TenantID,
-			WorkflowID: ex.WorkflowID, VersionID: ex.VersionID, Vars: ex.Vars, RetryOf: pgUUID(p.OriginalID), Traceparent: optText(p.Traceparent)}); err != nil {
+			WorkflowID: ex.WorkflowID, VersionID: ex.VersionID, Vars: ex.Vars, RetryOf: pgUUID(p.OriginalID), Traceparent: optText(p.Traceparent),
+			ResumeToken: optText(ResumeToken())}); err != nil {
 			return fmt.Errorf("store: insert retry execution: %w", err)
 		}
 		if _, err := q.CopyNodeRuns(ctx, sqlcgen.CopyNodeRunsParams{RetryID: p.RetryID, OriginalID: p.OriginalID, NodeIds: p.KeepNodes}); err != nil {
@@ -518,3 +564,23 @@ func (s *Store) QueueStats(ctx context.Context) ([]QueueStat, error) {
 }
 
 func optText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
+
+// suspend puts a running node run into status waiting and replans, which
+// marks the execution waiting when nothing else runs.
+func (s *Store) suspend(ctx context.Context, c Claim, w Wait, m *RunMetrics, plan PlanFunc) error {
+	until := pgtype.Timestamptz{Time: w.Until, Valid: !w.Until.IsZero()} // NULL: no time (9999-12-31)
+	return s.InTenant(ctx, c.TenantID, func(q *sqlcgen.Queries) error {
+		if _, err := q.LockExecution(ctx, c.ExecutionID); err != nil {
+			return fmt.Errorf("store: lock execution: %w", err)
+		}
+		n, err := q.SuspendNodeRun(ctx, sqlcgen.SuspendNodeRunParams{ID: c.NodeRunID, LeaseToken: pgUUID(c.LeaseToken),
+			Until: until, Resumable: w.Resumable, Metrics: metricsJSON(m)})
+		if err != nil {
+			return fmt.Errorf("store: suspend node run: %w", err)
+		}
+		if n == 0 {
+			return ErrLeaseLost
+		}
+		return replan(ctx, q, c.ExecutionID, plan)
+	})
+}

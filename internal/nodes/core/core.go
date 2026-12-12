@@ -7,14 +7,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	"cocon.xebi.io/pkg/sdk"
 )
 
 // All returns every core node type.
 func All() []sdk.Node {
-	return []sdk.Node{ManualTrigger{}, ScheduleTrigger{}, NoOp{}, Set{}, Merge{}, Loop{}, SplitOut{}, Aggregate{}, StopAndError{}, Wait{}, If{}, Filter{}, Switch{}}
+	return []sdk.Node{ManualTrigger{}, ScheduleTrigger{}, NoOp{}, Set{}, Merge{}, Loop{}, SplitOut{}, Aggregate{}, StopAndError{}, Wait{}, Approval{}, If{}, Filter{}, Switch{}}
 }
 
 var (
@@ -209,33 +208,4 @@ func (StopAndError) Execute(_ context.Context, in sdk.Input, _ sdk.Output) error
 		break
 	}
 	return sdk.Permanent(errors.New(msg))
-}
-
-// Wait pauses for up to 60 seconds, then passes items through. Long waits
-// become durable timers in slice 2.
-type Wait struct{}
-
-const maxWait = 60 * time.Second
-
-func (Wait) Describe() sdk.Description {
-	return sdk.Description{Type: "core.wait", Version: 1, Mode: sdk.ModeBatch, DisplayName: "Wait", Category: "flow",
-		Inputs: main, Outputs: main, Idempotent: true,
-		Params: schema(`{"type":"object","properties":{"seconds":{"type":"number","minimum":0,"maximum":60}}}`)}
-}
-
-func (Wait) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
-	var secs float64
-	if err := in.NodeParamInto("seconds", &secs); err != nil {
-		return sdk.Permanent(err)
-	}
-	d := time.Duration(secs * float64(time.Second))
-	if d < 0 || d > maxWait {
-		return sdk.Permanent(fmt.Errorf("seconds must be between 0 and %d", int(maxWait.Seconds())))
-	}
-	select {
-	case <-time.After(d):
-	case <-ctx.Done():
-		return ctx.Err()
-	}
-	return NoOp{}.Execute(ctx, in, out)
 }

@@ -3,6 +3,8 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"slices"
 	"time"
@@ -37,7 +39,7 @@ type NodeRun struct {
 	Schemas  map[string]json.RawMessage  `json:"schemas"`
 }
 
-var executionStatuses = []string{"running", "succeeded", "failed", "cancelled"}
+var executionStatuses = []string{"running", "waiting", "succeeded", "failed", "cancelled"}
 
 // executionFor loads an execution and checks perm in its workflow's project.
 func (h *handlers) executionFor(r *http.Request, p auth.Principal, perm auth.Permission) (sqlcgen.Execution, error) {
@@ -227,4 +229,98 @@ func (h *handlers) retryExecution(w http.ResponseWriter, r *http.Request, p auth
 	}
 	w.Header().Set("Location", "/v1/executions/"+id.String())
 	writeJSON(w, http.StatusAccepted, map[string]any{"executionId": id, "versionId": ex.VersionID, "retryOf": ex.ID})
+}
+
+// resumeExecution wakes a resumable wait (Wait in mode resume, Approval)
+// for an authenticated caller with execution:resume.
+func (h *handlers) resumeExecution(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	ex, err := h.executionFor(r, p, auth.ExecutionResume)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var in struct {
+		NodeID string          `json:"nodeId"`
+		Data   json.RawMessage `json:"data"`
+	}
+	if err := decode(r, &in); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	node, err := h.store.Resume(r.Context(), store.ResumeRequest{TenantID: p.TenantID, ExecutionID: ex.ID, NodeID: in.NodeID,
+		Data: in.Data, By: p.UserID.String()})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"executionId": ex.ID, "nodeId": node})
+}
+
+// resumeByURL serves the public resume URL /v1/resume/{id}/{token}/{nodeId}:
+// the token is the capability. POST passes its JSON body as data, GET its
+// query parameters (for links in emails and chat messages).
+func (h *handlers) resumeByURL(w http.ResponseWriter, r *http.Request) {
+	notFound := func() {
+		writeJSON(w, http.StatusNotFound, apiError{Code: "not_found", Message: "nothing to resume at this URL"})
+	}
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil {
+		notFound()
+		return
+	}
+	tenant, err := h.store.ResumeTenant(r.Context(), id, r.PathValue("token"))
+	if errors.Is(err, store.ErrNotFound) {
+		notFound()
+		return
+	}
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var data json.RawMessage
+	if r.Method == http.MethodPost {
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, h.webhooks.MaxBody))
+		var tooLarge *http.MaxBytesError
+		switch {
+		case errors.As(err, &tooLarge):
+			writeJSON(w, http.StatusRequestEntityTooLarge, apiError{Code: "too_large", Message: "the request body is too large"})
+			return
+		case err != nil:
+			writeJSON(w, http.StatusBadRequest, apiError{Code: "invalid", Message: "cannot read the request body"})
+			return
+		case len(bytes.TrimSpace(body)) > 0 && !json.Valid(body):
+			writeJSON(w, http.StatusBadRequest, apiError{Code: "invalid", Message: "the body must be JSON"})
+			return
+		}
+		data = body
+	} else {
+		q := map[string]any{}
+		for k, v := range r.URL.Query() {
+			q[k] = queryValue(v[len(v)-1])
+		}
+		data, _ = json.Marshal(q) // strings and booleans: cannot fail
+	}
+	node, err := h.store.Resume(r.Context(), store.ResumeRequest{TenantID: tenant, ExecutionID: id, NodeID: r.PathValue("nodeId"),
+		Data: data, By: "resumeUrl"})
+	if errors.Is(err, store.ErrNotWaiting) {
+		writeJSON(w, http.StatusConflict, apiError{Code: "not_waiting", Message: "the node is not waiting (any more)"})
+		return
+	}
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"executionId": id, "nodeId": node})
+}
+
+// queryValue turns "true"/"false" into booleans, so ?approved=true works as
+// an approval link.
+func queryValue(s string) any {
+	switch s {
+	case "true":
+		return true
+	case "false":
+		return false
+	}
+	return s
 }

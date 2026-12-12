@@ -8,9 +8,10 @@ import (
 	"cocon.xebi.io/internal/store"
 )
 
-// Scheduler fires due schedule triggers (ADR 0023). Several schedulers may
-// run against one database: each due schedule is claimed with SKIP LOCKED
-// in the transaction that starts its execution.
+// Scheduler fires due schedule triggers and wakes durable waits whose time
+// has come (ADR 0023). Several schedulers may run against one database: each
+// due schedule is claimed with SKIP LOCKED in the transaction that starts
+// its execution, and waking is idempotent.
 type Scheduler struct {
 	engine   *Engine
 	interval time.Duration
@@ -41,8 +42,30 @@ func (s *Scheduler) Run(ctx context.Context) error {
 	}
 }
 
-// Tick fires what is due now (one batch of schedules).
+// Tick fires what is due now (one batch of schedules and of waits).
 func (s *Scheduler) Tick(ctx context.Context) {
+	s.fireSchedules(ctx)
+	s.wakeWaits(ctx)
+}
+
+func (s *Scheduler) wakeWaits(ctx context.Context) {
+	due, err := s.engine.store.DueWaits(ctx, s.batch)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.log.Error("listing due waits failed", "err", err)
+		}
+		return
+	}
+	for _, d := range due {
+		if n, err := s.engine.store.WakeDue(ctx, d); err != nil && ctx.Err() == nil {
+			s.log.Error("waking waits failed", "tenant_id", d.TenantID, "execution_id", d.ExecutionID, "err", err)
+		} else if n > 0 {
+			s.log.Debug("woke waiting node runs", "tenant_id", d.TenantID, "execution_id", d.ExecutionID, "count", n)
+		}
+	}
+}
+
+func (s *Scheduler) fireSchedules(ctx context.Context) {
 	due, err := s.engine.store.DueSchedules(ctx, s.batch)
 	if err != nil {
 		if ctx.Err() == nil {

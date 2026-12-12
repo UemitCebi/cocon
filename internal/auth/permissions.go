@@ -20,6 +20,7 @@ const (
 	ExecutionRead   Permission = "execution:read"
 	ExecutionCancel Permission = "execution:cancel"
 	ExecutionRetry  Permission = "execution:retry"
+	ExecutionResume Permission = "execution:resume"
 	CredentialUse   Permission = "credential:use"
 	CredentialWrite Permission = "credential:write"
 )
@@ -52,7 +53,7 @@ const (
 
 var (
 	viewerPerms = []Permission{ProjectRead, WorkflowRead, ExecutionRead}
-	runnerPerms = append(slices.Clone(viewerPerms), WorkflowRun, ExecutionCancel, ExecutionRetry)
+	runnerPerms = append(slices.Clone(viewerPerms), WorkflowRun, ExecutionCancel, ExecutionRetry, ExecutionResume)
 	editorPerms = append(slices.Clone(runnerPerms), WorkflowWrite, WorkflowPublish, CredentialUse, CredentialWrite)
 	adminPerms  = append(slices.Clone(editorPerms), ProjectManage)
 

@@ -1,7 +1,7 @@
 ---
 title: nodes/core module
 status: current
-summary: Built-in core nodes — manual and schedule trigger, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
+summary: Built-in core nodes — manual and schedule trigger, wait and approval, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
 related_code:
   - internal/nodes/core
 ---
@@ -18,7 +18,8 @@ The built-in, dependency-free node types ([engine design §8](../../ENGINE.md)).
 
 Package `cocon.xebi.io/internal/nodes/core`.
 
-- `core.go` — `manualTrigger`, `noop`, `set`, `merge`, `splitOut`, `aggregate`, `stopAndError`, `wait`.
+- `core.go` — `manualTrigger`, `scheduleTrigger`, `noop`, `set`, `merge`, `splitOut`, `aggregate`, `stopAndError`.
+- `wait.go` — `wait`, `approval` (durable waits through `sdk.Suspend` / `sdk.Resumed`).
 - `loop.go` — `loop` (Loop Over Items).
 - `flow.go` — `if`, `filter`, `switch`.
 - `core_test.go` — unit tests via `pkg/sdk/sdktest`.
@@ -39,7 +40,8 @@ Package `cocon.xebi.io/internal/nodes/core`.
 | `core.filter@1` | `condition` (boolean) | Outputs `main`, `discarded`; `continue` errors go to `discarded`. |
 | `core.switch@1` | `rules` `[{output, condition}]`, `allMatching` (false) | One output per rule (names are literals) plus `fallback`; first match wins unless `allMatching`. |
 | `core.stopAndError@1` | `message` | Fails permanently. |
-| `core.wait@1` | `seconds` (≤ 60) | In-process; durable waits come in slice 2a. |
+| `core.wait@1` | `mode` (`duration` \| `until` \| `resume`), `seconds` (≤ 366 days), `until` (RFC 3339), `timeout` (Go duration, mode resume) | Up to `InlineWait` (5 s) in-process, longer waits suspend the run durably ([ADR 0023](../../decisions/0023-triggers-and-durable-waits.md)). Mode resume emits one item `{reason, data, by, at}` (reason `resumed` or `timeout`). |
+| `core.approval@1` | `timeout` (Go duration; empty: forever) | Suspends until resumed; one item `{approved, comment, by, at}` on `approved` if the resume data has `approved: true`, else on `rejected`; a timeout goes to `rejected` with `timedOut: true`. |
 
 The webhook trigger and Respond to Webhook node live in [nodes/webhook](nodes-webhook.md).
 

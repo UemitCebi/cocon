@@ -107,7 +107,7 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 - Workflows are switched active or inactive; active workflows fire their live published version.
 - Webhook trigger (`/v1/hooks/{tenant}/{path}`, header/basic/HMAC authentication, response modes, body limit, rate limit, deduplication) and Respond to Webhook node.
 - Schedule trigger (cron or interval, workflow time zone, catch-up once, overlap policy).
-- Durable Wait (duration, until a time, until resumed) and Approval; execution status `waiting`; resume API and resume URLs.
+- Durable Wait (duration, until a time, until resumed) and Approval; execution status `waiting`; resume API and resume URLs (`execution.resumeUrl`).
 - Execution modes `webhook` and `schedule`; the transaction round trip saved by sending `set_config` with `BEGIN`.
 
 **2b — Workflow plumbing**
@@ -129,10 +129,10 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 - [x] Response modes: `immediately` (202), `lastNode` and `responseNode` return the workflow's answer; a timeout falls back to 202. *`TestWebhooks`, `TestRespond`.*
 - [x] Body limit (413), rate limit (429) and deduplication (same execution id, nothing started) work. *`TestWebhooks`, `TestRateLimiter`.*
 - [x] A schedule fires in the workflow's time zone, once after downtime, never twice with two schedulers, and skips while the previous execution runs. *`TestSchedules` (`internal/engine/runner`), `TestCronInTimeZone`, `TestCatchUpOnce` (`internal/trigger`).*
-- [ ] A Wait of hours holds no worker: the run is `waiting`, the execution `waiting`, and a worker restart in between does not matter.
-- [ ] An approval waits until resumed through the API or the resume URL; approve and reject take the matching port; timeouts go to `rejected`.
-- [ ] Cancelling a waiting execution cancels it; tenants cannot resume or trigger each other's executions.
-- [ ] Publishing or rolling back an active workflow changes what the next firing runs.
+- [x] A Wait of hours holds no worker: the run is `waiting`, the execution `waiting`, and a worker restart in between does not matter. *`TestDurableWaits` (`internal/engine/runner`: no running run while waiting; any worker continues after the scheduler wakes it), `TestDurableWait` (`internal/nodes/core`).*
+- [x] An approval waits until resumed through the API or the resume URL; approve and reject take the matching port; timeouts go to `rejected`. *`TestResume` (`internal/api`), `TestDurableWaits`, `TestApproval`.*
+- [x] Cancelling a waiting execution cancels it; tenants cannot resume or trigger each other's executions. *`TestDurableWaits`, `TestResume`, `TestWebhooks`.*
+- [x] Publishing or rolling back an active workflow changes what the next firing runs. *`TestWebhooks` (republish and rollback while active), `TestSchedules` (republish keeps or resets the next run).*
 
 
 ---
@@ -320,7 +320,7 @@ Recommended top integrations, driven by that pattern:
 | — | Google Workspace (Sheets, Drive, Gmail) | after Microsoft 365 | 4+ |
 
 ### 8.2 Slice 1 node set
-Manual Trigger · HTTP Request · Postgres · Set/Edit Fields · IF · Switch · Filter · Merge · Loop · Split Out · Aggregate · Code (JS) · Wait (short, in-process in slice 1, durable in slice 2) · No-Op · Stop and Error.
+Manual Trigger · HTTP Request · Postgres · Set/Edit Fields · IF · Switch · Filter · Merge · Loop · Split Out · Aggregate · Code (JS) · Wait (short, in-process in slice 1, durable in slice 2a) · Approval (slice 2a) · No-Op · Stop and Error.
 
 Utility nodes slice 2: Date & Time, CSV/JSON/XML parse & build, Crypto/Hash, Compression, Execute Sub-Workflow, Error Trigger.
 

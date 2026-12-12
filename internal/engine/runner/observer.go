@@ -23,6 +23,7 @@ const (
 	OutcomeErrorOutput = "error_output" // failed, routed by onError continue/errorOutput
 	OutcomeRetrying    = "retrying"     // failed, retry scheduled
 	OutcomeCancelled   = "cancelled"
+	OutcomeWaiting     = "waiting"    // suspended (durable wait)
 	OutcomeLeaseLost   = "lease_lost" // result discarded
 	OutcomeError       = "error"      // the engine could not process the run
 )
