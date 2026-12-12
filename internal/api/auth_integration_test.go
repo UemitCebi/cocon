@@ -87,9 +87,14 @@ func itemsOf(r resp) []map[string]any {
 // in-process workers.
 func newServer(t *testing.T, st *store.Store) (client, *auth.Service) {
 	t.Helper()
+	return newServerWith(t, st, registry.New().Register(core.All()...).Register(codenode.New()).
+		RegisterCredentialTypes(httpnode.CredentialTypes()...))
+}
+
+// newServerWith is newServer with a caller-built node registry.
+func newServerWith(t *testing.T, st *store.Store, reg *registry.Registry) (client, *auth.Service) {
+	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	reg := registry.New().Register(core.All()...).Register(codenode.New()).
-		RegisterCredentialTypes(httpnode.CredentialTypes()...)
 	master, err := crypto.ParseMasterKey("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
 	if err != nil {
 		t.Fatal(err)
