@@ -190,3 +190,29 @@ func (h *handlers) cancelExecution(w http.ResponseWriter, r *http.Request, p aut
 	}
 	w.WriteHeader(http.StatusAccepted)
 }
+
+func (h *handlers) retryExecution(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	ex, err := h.executionFor(r, p, auth.ExecutionRetry)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var in struct {
+		FromNodeID string `json:"fromNodeId"`
+	}
+	if err := decode(r, &in); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if in.FromNodeID == "" {
+		h.fail(w, r, &badRequest{msg: "fromNodeId is required"})
+		return
+	}
+	id, err := h.engine.Retry(r.Context(), p.TenantID, ex.ID, in.FromNodeID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Location", "/v1/executions/"+id.String())
+	writeJSON(w, http.StatusAccepted, map[string]any{"executionId": id, "versionId": ex.VersionID, "retryOf": ex.ID})
+}

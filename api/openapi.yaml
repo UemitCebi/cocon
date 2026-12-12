@@ -654,6 +654,46 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /v1/executions/{id}/retry:
+    post:
+      summary: Retry from a node (execution:retry)
+      description: >-
+        Starts a new execution (mode retry, retryOf = this execution) of the same version with the same vars.
+        The node and everything downstream of it run again; completed runs of all other nodes are reused
+        (their outputs are referenced, not copied); nodes that failed or never ran are planned again.
+        Not allowed for triggers and nodes inside a loop body (retry from the loop node).
+      operationId: retryExecution
+      tags: [executions]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fromNodeId]
+              additionalProperties: false
+              properties:
+                fromNodeId: { type: string }
+      responses:
+        "202":
+          description: Retry started
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [executionId, versionId, retryOf]
+                properties:
+                  executionId: { type: string, format: uuid }
+                  versionId: { type: string }
+                  retryOf: { type: string, format: uuid }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /v1/projects/{id}/credentials:
     get:
       summary: Credentials of a project, without secrets (credential:use)
@@ -829,7 +869,7 @@ components:
       type: object
       required: [code, message]
       properties:
-        code: { type: string, enum: [invalid, invalid_workflow, unauthenticated, invalid_login, rate_limited, forbidden, not_found, conflict, revision_conflict, execution_finished, credentials_unavailable, internal] }
+        code: { type: string, enum: [invalid, invalid_workflow, unauthenticated, invalid_login, rate_limited, forbidden, not_found, conflict, revision_conflict, execution_running, execution_finished, credentials_unavailable, internal] }
         message: { type: string }
     TenantRole: { type: string, enum: [owner, admin, member] }
     ProjectRole: { type: string, enum: [admin, editor, runner, viewer] }
@@ -945,6 +985,7 @@ components:
         startedAt: { type: string, format: date-time }
         finishedAt: { type: string, format: date-time }
         itemCounts: { type: object, additionalProperties: { type: integer } }
+        reused: { type: boolean, description: "Carried over from an earlier execution by a retry (its outputs are those of the earlier run)" }
     NodeRun:
       allOf:
         - $ref: "#/components/schemas/NodeRunSummary"
