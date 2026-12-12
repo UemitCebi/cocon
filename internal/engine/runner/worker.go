@@ -231,7 +231,7 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger, s
 			return fail(sdk.Permanent(fmt.Errorf("encode output: %w", err)))
 		}
 		b = in.redact.bytes(b)
-		res.Outputs = append(res.Outputs, store.Output{Port: port, Items: b, Count: len(out.ports[port])})
+		res.Outputs = append(res.Outputs, store.Output{Port: port, Items: b, Count: len(out.ports[port]), Schema: inferSchema(b)})
 		m.ItemsOut += len(out.ports[port])
 		m.OutputBytes += int64(len(b))
 	}
@@ -262,7 +262,7 @@ func (w *Worker) handleError(ctx context.Context, c store.Claim, node *graph.Nod
 		b = red.bytes(b)
 		m.ItemsOut, m.OutputBytes = 1, int64(len(b))
 		st.outcome = OutcomeErrorOutput
-		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Outputs: []store.Output{{Port: port, Items: b, Count: 1}}, Metrics: m}, w.engine.Plan)
+		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Outputs: []store.Output{{Port: port, Items: b, Count: 1, Schema: inferSchema(b)}}, Metrics: m}, w.engine.Plan)
 	default:
 		st.outcome = OutcomeFailed
 		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Failed: true, Error: red.bytes(errorJSON(execErr)), Metrics: m}, w.engine.Plan)

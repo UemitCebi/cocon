@@ -518,6 +518,32 @@ paths:
                   items: { type: array, items: { $ref: "#/components/schemas/Version" } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/workflows/{id}/schemas:
+    get:
+      summary: Latest inferred output schema per node and port (workflow:read)
+      description: >-
+        For each node and output port, the JSON Schema inferred from the newest successful run among the
+        workflow's last 50 executions (ENGINE.md §6.5). Nodes that did not run in that window have no entry.
+      operationId: listSchemas
+      tags: [workflows]
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - name: version
+          in: query
+          description: A version ID or `published`; default any version
+          schema: { type: string }
+      responses:
+        "200":
+          description: Schemas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/PortSchema" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/workflows/{id}/versions/{versionId}:
     get:
       summary: One version with its definition (workflow:read)
@@ -999,13 +1025,39 @@ components:
       allOf:
         - $ref: "#/components/schemas/NodeRunSummary"
         - type: object
-          required: [attempts, outputs]
+          required: [attempts, inputs, outputs, schemas]
           properties:
             attempts: { type: array, items: { type: object } }
+            inputs:
+              type: array
+              description: Where the run's input came from (one entry per connected predecessor port)
+              items:
+                type: object
+                required: [port, fromNode, fromPort, items]
+                properties:
+                  port: { type: string }
+                  fromNode: { type: string }
+                  fromScope: { type: string }
+                  fromPort: { type: string }
+                  items: { type: integer }
             outputs:
               type: object
               description: Output items (their JSON) per port
               additionalProperties: { type: array, items: { type: object } }
+            schemas:
+              type: object
+              description: Inferred JSON Schema of the output items per port (empty ports have none)
+              additionalProperties: { type: object }
+    PortSchema:
+      type: object
+      required: [nodeId, port, schema, executionId, versionId, observedAt]
+      properties:
+        nodeId: { type: string }
+        port: { type: string }
+        schema: { type: object, description: "JSON Schema (2020-12 subset: type, format, properties, required, items; x-cocon-truncated)" }
+        executionId: { type: string, format: uuid }
+        versionId: { type: string }
+        observedAt: { type: string, format: date-time }
     Execution:
       type: object
       required: [id, workflowId, versionId, mode, status, createdAt]

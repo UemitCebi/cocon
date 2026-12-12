@@ -306,6 +306,30 @@ func (h *handlers) listVersions(w http.ResponseWriter, r *http.Request, p auth.P
 	writeJSON(w, http.StatusOK, items(out))
 }
 
+// listSchemas returns the newest inferred output schema per node and port
+// (ENGINE.md §6.5). ?version= narrows it to a version ID or "published".
+func (h *handlers) listSchemas(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	row, err := h.workflowFor(r, p, auth.WorkflowRead)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	version := r.URL.Query().Get("version")
+	if version == "published" {
+		if !row.PublishedVersionID.Valid {
+			writeJSON(w, http.StatusOK, items([]store.PortSchema{}))
+			return
+		}
+		version = row.PublishedVersionID.String
+	}
+	out, err := h.store.LatestSchemas(r.Context(), p.TenantID, row.ID, version)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, items(out))
+}
+
 func (h *handlers) getVersion(w http.ResponseWriter, r *http.Request, p auth.Principal) {
 	row, err := h.workflowFor(r, p, auth.WorkflowRead)
 	if err != nil {

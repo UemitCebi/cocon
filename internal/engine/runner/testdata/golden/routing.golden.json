@@ -23,6 +23,46 @@
             "paid": true
           }
         ]
+      },
+      "schemas": {
+        "de": {
+          "type": "object",
+          "required": [
+            "country",
+            "id",
+            "paid"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "paid": {
+              "type": "boolean"
+            },
+            "country": {
+              "type": "string"
+            }
+          }
+        },
+        "eu": {
+          "type": "object",
+          "required": [
+            "country",
+            "id",
+            "paid"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "paid": {
+              "type": "boolean"
+            },
+            "country": {
+              "type": "string"
+            }
+          }
+        }
       }
     },
     "de": {
@@ -36,6 +76,31 @@
             "shipping": 0
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "country",
+            "id",
+            "paid",
+            "shipping"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "paid": {
+              "type": "boolean"
+            },
+            "country": {
+              "type": "string"
+            },
+            "shipping": {
+              "type": "integer"
+            }
+          }
+        }
       }
     },
     "eu": {
@@ -55,6 +120,31 @@
             "shipping": 5
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "country",
+            "id",
+            "paid",
+            "shipping"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "paid": {
+              "type": "boolean"
+            },
+            "country": {
+              "type": "string"
+            },
+            "shipping": {
+              "type": "integer"
+            }
+          }
+        }
       }
     },
     "other": {
@@ -87,6 +177,46 @@
             "paid": true
           }
         ]
+      },
+      "schemas": {
+        "discarded": {
+          "type": "object",
+          "required": [
+            "country",
+            "id",
+            "paid"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "paid": {
+              "type": "boolean"
+            },
+            "country": {
+              "type": "string"
+            }
+          }
+        },
+        "main": {
+          "type": "object",
+          "required": [
+            "country",
+            "id",
+            "paid"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "paid": {
+              "type": "boolean"
+            },
+            "country": {
+              "type": "string"
+            }
+          }
+        }
       }
     },
     "split": {
@@ -114,6 +244,27 @@
             "paid": true
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "country",
+            "id",
+            "paid"
+          ],
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "paid": {
+              "type": "boolean"
+            },
+            "country": {
+              "type": "string"
+            }
+          }
+        }
       }
     },
     "t": {
@@ -145,6 +296,38 @@
             ]
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "orders"
+          ],
+          "properties": {
+            "orders": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "country",
+                  "id",
+                  "paid"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "paid": {
+                    "type": "boolean"
+                  },
+                  "country": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
   }

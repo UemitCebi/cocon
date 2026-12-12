@@ -32,7 +32,9 @@ type Execution struct {
 type NodeRun struct {
 	store.NodeRunSummary
 	Attempts json.RawMessage             `json:"attempts"`
+	Inputs   []store.InputRef            `json:"inputs"`
 	Outputs  map[string][]map[string]any `json:"outputs"`
+	Schemas  map[string]json.RawMessage  `json:"schemas"`
 }
 
 var executionStatuses = []string{"running", "succeeded", "failed", "cancelled"}
@@ -151,7 +153,17 @@ func (h *handlers) getNodeRun(w http.ResponseWriter, r *http.Request, p auth.Pri
 		h.fail(w, r, err)
 		return
 	}
-	out := NodeRun{NodeRunSummary: runs[i], Attempts: nr.AttemptsLog, Outputs: map[string][]map[string]any{}}
+	out := NodeRun{NodeRunSummary: runs[i], Attempts: nr.AttemptsLog, Inputs: []store.InputRef{}, Outputs: map[string][]map[string]any{}}
+	if len(nr.Inputs) > 0 {
+		if err := json.Unmarshal(nr.Inputs, &out.Inputs); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+	}
+	if out.Schemas, err = h.store.OutputSchemas(r.Context(), p.TenantID, ex.ID, nodeID, scope); err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	for port, n := range runs[i].ItemCounts {
 		if n == 0 {
 			continue

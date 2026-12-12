@@ -353,6 +353,36 @@ func TestEndToEnd(t *testing.T) {
 		}
 	})
 
+	t.Run("output schemas are inferred and stored", func(t *testing.T) {
+		w, v := e.deploy(wf(trigger+","+node("s", "core.set@1", `{"fields":{"total":"{{ json.qty * 2 }}"}}`, ""), conn("t", "main", "s", "main")))
+		id := e.start(w, v, `[{"qty":1,"at":"2026-12-12T10:00:00Z"},{"qty":2,"note":"x"}]`)
+		if ex := e.wait(id); ex.Status != "succeeded" {
+			t.Fatalf("status %s", ex.Status)
+		}
+		got, err := e.st.OutputSchemas(context.Background(), e.tenant, id, "s", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := `{"type":"object","properties":{"at":{"type":"string","format":"date-time"},"note":{"type":"string"},"qty":{"type":"integer"},"total":{"type":"integer"}},"required":["qty","total"]}`
+		if canonical(t, got["main"]) != canonical(t, []byte(want)) { // jsonb reorders keys
+			t.Errorf("schema of s.main\ngot  %s\nwant %s", got["main"], want)
+		}
+		latest, err := e.st.LatestSchemas(context.Background(), e.tenant, w, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		nodes := map[string]bool{}
+		for _, ps := range latest {
+			nodes[ps.NodeID+"."+ps.Port] = ps.ExecutionID == id && ps.VersionID == v
+		}
+		if !nodes["t.main"] || !nodes["s.main"] {
+			t.Errorf("latest schemas %v", nodes)
+		}
+		if other, _ := e.st.LatestSchemas(context.Background(), e.tenant, w, "sha256:other"); len(other) != 0 {
+			t.Errorf("schemas of another version: %v", other)
+		}
+	})
+
 	t.Run("retry with backoff until success", func(t *testing.T) {
 		w, v := e.deploy(wf(trigger+","+node("f", "test.flaky@1", `{"failTimes":2}`,
 			`{"retry":{"maxAttempts":3,"backoff":"fixed","initialDelay":"10ms"}}`), conn("t", "main", "f", "main")))
@@ -763,4 +793,15 @@ func TestTracing(t *testing.T) {
 	if fail.Status().Code.String() != "Error" || attrs(fail)["cocon.node_run.outcome"].AsString() != runner.OutcomeFailed {
 		t.Errorf("fail span status %v", fail.Status())
 	}
+}
+
+// canonical re-encodes JSON with sorted keys.
+func canonical(t *testing.T, b []byte) string {
+	t.Helper()
+	var v any
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatalf("%v: %s", err, b)
+	}
+	out, _ := json.Marshal(v)
+	return string(out)
 }

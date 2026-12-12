@@ -114,6 +114,23 @@ func TestWorkflowsExecutionsCredentials(t *testing.T) {
 	if out := fmtJSON(nr.body["outputs"]); !strings.Contains(out, `"gross":119`) {
 		t.Errorf("outputs %s", out)
 	}
+	if in := nr.body["inputs"].([]any); len(in) != 1 || in[0].(map[string]any)["fromNode"] != "t" {
+		t.Errorf("calc inputs %v", nr.body["inputs"])
+	}
+	if s := fmtJSON(nr.body["schemas"]); !strings.Contains(s, `"gross"`) || !strings.Contains(s, `"integer"`) {
+		t.Errorf("calc schemas %s", s)
+	}
+
+	// Latest inferred schemas per node and port.
+	c.want(c.do("GET", "/v1/workflows/"+wid+"/schemas", outsider, nil), 404, "outsider schemas")
+	ports := map[string]map[string]any{}
+	for _, ps := range itemsOf(c.want(c.do("GET", "/v1/workflows/"+wid+"/schemas?version=published", viewer, nil), 200, "schemas")) {
+		ports[ps["nodeId"].(string)+"."+ps["port"].(string)] = ps
+	}
+	if ports["t.main"] == nil || ports["calc.main"] == nil || ports["calc.main"]["executionId"] != str(start, "executionId") {
+		t.Errorf("schemas %v", ports)
+	}
+
 	raw := c.raw("GET", "/v1/executions/"+str(start, "executionId")+"/node-runs/t", viewer)
 	if !strings.Contains(raw, "9007199254740993") {
 		t.Errorf("large IDs must survive the API exactly: %s", raw)

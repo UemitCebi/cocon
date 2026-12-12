@@ -17,6 +17,23 @@
             "stock": 1
           }
         ]
+      },
+      "schemas": {
+        "true": {
+          "type": "object",
+          "required": [
+            "sku",
+            "stock"
+          ],
+          "properties": {
+            "sku": {
+              "type": "string"
+            },
+            "stock": {
+              "type": "integer"
+            }
+          }
+        }
       }
     },
     "count": {
@@ -38,6 +55,38 @@
             ]
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "items"
+          ],
+          "properties": {
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": [
+                  "reserved",
+                  "sku",
+                  "stock"
+                ],
+                "properties": {
+                  "sku": {
+                    "type": "string"
+                  },
+                  "stock": {
+                    "type": "integer"
+                  },
+                  "reserved": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "join": {
@@ -55,6 +104,27 @@
             "stock": 1
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "reserved",
+            "sku",
+            "stock"
+          ],
+          "properties": {
+            "sku": {
+              "type": "string"
+            },
+            "stock": {
+              "type": "integer"
+            },
+            "reserved": {
+              "type": "boolean"
+            }
+          }
+        }
       }
     },
     "notify": {
@@ -75,6 +145,27 @@
             "stock": 1
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "reserved",
+            "sku",
+            "stock"
+          ],
+          "properties": {
+            "sku": {
+              "type": "string"
+            },
+            "stock": {
+              "type": "integer"
+            },
+            "reserved": {
+              "type": "boolean"
+            }
+          }
+        }
       }
     },
     "t": {
@@ -90,6 +181,23 @@
             "stock": 1
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "sku",
+            "stock"
+          ],
+          "properties": {
+            "sku": {
+              "type": "string"
+            },
+            "stock": {
+              "type": "integer"
+            }
+          }
+        }
       }
     }
   }

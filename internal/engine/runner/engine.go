@@ -127,7 +127,7 @@ func (e *Engine) Start(ctx context.Context, r StartRequest) (_ uuid.UUID, err er
 	}
 	err = e.store.StartExecution(ctx, store.StartParams{
 		ExecutionID: id, TenantID: r.TenantID, WorkflowID: r.WorkflowID, VersionID: r.VersionID, Mode: r.Mode, Vars: vars,
-		TriggerNodeID: trigger.ID, TriggerOutput: store.Output{Port: workflow.PortMain, Items: items, Count: count},
+		TriggerNodeID: trigger.ID, TriggerOutput: store.Output{Port: workflow.PortMain, Items: items, Count: count, Schema: inferSchema(items)},
 		Traceparent: tracing.Traceparent(ctx),
 	}, e.Plan)
 	if err != nil {

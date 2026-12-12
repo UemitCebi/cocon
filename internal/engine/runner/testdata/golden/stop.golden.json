@@ -11,6 +11,27 @@
             "ref": "X-1"
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "amount",
+            "booked",
+            "ref"
+          ],
+          "properties": {
+            "ref": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "integer"
+            },
+            "booked": {
+              "type": "boolean"
+            }
+          }
+        }
       }
     },
     "check": {
@@ -27,6 +48,34 @@
             "ref": "X-1"
           }
         ]
+      },
+      "schemas": {
+        "false": {
+          "type": "object",
+          "required": [
+            "ref"
+          ],
+          "properties": {
+            "ref": {
+              "type": "string"
+            }
+          }
+        },
+        "true": {
+          "type": "object",
+          "required": [
+            "amount",
+            "ref"
+          ],
+          "properties": {
+            "ref": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "integer"
+            }
+          }
+        }
       }
     },
     "fail": {
@@ -45,6 +94,22 @@
             "ref": "X-2"
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "ref"
+          ],
+          "properties": {
+            "ref": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "integer"
+            }
+          }
+        }
       }
     }
   }

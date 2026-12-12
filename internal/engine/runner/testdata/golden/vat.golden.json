@@ -26,6 +26,34 @@
             "status": "approved"
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "gross",
+            "id",
+            "net",
+            "status"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "net": {
+              "type": "integer"
+            },
+            "gross": {
+              "type": "number"
+            },
+            "label": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            }
+          }
+        }
       }
     },
     "auto": {
@@ -39,6 +67,31 @@
             "status": "approved"
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "gross",
+            "id",
+            "net",
+            "status"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "net": {
+              "type": "integer"
+            },
+            "gross": {
+              "type": "number"
+            },
+            "status": {
+              "type": "string"
+            }
+          }
+        }
       }
     },
     "big": {
@@ -63,6 +116,46 @@
             "net": 200
           }
         ]
+      },
+      "schemas": {
+        "false": {
+          "type": "object",
+          "required": [
+            "gross",
+            "id",
+            "net"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "net": {
+              "type": "integer"
+            },
+            "gross": {
+              "type": "number"
+            }
+          }
+        },
+        "true": {
+          "type": "object",
+          "required": [
+            "gross",
+            "id",
+            "net"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "net": {
+              "type": "integer"
+            },
+            "gross": {
+              "type": "integer"
+            }
+          }
+        }
       }
     },
     "gross": {
@@ -85,6 +178,27 @@
             "net": 200
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "gross",
+            "id",
+            "net"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "net": {
+              "type": "integer"
+            },
+            "gross": {
+              "type": "number"
+            }
+          }
+        }
       }
     },
     "review": {
@@ -106,6 +220,35 @@
             "status": "review"
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "gross",
+            "id",
+            "label",
+            "net",
+            "status"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "net": {
+              "type": "integer"
+            },
+            "gross": {
+              "type": "integer"
+            },
+            "label": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            }
+          }
+        }
       }
     },
     "t": {
@@ -125,6 +268,23 @@
             "net": 200
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "id",
+            "net"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "net": {
+              "type": "integer"
+            }
+          }
+        }
       }
     }
   }
