@@ -6,7 +6,7 @@ summary: Users belong to one tenant; passwords are argon2id; sessions and person
 
 # 0019. Authentication, API tokens and authorization (slice 1)
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-12
 
 ## Context
