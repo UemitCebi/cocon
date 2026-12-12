@@ -129,7 +129,7 @@ func (panicking) Execute(context.Context, sdk.Input, sdk.Output) error { panic("
 // --- harness ----------------------------------------------------------------
 
 type env struct {
-	t       *testing.T
+	t       testing.TB
 	st      *store.Store
 	engine  *runner.Engine
 	tenant  uuid.UUID
@@ -137,10 +137,16 @@ type env struct {
 	flaky   *flaky
 	gate    *atomic.Bool
 	obs     *recorder
+	stop    func() // stops the workers and the sweeper (idempotent; also on cleanup)
+	ctx     context.Context
+	log     *slog.Logger
+	running *sync.WaitGroup
+	nextID  int
+	timeout time.Duration // per wait (default 15s)
 	vault   *credential.Vault
 }
 
-func newEnv(t *testing.T, st *store.Store, workers int, cfg runner.WorkerConfig) *env {
+func newEnv(t testing.TB, st *store.Store, workers int, cfg runner.WorkerConfig) *env {
 	t.Helper()
 	fl := &flaky{}
 	open := &atomic.Bool{}
@@ -158,21 +164,32 @@ func newEnv(t *testing.T, st *store.Store, workers int, cfg runner.WorkerConfig)
 	e.project = storetest.Project(t, st, e.tenant, "p")
 
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{}, workers+1)
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	for i := 0; i < workers; i++ {
-		c := cfg
-		c.ID = fmt.Sprintf("w%d", i)
-		go func() { _ = runner.NewWorker(e.engine, c, log).Run(ctx); done <- struct{}{} }()
+	e.ctx = ctx
+	e.running = &sync.WaitGroup{}
+	e.log = slog.New(slog.NewTextHandler(io.Discard, nil))
+	e.addWorkers(workers, cfg)
+	e.running.Add(1)
+	go func() { defer e.running.Done(); _ = runner.NewSweeper(e.engine, 100*time.Millisecond, e.log).Run(ctx) }()
+	var once sync.Once
+	e.stop = func() {
+		once.Do(func() {
+			cancel()
+			e.running.Wait()
+		})
 	}
-	go func() { _ = runner.NewSweeper(e.engine, 100*time.Millisecond, log).Run(ctx); done <- struct{}{} }()
-	t.Cleanup(func() {
-		cancel()
-		for i := 0; i < workers+1; i++ {
-			<-done
-		}
-	})
+	t.Cleanup(e.stop)
 	return e
+}
+
+// addWorkers starts n more workers (stopped by e.stop).
+func (e *env) addWorkers(n int, cfg runner.WorkerConfig) {
+	for range n {
+		c := cfg
+		c.ID = fmt.Sprintf("w%d", e.nextID)
+		e.nextID++
+		e.running.Add(1)
+		go func() { defer e.running.Done(); _ = runner.NewWorker(e.engine, c, e.log).Run(e.ctx) }()
+	}
 }
 
 // deploy stores a definition given as JSON and returns workflow and version IDs.
@@ -206,7 +223,11 @@ func (e *env) start(wf uuid.UUID, v, input string) uuid.UUID {
 // wait polls until the execution is no longer running.
 func (e *env) wait(id uuid.UUID) sqlcgen.Execution {
 	e.t.Helper()
-	deadline := time.Now().Add(15 * time.Second)
+	timeout := e.timeout
+	if timeout == 0 {
+		timeout = 15 * time.Second
+	}
+	deadline := time.Now().Add(timeout)
 	for time.Now().Before(deadline) {
 		ex, err := e.st.Execution(context.Background(), e.tenant, id)
 		if err != nil {

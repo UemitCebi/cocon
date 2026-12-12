@@ -29,6 +29,10 @@ tasks:
     desc: Kill, pause and replace real cocon processes mid-run (needs Docker)
     cmds: [go test -tags chaos -count=1 -v ./test/chaos/]
 
+  bench:
+    desc: Engine benchmarks against Postgres in Docker (compare with docs/reference/benchmarks.md)
+    cmds: [go test -run '^$' -bench . -benchtime 300x -count 3 ./internal/engine/runner/]
+
   test:golden:update:
     desc: Regenerate the golden workflow results (review the diff afterwards)
     cmds: [go test ./internal/engine/runner -run TestGolden -update]
