@@ -21,7 +21,8 @@ and starts the requested server roles with graceful shutdown on SIGINT/SIGTERM.
 ## Key files
 
 - `cmd/cocon/main.go` — signal-aware context, runs the root command.
-- `internal/cli/root.go` — command tree (`serve`, `migrate`, `run`, `version`).
+- `internal/cli/root.go` — command tree (`serve`, `migrate`, `run`, `admin`, `version`).
+- `internal/cli/admin.go` — `admin bootstrap`.
 - `internal/cli/serve.go` — role selection; runs roles concurrently in an errgroup.
 - `internal/cli/migrate.go` — `migrate up|down|status`.
 - `internal/cli/run.go` — `cocon run`: store the file as a draft snapshot, start, execute with an in-process worker, print the result.
@@ -40,7 +41,8 @@ and starts the requested server roles with graceful shutdown on SIGINT/SIGTERM.
   - Runs an in-process worker restricted to that tenant (`WorkerConfig.TenantID`) with a 3 s lease, so cancellation takes effect within about a second. No sweeper runs.
   - Prints JSON (`RunResult`: execution, workflow, version, status, error, node runs with item counts and, unless `--items=false`, their output items with exact numbers) or a text table.
   - Exit code 0 only if the execution succeeded. Ctrl-C or `--timeout` cancels the execution and waits up to 30 s for it to settle.
-- `serve` and `run` call `store.CheckSchema` at startup and fail with "run `cocon migrate up`" when migrations are missing.
+- `cocon admin bootstrap --tenant <slug> --email <email> [--name] [--ttl 24h]` creates a tenant and its owner (no password) and prints a personal API token once; it fails if the tenant exists. The API (`serve`) gets an `auth.Service`.
+- `serve`, `run` and `admin bootstrap` call `store.CheckSchema` at startup and fail with "run `cocon migrate up`" when migrations are missing.
 - Exit code 1 on any error; errors are printed once to stderr.
 
 ## Gotchas

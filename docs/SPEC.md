@@ -330,7 +330,7 @@ Both build on existing concepts (versions, schemas, sub-workflows), so they add 
 **[LATER]** Real-time co-editing via CRDT (Yjs over WebSocket); the ID-keyed format (§5.2) is prepared for it.
 
 ### 9.5 Authentication
-Slice 1: email/password (argon2id) + personal API tokens (hashed). **[LATER]** OIDC, SAML, SCIM, MFA.
+Slice 1: email/password (argon2id) + personal API tokens (hashed), as decided in [ADR 0019](decisions/0019-authentication-and-authorization.md). **[LATER]** OIDC, SAML, SCIM, MFA.
 
 ---
 

@@ -20,6 +20,7 @@ humans can use the map below.
 ### Architecture — how the system is built
 
 - [api module](architecture/modules/api.md) — HTTP API — handlers, middleware and the OpenAPI contract.
+- [auth module](architecture/modules/auth.md) — Authentication and authorization — argon2id passwords, opaque bearer tokens (sessions and personal API tokens), tenant/project roles as permission strings, and the service behind the user, token, project and membership endpoints.
 - [cli module](architecture/modules/cli.md) — The cocon binary — command tree, server roles, configuration loading and logging.
 - [credential module](architecture/modules/credential.md) — Credential vault — create/update/rename/delete/list encrypted credentials per project, lazy tenant keys, decryption for workflow runs with secrets for redaction.
 - [crypto module](architecture/modules/crypto.md) — Envelope encryption primitives — master key parsing, tenant key wrapping, AES-256-GCM sealing of credential data with associated data.

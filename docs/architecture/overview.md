@@ -31,6 +31,7 @@ lets the pure planner enqueue the next ready nodes → repeat until terminal.
 
 - [cli](modules/cli.md) — binary, commands, roles, configuration, logging.
 - [api](modules/api.md) — HTTP API and OpenAPI contract.
+- [auth](modules/auth.md) — passwords, API tokens, roles and permissions.
 - [store](modules/store.md) — Postgres access, RLS tenant scoping, migrations.
 - [workflow](modules/workflow.md) — definition format, parsing, version IDs, structural validation.
 - [engine/graph](modules/engine-graph.md) — compiled graph: order, fan-in, loops and scopes.
