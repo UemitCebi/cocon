@@ -16,6 +16,11 @@ the same interface later (ADR 0010). It is the only public package: keep it
 small and stable, and do not import `internal/` from it.
 It is licensed Apache-2.0 (`pkg/sdk/LICENSE`) while the rest of the repo
 is AGPL-3.0 (ADR 0017), so that boundary also keeps AGPL code out of nodes.
+It is its own Go module (`pkg/sdk/go.mod`, `go 1.24`, standard library only;
+[ADR 0022](../../decisions/0022-one-way-doors.md)): third parties do not pull in
+the engine, and `internal/` imports are impossible. The root module uses it via
+`replace cocon.xebi.io/pkg/sdk => ./pkg/sdk`; `task test`/`task lint` and CI run
+it separately (`./...` from the root does not include it).
 
 ## Key files
 
@@ -37,7 +42,8 @@ Package `cocon.xebi.io/pkg/sdk`.
 - **Stability:** v0. `Input`/`Output` are implemented by the engine and `sdktest` only and may gain methods; node-side extensions are optional interfaces.
 - `Input.Param(name, itemIndex)` returns the parameter for the item being processed (index as yielded by `Items` on the first input port), with expressions evaluated ([ADR 0016](../../decisions/0016-expression-semantics.md)). It is not random access: streaming may keep only the current item. `NodeParam(name)`/`NodeParamInto` are for item-independent params (batch size, field names, code): expressions see an empty `json`.
 - `Description.Kind` is a string (`action` default, `trigger`, `loop`); `Description.Mode` (`perItem` default, `batch`) tells editors whether params can differ per item. `State()` is the node-private state written by the previous iteration (`Output.SetState`), used by Loop.
-- `ParamValidator` (optional): `ValidateParams(params)` checks raw params at save time (e.g. Postgres: no expressions in SQL text).
+- `Description.Params` (JSON Schema subset, see the [schema module](schema.md)) is enforced: at save time on raw params (values with `{{ }}` pass), at run time on each evaluated expression result (code `invalid_param`). Unsupported keywords make `Register` panic, so authors notice at startup.
+- `ParamValidator` (optional): `ValidateParams(params)` checks raw params at save time beyond the schema (e.g. Postgres: no expressions in SQL text).
 - `DynamicOutputs` (optional): node types whose output ports depend on params (Switch) implement `OutputPorts(params)`; validation uses it instead of `Description.Outputs`.
 - `Input.Credential(slot)` returns the decrypted credential assigned in the definition (`node.credentials`); `ErrNoCredential` if none. Slots and accepted types come from `Description.Credentials`.
 - `Output.LoopDone()` is only meaningful for `KindLoop` nodes: it marks the final run, whose `done` items continue after the loop.

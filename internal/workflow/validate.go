@@ -227,6 +227,15 @@ func (v *validator) nodes(nodes []Node) map[string]TypeInfo {
 				v.add(SeverityError, CodeExpression, fmt.Sprintf("%s.params.%s", p, name), "%v", err)
 			}
 		}
+		if info.CheckParams != nil {
+			for _, pr := range info.CheckParams(n.Params) {
+				path := p + ".params"
+				if pr.Path != "" {
+					path += "." + pr.Path
+				}
+				v.add(SeverityError, CodeInvalidValue, path, "%s", pr.Message)
+			}
+		}
 		if info.ValidateParams != nil {
 			if err := info.ValidateParams(n.Params); err != nil {
 				v.add(SeverityError, CodeInvalidValue, p+".params", "%v", err)

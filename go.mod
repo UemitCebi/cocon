@@ -2,7 +2,11 @@ module cocon.xebi.io
 
 go 1.27.0
 
+// The node SDK is a separate module in this repository (ADR 0022).
+replace cocon.xebi.io/pkg/sdk => ./pkg/sdk
+
 require (
+	cocon.xebi.io/pkg/sdk v0.0.0
 	github.com/expr-lang/expr v1.18.2
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0

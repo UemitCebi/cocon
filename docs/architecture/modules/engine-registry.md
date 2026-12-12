@@ -18,11 +18,12 @@ so lookups need no locking.
 
 Package `cocon.xebi.io/internal/engine/registry`.
 
-- `registry.go` — `New`, `Register`, `Lookup`, `Node`, `Descriptions`, `CredentialTypes` (sorted, for the API).
+- `registry.go` — `New`, `Register`, `Lookup`, `Node`, `ParamSchema`, `Descriptions`, `CredentialTypes` (sorted, for the API).
+- `registry_test.go` — params checked against the schema at compile time; unsupported schema keywords panic.
 
 ## Interfaces / contracts
 
-- `Register` panics on duplicate or invalid types: that is a programming error found at startup, not a runtime condition.
+- `Register` compiles each type's `Params` schema (`schema.CompileValidator`) into `TypeInfo.CheckParams` (save time, expressions pass) and `ParamSchema(ref)` (the worker checks evaluated values). It panics on duplicate or invalid types and on unsupported schema keywords: that is a programming error found at startup, not a runtime condition.
 - `Lookup` implements `workflow.TypeResolver` (ports, kind, `RunAlways`, `Idempotent`; `OutputsFor` for nodes implementing `sdk.DynamicOutputs`, `ValidateParams` for `sdk.ParamValidator`), so validation and graph compilation use the same source of truth as execution.
 - `RegisterCredentialTypes` / `CredentialType` hold the credential types (used by the vault); node credential slots go into `TypeInfo.CredentialSlots` for validation.
 - Several versions of one type can coexist (`core.set@1`, `core.set@2`).

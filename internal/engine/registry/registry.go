@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"cocon.xebi.io/internal/schema"
 	"cocon.xebi.io/internal/workflow"
 	"cocon.xebi.io/pkg/sdk"
 )
@@ -17,12 +18,20 @@ type Registry struct {
 	nodes map[workflow.TypeRef]sdk.Node
 	infos map[workflow.TypeRef]workflow.TypeInfo
 	creds map[string]sdk.CredentialType
+	// params are the compiled parameter schemas per node type.
+	params map[workflow.TypeRef]*schema.Validator
 }
 
 // New returns an empty registry.
 func New() *Registry {
-	return &Registry{creds: map[string]sdk.CredentialType{}, nodes: map[workflow.TypeRef]sdk.Node{}, infos: map[workflow.TypeRef]workflow.TypeInfo{}}
+	return &Registry{creds: map[string]sdk.CredentialType{}, nodes: map[workflow.TypeRef]sdk.Node{}, infos: map[workflow.TypeRef]workflow.TypeInfo{},
+		params: map[workflow.TypeRef]*schema.Validator{}}
 }
+
+// ParamSchema returns the compiled parameter schema of a node type (nil if
+// the type is unknown). The engine checks evaluated expression results
+// against it.
+func (r *Registry) ParamSchema(ref workflow.TypeRef) *schema.Validator { return r.params[ref] }
 
 // Register adds node types. It panics on invalid or duplicate types, which
 // are programming errors detected at startup.
@@ -36,10 +45,25 @@ func (r *Registry) Register(nodes ...sdk.Node) *Registry {
 		if _, dup := r.nodes[ref]; dup {
 			panic("registry: duplicate node type " + ref.String())
 		}
+		params, err := schema.CompileValidator(d.Params)
+		if err != nil {
+			panic(fmt.Sprintf("registry: %s params: %v", ref, err))
+		}
 		r.nodes[ref] = n
+		r.params[ref] = params
 		r.infos[ref] = workflow.TypeInfo{
 			Ref: ref, Kind: kind(d.Kind), Inputs: portNames(d.Inputs), Outputs: portNames(d.Outputs),
 			RunAlways: d.RunAlways, Idempotent: d.Idempotent,
+			CheckParams: func(p map[string]any) []workflow.ParamProblem {
+				if p == nil {
+					p = map[string]any{}
+				}
+				var out []workflow.ParamProblem
+				for _, pr := range params.Validate(p, true) {
+					out = append(out, workflow.ParamProblem{Path: pr.Path, Message: pr.Message})
+				}
+				return out
+			},
 		}
 		for _, slot := range d.Credentials {
 			ti := r.infos[ref]

@@ -46,6 +46,6 @@ Package `cocon.xebi.io/internal/engine/runner`.
 
 ## Gotchas
 
-- `Param`/`NodeParam` convert expression results into the SDK value domain (`sdk.Value`), so `{{ 5 }}` and `5` look the same to a node; expression errors carry code `expression`, node timeouts `timeout`. `output.Emit` rejects lineage that does not point at this run's input items and fails the run.
+- `Param`/`NodeParam` convert expression results into the SDK value domain (`sdk.Value`), so `{{ 5 }}` and `5` look the same to a node, and check them against the node type's param schema (`registry.ParamSchema`; code `invalid_param`); expression errors carry code `expression`, node timeouts `timeout`. `output.Emit` rejects lineage that does not point at this run's input items and fails the run.
 - `Param` evaluates the node's compiled parameters (from the graph) against item `i` of the first input port; item JSON is normalized once per item (lazily, goroutine-safe). Evaluation errors are permanent.
 - Input lineage is cleared on load: stored lineage refers to the producer's inputs, not the consumer's.

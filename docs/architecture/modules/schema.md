@@ -19,6 +19,7 @@ field pickers, autocomplete, design-time checks and the AI agent.
 Package `cocon.xebi.io/internal/schema`.
 
 - `schema.go` — `Schema` (`type`, `format`, `properties`, `required`, `items`, `x-cocon-truncated`), `Types`, `Infer(value)`, `InferItems(storedItems)`, `Merge`, `Marshal`.
+- `validate.go` — `Validator` for node parameter schemas ([ADR 0022](../../decisions/0022-one-way-doors.md)): `CompileValidator`, `Validate(value, lenient)`, `Property(name)`. Supported keywords: `type`, `enum`, `const`, `required`, `properties`, `additionalProperties`, `items`, `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`, `minLength`, `maxLength`, `minItems`, `maxItems`, `pattern`; annotations and `x-*` are ignored; anything else is a compile error. `lenient` (save time) accepts any string containing `{{` in place of any value.
 
 Used by `internal/engine/runner/schemas.go` (`inferSchema`) for every stored output and the trigger's input; stored by the store in `node_run_outputs.schema`.
 
