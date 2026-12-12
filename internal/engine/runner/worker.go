@@ -17,10 +17,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/trace"
 
 	"cocon.xebi.io/internal/engine/graph"
 	"cocon.xebi.io/internal/expression"
 	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/tracing"
 	"cocon.xebi.io/internal/workflow"
 	"cocon.xebi.io/pkg/sdk"
 )
@@ -132,6 +134,7 @@ type runStats struct {
 	nodeType string
 	outcome  string
 	duration time.Duration // time spent in the node's Execute
+	metrics  *store.RunMetrics
 }
 
 // process executes one claimed run and commits its result.
@@ -152,10 +155,19 @@ func (w *Worker) process(ctx context.Context, c store.Claim) {
 	}
 }
 
-func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger, st *runStats) error {
+func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger, st *runStats) (err error) {
 	rc, err := w.engine.store.LoadRunContext(ctx, c)
 	if err != nil {
 		return err
+	}
+	// The node span joins the execution's trace (executions.traceparent).
+	ctx, span := tracer.Start(tracing.WithTraceparent(ctx, rc.Execution.Traceparent.String), "node",
+		trace.WithAttributes(attrTenantID.String(c.TenantID.String()), attrWorkflowID.String(rc.Execution.WorkflowID.String()),
+			attrExecutionID.String(c.ExecutionID.String()), attrNodeID.String(c.NodeID), attrNodeRunID.String(c.NodeRunID.String()),
+			attrScope.String(rc.Run.Scope), attrAttempt.Int64(int64(rc.Run.Attempt))))
+	defer func() { endNodeSpan(span, st, err) }()
+	if sc := span.SpanContext(); sc.IsValid() {
+		log = log.With("trace_id", sc.TraceID().String())
 	}
 	g, err := w.engine.Graph(ctx, c.TenantID, rc.Execution.WorkflowID, rc.Execution.VersionID)
 	if err != nil {
@@ -192,6 +204,7 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger, s
 	st.duration = time.Since(start)
 	log.Debug("node executed", "duration", st.duration, "err", execErr)
 	m := &store.RunMetrics{DurationMs: st.duration.Milliseconds()}
+	st.metrics = m
 	for _, items := range in.ports {
 		m.ItemsIn += len(items)
 	}

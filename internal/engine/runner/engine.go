@@ -16,6 +16,7 @@ import (
 	"cocon.xebi.io/internal/engine/planner"
 	"cocon.xebi.io/internal/engine/registry"
 	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/tracing"
 	"cocon.xebi.io/internal/workflow"
 	"cocon.xebi.io/pkg/sdk"
 )
@@ -101,7 +102,13 @@ var ErrInvalidInput = errors.New("runner: input must be a JSON object or an arra
 var ErrTrigger = errors.New("runner: cannot pick the trigger")
 
 // Start validates the request, creates the execution and plans its first runs.
-func (e *Engine) Start(ctx context.Context, r StartRequest) (uuid.UUID, error) {
+func (e *Engine) Start(ctx context.Context, r StartRequest) (_ uuid.UUID, err error) {
+	id := uuid.Must(uuid.NewV7())
+	if r.Mode == "" {
+		r.Mode = "manual"
+	}
+	ctx, span := startExecutionSpan(ctx, r.TenantID, r.WorkflowID, id, r.VersionID, r.Mode)
+	defer func() { endSpan(span, err) }()
 	g, err := e.Graph(ctx, r.TenantID, r.WorkflowID, r.VersionID)
 	if err != nil {
 		return uuid.Nil, err
@@ -114,17 +121,14 @@ func (e *Engine) Start(ctx context.Context, r StartRequest) (uuid.UUID, error) {
 	if err != nil {
 		return uuid.Nil, err
 	}
-	if r.Mode == "" {
-		r.Mode = "manual"
-	}
-	vars, err := json.Marshal(g.Settings.Vars)
-	if err != nil || g.Settings.Vars == nil {
+	vars, jerr := json.Marshal(g.Settings.Vars)
+	if jerr != nil || g.Settings.Vars == nil {
 		vars = []byte(`{}`)
 	}
-	id := uuid.Must(uuid.NewV7())
 	err = e.store.StartExecution(ctx, store.StartParams{
 		ExecutionID: id, TenantID: r.TenantID, WorkflowID: r.WorkflowID, VersionID: r.VersionID, Mode: r.Mode, Vars: vars,
 		TriggerNodeID: trigger.ID, TriggerOutput: store.Output{Port: workflow.PortMain, Items: items, Count: count},
+		Traceparent: tracing.Traceparent(ctx),
 	}, e.Plan)
 	if err != nil {
 		return uuid.Nil, err
@@ -143,7 +147,7 @@ var ErrRetryNode = errors.New("runner: cannot retry from this node")
 // Retry starts a new execution of a finished one that reruns fromNode and
 // everything downstream of it (ENGINE.md §5.8). Completed runs of all other
 // nodes are reused; nodes that failed or never ran are planned again.
-func (e *Engine) Retry(ctx context.Context, tenantID, executionID uuid.UUID, fromNode string) (uuid.UUID, error) {
+func (e *Engine) Retry(ctx context.Context, tenantID, executionID uuid.UUID, fromNode string) (_ uuid.UUID, err error) {
 	ex, err := e.store.Execution(ctx, tenantID, executionID)
 	if err != nil {
 		return uuid.Nil, err
@@ -169,7 +173,11 @@ func (e *Engine) Retry(ctx context.Context, tenantID, executionID uuid.UUID, fro
 		}
 	}
 	id := uuid.Must(uuid.NewV7())
-	err = e.store.RetryExecution(ctx, store.RetryParams{TenantID: tenantID, OriginalID: executionID, RetryID: id, KeepNodes: keep}, e.Plan)
+	ctx, span := startExecutionSpan(ctx, tenantID, ex.WorkflowID, id, ex.VersionID, "retry")
+	span.SetAttributes(attrRetryOf.String(executionID.String()), attrNodeID.String(fromNode))
+	defer func() { endSpan(span, err) }()
+	err = e.store.RetryExecution(ctx, store.RetryParams{TenantID: tenantID, OriginalID: executionID, RetryID: id, KeepNodes: keep,
+		Traceparent: tracing.Traceparent(ctx)}, e.Plan)
 	if err != nil {
 		return uuid.Nil, err
 	}

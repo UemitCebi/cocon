@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"time"
 
+	"go.opentelemetry.io/otel/trace"
+
 	"cocon.xebi.io/internal/auth"
 	"cocon.xebi.io/internal/credential"
 	"cocon.xebi.io/internal/engine/registry"
@@ -99,8 +101,14 @@ func accessLog(log *slog.Logger, obs HTTPObserver, next http.Handler) http.Handl
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(rec, r)
 		d := time.Since(start)
-		log.InfoContext(r.Context(), "http request",
-			"method", r.Method, "path", r.URL.Path, "route", r.Pattern, "status", rec.status, "duration", d)
+		attrs := []any{"method", r.Method, "path", r.URL.Path, "route", r.Pattern, "status", rec.status, "duration", d}
+		if span := trace.SpanFromContext(r.Context()); span.SpanContext().IsValid() {
+			if r.Pattern != "" {
+				span.SetName(r.Pattern) // e.g. "GET /v1/workflows/{id}"
+			}
+			attrs = append(attrs, "trace_id", span.SpanContext().TraceID().String())
+		}
+		log.InfoContext(r.Context(), "http request", attrs...)
 		if obs != nil {
 			obs.ObserveHTTP(r.Method, r.Pattern, rec.status, d)
 		}

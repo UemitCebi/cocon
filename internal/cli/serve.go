@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"golang.org/x/sync/errgroup"
 
 	"cocon.xebi.io/internal/api"
@@ -27,6 +28,7 @@ import (
 	"cocon.xebi.io/internal/nodes/httpnode"
 	"cocon.xebi.io/internal/nodes/pgnode"
 	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/tracing"
 	"cocon.xebi.io/internal/version"
 )
 
@@ -55,6 +57,20 @@ func newServeCmd() *cobra.Command {
 func serve(ctx context.Context, cfg config.Config, role string) error {
 	log := newLogger(cfg)
 	log.Info("starting cocon", "version", version.Version, "role", role)
+	shutdownTracing, err := tracing.Setup(ctx, role)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if err := shutdownTracing(sctx); err != nil {
+			log.Warn("flushing traces failed", "err", err)
+		}
+	}()
+	if tracing.Enabled(os.Getenv) {
+		log.Info("tracing enabled (OTLP)")
+	}
 
 	// Each worker slot uses at most one connection at a time; the extra
 	// connections serve claims, the sweeper and the API.
@@ -101,8 +117,10 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 
 func runHTTP(ctx context.Context, cfg config.Config, log *slog.Logger, deps api.Deps) error {
 	srv := &http.Server{
-		Addr:              cfg.HTTPAddr,
-		Handler:           api.NewHandler(log, deps),
+		Addr: cfg.HTTPAddr,
+		// otelhttp starts a server span per request (continuing an incoming
+		// traceparent); the access log renames it to the route pattern.
+		Handler:           otelhttp.NewHandler(api.NewHandler(log, deps), "http.request"),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errCh := make(chan error, 1)
