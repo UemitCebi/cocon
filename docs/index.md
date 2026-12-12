@@ -35,6 +35,7 @@ humans can use the map below.
 - [nodes/core module](architecture/modules/nodes-core.md) — Built-in core nodes — manual trigger, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
 - [nodes/httpnode module](architecture/modules/nodes-httpnode.md) — HTTP Request node (http.request@1) and the HTTP auth credential types httpBasic, httpBearer, httpHeader, httpQuery.
 - [nodes/pgnode module](architecture/modules/nodes-pgnode.md) — Postgres node (postgres.query@1) — parameterized queries, insert/update/upsert, exact value conversion — and the postgres credential type.
+- [schema module](architecture/modules/schema.md) — Infers JSON Schemas (2020-12 subset) from output items — union types, required fields, integer vs number, date-time, depth/size limits — for field pickers and the API's per-port schemas.
 - [sdk package](architecture/modules/sdk.md) — Public node SDK (pkg/sdk) — the Node interface, items, input/output, error classification, per-item helper and test doubles.
 - [store module](architecture/modules/store.md) — Postgres access — tenant-scoped transactions with RLS, migrations, workflows/versions, executions and the node run queue.
 - [tracing module](architecture/modules/tracing.md) — OpenTelemetry tracing — OTLP/HTTP exporter set up from OTEL_* variables, W3C traceparent stored on executions so node spans on any worker join the execution's trace.

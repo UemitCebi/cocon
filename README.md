@@ -57,7 +57,7 @@ node.
 | Retry an execution from a node (`POST /v1/executions/{id}/retry`) | ✅ |
 | Observability: Prometheus metrics, OpenTelemetry traces, structured logs | ✅ |
 | Chaos tests (real processes killed mid-run), golden workflow tests, benchmarks | ✅ |
-| Inferred output schemas | 🚧 |
+| Inferred output schemas per node and port (`GET /v1/workflows/{id}/schemas`) | ✅ |
 | Webhooks, schedules, UI, AI agent, plugins | 🗺️ [roadmap](#roadmap) |
 
 ## Quick start

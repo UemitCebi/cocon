@@ -88,7 +88,7 @@ UI, real-time co-editing, SSO, plugin marketplace, AI agent, n8n importer, hoste
 
 ### 4.2 Definition of Done (slice 1)
 - [ ] `Manual Trigger → HTTP Request → IF → (Set | Code) → Merge → Postgres insert` can be created via API, published and executed.
-- [ ] Each node's input/output and timing can be queried; the inferred output schema is visible per node.
+- [x] Each node's input/output and timing can be queried; the inferred output schema is visible per node.
 - [ ] Failing node → execution failed with error + failing item; `continueOnFail`, error output and retry policy work.
 - [ ] Killing a worker mid-execution: another worker resumes from the last completed node.
 - [x] "Retry from failed node" works on a failed execution.

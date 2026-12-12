@@ -293,6 +293,8 @@ It needs only item **counts** per port, never payloads, so loading state stays c
 ### 6.5 Schema inference
 After a node run, the engine infers a JSON Schema per port from up to N items (union of shapes, types, optional fields) and stores it. The API exposes "latest known schema per node and port" for autocomplete. A node's declared output schema takes precedence.
 
+*Implemented* ([schema module](architecture/modules/schema.md)): inference from the first 100 items at commit (and for the trigger's input), stored in `node_run_outputs.schema` (migration 00009); `GET /v1/workflows/{id}/schemas` reads the newest per node and port from the workflow's last 50 executions (a bounded read instead of a per-workflow table updated on every commit, which would be a write hotspot); node run details include `schemas` and `inputs`. Declared output schemas (`SchemaProvider`, e.g. Postgres table columns) come later.
+
 ### 6.6 Redaction
 Credential values are never part of items. Nodes must not emit them. The engine additionally scrubs known secret values from errors/logs before persisting. *Implemented:* the worker replaces secret field values of credentials used by the run (raw and JSON-escaped, ≥ 4 characters) with `[redacted]` in persisted errors and outputs.
 
@@ -406,7 +408,7 @@ GET    /v1/workflows/{id}/schemas           latest known schema per node/port
 ```
 CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engine against the configured Postgres and prints a node-by-node summary.
 
-*Implemented in slice 1* (see the [api module](architecture/modules/api.md) and `api/openapi.yaml`): executions are started and listed under `/v1/workflows/{id}/executions`; node run details live at `/v1/executions/{id}/node-runs/{nodeId}`; drafts (`PUT /v1/workflows/{id}/draft` with `baseRevision`), publish, rollback, versions and publications, credentials, credential types and node types are available. Retry is `POST /v1/executions/{id}/retry` (202 with the new execution). `/v1/workflows/{id}/schemas` is not implemented yet.
+*Implemented in slice 1* (see the [api module](architecture/modules/api.md) and `api/openapi.yaml`): executions are started and listed under `/v1/workflows/{id}/executions`; node run details live at `/v1/executions/{id}/node-runs/{nodeId}`; drafts (`PUT /v1/workflows/{id}/draft` with `baseRevision`), publish, rollback, versions and publications, credentials, credential types and node types are available. Retry is `POST /v1/executions/{id}/retry` (202 with the new execution). `GET /v1/workflows/{id}/schemas` serves inferred schemas (§6.5).
 
 ---
 
