@@ -21,7 +21,7 @@ workflows (drafts, publish, rollback, versions), executions and credentials.
 Package `cocon.xebi.io/internal/api`.
 
 
-- `internal/api/server.go` — `NewHandler(log, Deps{DB, Auth, …, HTTP})` (stdlib `net/http` routing with method patterns), operational endpoints, access log (with the route pattern) and panic recovery middleware. Without `Deps.Auth` only the operational endpoints are served. `Deps.HTTP` (`HTTPObserver`, optional) receives method, route pattern, status and duration per request (Prometheus, [metrics](metrics.md)).
+- `internal/api/server.go` — `NewHandler(log, Deps{DB, Auth, …, HTTP})` (stdlib `net/http` routing with method patterns), operational endpoints, access log (with the route pattern) and panic recovery middleware. Without `Deps.Auth` only the operational endpoints are served. `Deps.HTTP` (`HTTPObserver`, optional) receives method, route pattern, status and duration per request (Prometheus, [metrics](metrics.md)). When the request context has a recording span (`otelhttp`, set up by `serve`), the access log renames it to the route pattern and logs its `trace_id` ([tracing](tracing.md)).
 - `internal/api/auth.go` — bearer middleware (`authed`), error mapping, strict JSON decoding, the `/v1` auth, user, token, project and member handlers; `routes()` lists every `/v1` route.
 - `internal/api/workflows.go` — workflows, drafts, publish, rollback, versions, publications, starting executions.
 - `internal/api/executions.go` — execution listing, detail, node run detail, cancel, retry.

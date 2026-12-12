@@ -86,7 +86,7 @@ executions (
   vars                 jsonb NOT NULL,      -- immutable execution variables (§6.3)
   settings             jsonb NOT NULL,      -- snapshot: saveData, timeout, concurrency
   error                jsonb NULL,
-  trace_context        text NULL,           -- W3C traceparent, links spans across workers
+  traceparent          text NULL,           -- W3C traceparent, links spans across workers
   deadline_at          timestamptz NULL,
   cancel_requested_at  timestamptz NULL,
   created_at, started_at, finished_at  timestamptz
@@ -415,7 +415,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 - Metrics: queue depth and age (by tenant), claim latency, node duration histogram by type, failures by type, lease expiries.
 - Logs: `slog` JSON with `execution_id`, `node_run_id`, `tenant_id`.
 
-*Implemented* ([ADR 0020](decisions/0020-observability.md), [metrics module](architecture/modules/metrics.md)): Prometheus metrics on `COCON_METRICS_ADDR` (claim latency, node duration by type and outcome, lease expiries, queue depth and age per tenant via `queue_stats()`, HTTP by route), `node_runs.metrics` per run, worker logs with `tenant_id`/`execution_id`/`node_id`/`node_run_id`. Traces are not implemented yet.
+*Implemented* ([ADR 0020](decisions/0020-observability.md), [metrics module](architecture/modules/metrics.md)): Prometheus metrics on `COCON_METRICS_ADDR` (claim latency, node duration by type and outcome, lease expiries, queue depth and age per tenant via `queue_stats()`, HTTP by route), `node_runs.metrics` per run, worker logs with `tenant_id`/`execution_id`/`node_id`/`node_run_id`. Traces ([tracing module](architecture/modules/tracing.md)): OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; `otelhttp` request span (renamed to the route) → `execution.start` (its context stored in `executions.traceparent`) → one `node <type>` span per attempt, attributes prefixed `cocon.`; `trace_id` in access and worker logs.
 
 ---
 
@@ -440,7 +440,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 8. Postgres node. *(done; batch mode, transactions across items and output schemas later)*
 9. Code node. *(done; `require`/`fetch` host functions and binary data later)*
 10. API + CLI, retry-from-node, cancellation. *(done: 10a `cocon run`, 10b auth/users/tokens/projects/members ([ADR 0019](decisions/0019-authentication-and-authorization.md)), 10c workflows/drafts/publish/rollback, executions and credentials API, 10d retry-from-node)*
-11. Observability, benchmarks, chaos tests. *(11a logs and metrics done; next: 11b traces, 11c chaos and golden tests, 11d benchmarks)*
+11. Observability, benchmarks, chaos tests. *(11a logs and metrics, 11b traces done; next: 11c chaos and golden tests, 11d benchmarks)*
 
 ---
 

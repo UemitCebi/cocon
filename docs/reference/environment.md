@@ -15,6 +15,7 @@ host runs, copy `.env.example` to `.env`; Taskfile loads it.
 | `COCON_MIGRATION_DATABASE_URL` | no | `COCON_DATABASE_URL` | Postgres URL used by `cocon migrate`; must be the schema owner `cocon_owner` (not a superuser). |
 | `COCON_HTTP_ADDR` | no | `:8080` | Listen address of the API role. |
 | `COCON_METRICS_ADDR` | no | `127.0.0.1:9464` | Listen address of `GET /metrics` (Prometheus, [ADR 0020](../decisions/0020-observability.md)); `off` disables it. Unauthenticated and names tenant IDs: do not expose publicly. Each process on a host needs its own address; in containers use `0.0.0.0:9464`. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | no | — | Enables tracing: OTLP over HTTP/protobuf to this collector (e.g. `http://otel-collector:4318`). `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_TRACES_SAMPLER(_ARG)`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES` and `OTEL_SDK_DISABLED` work as specified by OpenTelemetry ([tracing](../architecture/modules/tracing.md)). |
 | `COCON_LOG_LEVEL` | no | `info` | `debug`, `info`, `warn`, `error`. |
 | `COCON_LOG_FORMAT` | no | `json` | `json` or `text`. |
 | `COCON_SHUTDOWN_TIMEOUT` | no | `30s` | Grace period for in-flight requests on shutdown (Go duration). |

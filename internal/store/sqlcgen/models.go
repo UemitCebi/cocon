@@ -50,6 +50,7 @@ type Execution struct {
 	CancelRequestedAt pgtype.Timestamptz `json:"cancel_requested_at"`
 	CreatedAt         time.Time          `json:"created_at"`
 	FinishedAt        pgtype.Timestamptz `json:"finished_at"`
+	Traceparent       pgtype.Text        `json:"traceparent"`
 }
 
 type NodeRun struct {

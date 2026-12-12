@@ -15,8 +15,8 @@ WHERE excluded.kind = 'published' AND workflow_versions.kind <> 'published';
 SELECT * FROM workflow_versions WHERE workflow_id = $1 AND id = $2;
 
 -- name: InsertExecution :exec
-INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars)
-VALUES ($1, $2, $3, $4, $5, 'running', $6);
+INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, traceparent)
+VALUES ($1, $2, $3, $4, $5, 'running', $6, $7);
 
 -- name: GetExecution :one
 SELECT * FROM executions WHERE id = $1;
@@ -104,8 +104,8 @@ GROUP BY nr.id
 ORDER BY nr.created_at, nr.id;
 
 -- name: InsertRetryExecution :exec
-INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, retry_of)
-VALUES ($1, $2, $3, $4, 'retry', 'running', $5, $6);
+INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, retry_of, traceparent)
+VALUES ($1, $2, $3, $4, 'retry', 'running', $5, $6, $7);
 
 -- name: CopyNodeRuns :execrows
 -- Carries completed runs of the given nodes into a retry execution. The

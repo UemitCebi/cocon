@@ -54,6 +54,7 @@ type StartParams struct {
 	Vars          json.RawMessage
 	TriggerNodeID string
 	TriggerOutput Output // what the trigger emits (e.g. the API input payload)
+	Traceparent   string // W3C trace context of the starting span ("" without tracing)
 }
 
 // StartExecution creates the execution with its succeeded trigger run and
@@ -68,7 +69,7 @@ func (s *Store) StartExecution(ctx context.Context, p StartParams, plan PlanFunc
 	return s.InTenant(ctx, p.TenantID, func(q *sqlcgen.Queries) error {
 		if err := q.InsertExecution(ctx, sqlcgen.InsertExecutionParams{
 			ID: p.ExecutionID, TenantID: p.TenantID, WorkflowID: p.WorkflowID,
-			VersionID: p.VersionID, Mode: p.Mode, Vars: p.Vars,
+			VersionID: p.VersionID, Mode: p.Mode, Vars: p.Vars, Traceparent: optText(p.Traceparent),
 		}); err != nil {
 			return fmt.Errorf("store: insert execution: %w", err)
 		}
@@ -409,6 +410,8 @@ type RetryParams struct {
 	// KeepNodes are the nodes whose succeeded and skipped runs are carried
 	// over (all nodes that are not downstream of the retried node).
 	KeepNodes []string
+	// Traceparent of the span that started the retry ("" without tracing).
+	Traceparent string
 }
 
 // RetryExecution creates execution RetryID (mode retry, same version and
@@ -428,7 +431,7 @@ func (s *Store) RetryExecution(ctx context.Context, p RetryParams, plan PlanFunc
 			return err
 		}
 		if err := q.InsertRetryExecution(ctx, sqlcgen.InsertRetryExecutionParams{ID: p.RetryID, TenantID: p.TenantID,
-			WorkflowID: ex.WorkflowID, VersionID: ex.VersionID, Vars: ex.Vars, RetryOf: pgUUID(p.OriginalID)}); err != nil {
+			WorkflowID: ex.WorkflowID, VersionID: ex.VersionID, Vars: ex.Vars, RetryOf: pgUUID(p.OriginalID), Traceparent: optText(p.Traceparent)}); err != nil {
 			return fmt.Errorf("store: insert retry execution: %w", err)
 		}
 		if _, err := q.CopyNodeRuns(ctx, sqlcgen.CopyNodeRunsParams{RetryID: p.RetryID, OriginalID: p.OriginalID, NodeIds: p.KeepNodes}); err != nil {
@@ -472,3 +475,5 @@ func (s *Store) QueueStats(ctx context.Context) ([]QueueStat, error) {
 	}
 	return stats, nil
 }
+
+func optText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }

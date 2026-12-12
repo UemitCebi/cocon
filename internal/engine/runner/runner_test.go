@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -18,6 +19,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 
 	"cocon.xebi.io/internal/credential"
 	"cocon.xebi.io/internal/crypto"
@@ -681,4 +686,60 @@ func TestRetryFromNode(t *testing.T) {
 			t.Error("split must be copied, agg rerun")
 		}
 	})
+}
+
+func TestTracing(t *testing.T) {
+	rec := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec)))
+	t.Cleanup(func() { otel.SetTracerProvider(sdktrace.NewTracerProvider()) })
+
+	st := storetest.Setup(t)
+	e := newEnv(t, st, 1, runner.WorkerConfig{PollInterval: 100 * time.Millisecond})
+	w, v := e.deploy(wf(trigger+","+node("s", "core.set@1", `{"fields":{"ok":true}}`, "")+","+node("x", "test.fail@1", "", ""),
+		conn("t", "main", "s", "main")+","+conn("s", "main", "x", "main")))
+
+	// A request span (as otelhttp would create) parents the execution.
+	ctx, req := otel.Tracer("test").Start(context.Background(), "POST /v1/workflows/{id}/executions")
+	id, err := e.engine.Start(ctx, runner.StartRequest{TenantID: e.tenant, WorkflowID: w, VersionID: v, Input: json.RawMessage(`{}`)})
+	req.End()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex := e.wait(id)
+	if !ex.Traceparent.Valid || !strings.Contains(ex.Traceparent.String, req.SpanContext().TraceID().String()) {
+		t.Fatalf("traceparent %v, want trace %s", ex.Traceparent, req.SpanContext().TraceID())
+	}
+
+	traceID := req.SpanContext().TraceID()
+	spans := map[string]sdktrace.ReadOnlySpan{}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && len(spans) < 3 {
+		for _, s := range rec.Ended() {
+			if s.SpanContext().TraceID() == traceID {
+				spans[s.Name()] = s
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	start, set, fail := spans["execution.start"], spans["node core.set@1"], spans["node test.fail@1"]
+	if start == nil || set == nil || fail == nil {
+		t.Fatalf("spans in the execution's trace: %v", slices.Collect(maps.Keys(spans)))
+	}
+	if start.Parent().SpanID() != req.SpanContext().SpanID() || set.Parent().SpanID() != start.SpanContext().SpanID() {
+		t.Error("execution.start must be a child of the request, node spans children of execution.start")
+	}
+	attrs := func(s sdktrace.ReadOnlySpan) map[attribute.Key]attribute.Value {
+		m := map[attribute.Key]attribute.Value{}
+		for _, a := range s.Attributes() {
+			m[a.Key] = a.Value
+		}
+		return m
+	}
+	if a := attrs(set); a["cocon.node_run.outcome"].AsString() != runner.OutcomeSucceeded || a["cocon.items.out"].AsInt64() != 1 ||
+		a["cocon.execution.id"].AsString() != id.String() {
+		t.Errorf("set span attributes %v", a)
+	}
+	if fail.Status().Code.String() != "Error" || attrs(fail)["cocon.node_run.outcome"].AsString() != runner.OutcomeFailed {
+		t.Errorf("fail span status %v", fail.Status())
+	}
 }

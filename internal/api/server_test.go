@@ -9,6 +9,9 @@ import (
 	"net/http/httptest"
 	"testing"
 	"time"
+
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 type fakeDB struct{ err error }
@@ -60,5 +63,17 @@ func TestHTTPObserverGetsRoutePattern(t *testing.T) {
 	want := []httpRecord{{"GET", "GET /v1/version", 200}, {"GET", "", 404}}
 	if len(obs.got) != 2 || obs.got[0] != want[0] || obs.got[1] != want[1] {
 		t.Errorf("observed %+v, want %+v", obs.got, want)
+	}
+}
+
+func TestRequestSpanIsNamedAfterRoute(t *testing.T) {
+	rec := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(rec))
+	ctx, span := tp.Tracer("test").Start(t.Context(), "http.request")
+	h := NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), Deps{DB: fakeDB{}})
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(ctx, http.MethodGet, "/v1/version", nil))
+	span.End()
+	if ended := rec.Ended(); len(ended) != 1 || ended[0].Name() != "GET /v1/version" {
+		t.Errorf("span name %v", ended)
 	}
 }
