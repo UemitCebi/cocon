@@ -29,6 +29,7 @@ humans can use the map below.
 - [engine/runner module](architecture/modules/engine-runner.md) — Executes workflows — starting executions, the worker (claim, execute with timeout and heartbeat, retry/onError, commit) and the crash sweeper.
 - [expression module](architecture/modules/expression.md) — Parameter expressions — {{ }} parsing, expr-lang compilation, typed vs text evaluation, evaluation context, number normalization.
 - [netguard module](architecture/modules/netguard.md) — Guarded HTTP client for node traffic — blocks internal and special-purpose IP ranges at dial time (DNS rebinding safe), configurable allow-list, redirect checks.
+- [nodes/codenode module](architecture/modules/nodes-codenode.md) — Code node (core.code@1) — user JavaScript in a fresh modernc QuickJS VM per invocation, with memory/time/stack limits, no host access and user errors as data.
 - [nodes/core module](architecture/modules/nodes-core.md) — Built-in core nodes — manual trigger, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
 - [nodes/httpnode module](architecture/modules/nodes-httpnode.md) — HTTP Request node (http.request@1) and the HTTP auth credential types httpBasic, httpBearer, httpHeader, httpQuery.
 - [nodes/pgnode module](architecture/modules/nodes-pgnode.md) — Postgres node (postgres.query@1) — parameterized queries, insert/update/upsert, exact value conversion — and the postgres credential type.

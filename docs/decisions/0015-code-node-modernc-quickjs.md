@@ -73,3 +73,4 @@ goja and qjs are not used. Plugins ([ADR 0010](0010-node-tiers-wasm-plugins.md))
 
 - 2026-12-11: spike module moved to `github.com/UemitCebi/cocon/spikes/…` (module path change, PR #6). No change to the decision or the measurements.
 - 2026-12-12: module path changed to the vanity path `cocon.xebi.io` (spikes: `cocon.xebi.io/spikes/…`). No change to the decision.
+- 2026-12-12: implemented in `internal/nodes/codenode`. Correction to the spike: `VM.SetMaxStackSize` counts JS call frames, not bytes. The spike's `1<<20` let deep recursion overflow the goroutine stack and kill the process; the node uses the library default (5,000 frames). No change to the decision.

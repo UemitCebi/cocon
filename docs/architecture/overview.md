@@ -41,6 +41,7 @@ lets the pure planner enqueue the next ready nodes → repeat until terminal.
 - [netguard](modules/netguard.md) — guarded outbound HTTP client.
 - [nodes/httpnode](modules/nodes-httpnode.md) — HTTP Request node and HTTP credential types.
 - [nodes/pgnode](modules/nodes-pgnode.md) — Postgres node and `postgres` credential type.
+- [nodes/codenode](modules/nodes-codenode.md) — Code node: JavaScript in a QuickJS sandbox.
 - [engine/registry](modules/engine-registry.md) — installed node types.
 - [engine/runner](modules/engine-runner.md) — start/cancel, workers, crash sweeper.
 - [nodes/core](modules/nodes-core.md) — built-in core nodes.
