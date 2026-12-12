@@ -20,7 +20,7 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.MigrationDatabaseURL != cfg.DatabaseURL {
 		t.Errorf("migration URL should default to database URL, got %q", cfg.MigrationDatabaseURL)
 	}
-	if cfg.HTTPAddr != ":8080" || cfg.LogFormat != "json" || cfg.LogLevel != slog.LevelInfo || cfg.ShutdownTimeout != 30*time.Second || cfg.WorkerConcurrency != 16 {
+	if cfg.HTTPAddr != ":8080" || cfg.MetricsAddr != "127.0.0.1:9464" || cfg.LogFormat != "json" || cfg.LogLevel != slog.LevelInfo || cfg.ShutdownTimeout != 30*time.Second || cfg.WorkerConcurrency != 16 {
 		t.Errorf("unexpected defaults: %+v", cfg)
 	}
 }
@@ -57,5 +57,12 @@ func TestMasterKeyFile(t *testing.T) {
 	}
 	if _, err := Load(env(map[string]string{"COCON_DATABASE_URL": "x", "COCON_MASTER_KEY_FILE": path, "COCON_MASTER_KEY": key})); err == nil {
 		t.Fatal("both accepted")
+	}
+}
+
+func TestMetricsAddrOff(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"COCON_DATABASE_URL": "postgres://app@db/cocon", "COCON_METRICS_ADDR": "off"}))
+	if err != nil || cfg.MetricsAddr != "" {
+		t.Fatalf("MetricsAddr %q, err %v", cfg.MetricsAddr, err)
 	}
 }

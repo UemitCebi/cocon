@@ -110,7 +110,7 @@ node_runs (                                 -- also the job queue (§5.1)
   output_source  uuid NULL,                 -- retry-from: reuse outputs of this node run
   error          jsonb NULL,
   attempts_log   jsonb NOT NULL DEFAULT '[]', -- error + timing per failed attempt
-  metrics        jsonb NULL,                -- items_in/out, duration, tokens, bytes
+  metrics        jsonb NULL,                -- itemsIn/itemsOut, outputBytes, durationMs (tokens later)
   created_at, started_at, finished_at  timestamptz,
   UNIQUE (execution_id, node_id, scope)
 )
@@ -415,6 +415,8 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 - Metrics: queue depth and age (by tenant), claim latency, node duration histogram by type, failures by type, lease expiries.
 - Logs: `slog` JSON with `execution_id`, `node_run_id`, `tenant_id`.
 
+*Implemented* ([ADR 0020](decisions/0020-observability.md), [metrics module](architecture/modules/metrics.md)): Prometheus metrics on `COCON_METRICS_ADDR` (claim latency, node duration by type and outcome, lease expiries, queue depth and age per tenant via `queue_stats()`, HTTP by route), `node_runs.metrics` per run, worker logs with `tenant_id`/`execution_id`/`node_id`/`node_run_id`. Traces are not implemented yet.
+
 ---
 
 ## 11. Testing Strategy
@@ -438,7 +440,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 8. Postgres node. *(done; batch mode, transactions across items and output schemas later)*
 9. Code node. *(done; `require`/`fetch` host functions and binary data later)*
 10. API + CLI, retry-from-node, cancellation. *(done: 10a `cocon run`, 10b auth/users/tokens/projects/members ([ADR 0019](decisions/0019-authentication-and-authorization.md)), 10c workflows/drafts/publish/rollback, executions and credentials API, 10d retry-from-node)*
-11. Observability, benchmarks, chaos tests.
+11. Observability, benchmarks, chaos tests. *(11a logs and metrics done; next: 11b traces, 11c chaos and golden tests, 11d benchmarks)*
 
 ---
 

@@ -67,7 +67,7 @@ GROUP BY nr.id;
 -- name: CompleteNodeRun :execrows
 -- Fenced: only the worker holding the current lease may complete the run.
 UPDATE node_runs
-SET status = $3, loop_done = $4, state = $5, error = $6, finished_at = clock_timestamp(),
+SET status = $3, loop_done = $4, state = $5, error = $6, metrics = $7, finished_at = clock_timestamp(),
     lease_token = NULL, lease_until = NULL
 WHERE id = $1 AND lease_token = $2 AND status = 'running';
 
@@ -95,7 +95,7 @@ ON CONFLICT (id) DO NOTHING;
 -- name: ListNodeRuns :many
 -- All runs of an execution in creation order, with their output item counts.
 SELECT nr.node_id, nr.scope, nr.iteration, nr.status, nr.attempt, nr.error, nr.started_at, nr.finished_at,
-       (nr.output_source IS NOT NULL)::boolean AS reused,
+       (nr.output_source IS NOT NULL)::boolean AS reused, nr.metrics,
        coalesce(jsonb_object_agg(o.port, o.item_count) FILTER (WHERE o.port IS NOT NULL), '{}'::jsonb)::jsonb AS item_counts
 FROM node_runs nr
 LEFT JOIN node_run_outputs o ON o.node_run_id = coalesce(nr.output_source, nr.id)
@@ -112,9 +112,9 @@ VALUES ($1, $2, $3, $4, 'retry', 'running', $5, $6);
 -- copies point at the original outputs (output_source) instead of copying
 -- them (ENGINE.md §5.8).
 INSERT INTO node_runs (id, tenant_id, execution_id, node_id, scope, iteration, status, idempotent, loop_done,
-                       attempt, inputs, state, output_source, created_at, started_at, finished_at)
+                       attempt, inputs, state, output_source, metrics, created_at, started_at, finished_at)
 SELECT gen_random_uuid(), nr.tenant_id, sqlc.arg('retry_id'), nr.node_id, nr.scope, nr.iteration, nr.status, nr.idempotent,
-       nr.loop_done, nr.attempt, nr.inputs, nr.state, coalesce(nr.output_source, nr.id), nr.created_at, nr.started_at, nr.finished_at
+       nr.loop_done, nr.attempt, nr.inputs, nr.state, coalesce(nr.output_source, nr.id), nr.metrics, nr.created_at, nr.started_at, nr.finished_at
 FROM node_runs nr
 WHERE nr.execution_id = sqlc.arg('original_id')
   AND nr.status IN ('succeeded', 'skipped')

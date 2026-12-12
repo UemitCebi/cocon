@@ -69,6 +69,8 @@ type NodeRunSummary struct {
 	ItemCounts map[string]int  `json:"itemCounts"`
 	// Reused marks a run carried over from an earlier execution by a retry.
 	Reused bool `json:"reused,omitempty"`
+	// Metrics of the last attempt (absent for runs that did not complete).
+	Metrics *RunMetrics `json:"metrics,omitempty"`
 }
 
 // NodeRuns lists the runs of an execution in creation order.
@@ -90,6 +92,12 @@ func (s *Store) NodeRuns(ctx context.Context, tenantID, executionID uuid.UUID) (
 		}
 		if r.FinishedAt.Valid {
 			n.FinishedAt = &r.FinishedAt.Time
+		}
+		if len(r.Metrics) > 0 {
+			n.Metrics = &RunMetrics{}
+			if err := json.Unmarshal(r.Metrics, n.Metrics); err != nil {
+				return nil, fmt.Errorf("store: run metrics: %w", err)
+			}
 		}
 		if err := json.Unmarshal(r.ItemCounts, &n.ItemCounts); err != nil {
 			return nil, fmt.Errorf("store: item counts: %w", err)

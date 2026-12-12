@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 type fakeDB struct{ err error }
@@ -35,5 +36,29 @@ func TestEndpoints(t *testing.T) {
 				t.Errorf("GET %s = %d, want %d", tt.path, rec.Code, tt.want)
 			}
 		})
+	}
+}
+
+type httpRecord struct {
+	method, route string
+	status        int
+}
+
+type recordingObserver struct{ got []httpRecord }
+
+func (r *recordingObserver) ObserveHTTP(method, route string, status int, _ time.Duration) {
+	r.got = append(r.got, httpRecord{method, route, status})
+}
+
+func TestHTTPObserverGetsRoutePattern(t *testing.T) {
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	obs := &recordingObserver{}
+	h := NewHandler(log, Deps{DB: fakeDB{}, HTTP: obs})
+	for _, path := range []string{"/v1/version", "/nope/123"} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+	}
+	want := []httpRecord{{"GET", "GET /v1/version", 200}, {"GET", "", 404}}
+	if len(obs.got) != 2 || obs.got[0] != want[0] || obs.got[1] != want[1] {
+		t.Errorf("observed %+v, want %+v", obs.got, want)
 	}
 }

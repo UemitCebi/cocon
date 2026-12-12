@@ -42,6 +42,7 @@ and starts the requested server roles with graceful shutdown on SIGINT/SIGTERM.
   - Prints JSON (`RunResult`: execution, workflow, version, status, error, node runs with item counts and, unless `--items=false`, their output items with exact numbers) or a text table.
   - Exit code 0 only if the execution succeeded. Ctrl-C or `--timeout` cancels the execution and waits up to 30 s for it to settle.
 - `cocon admin bootstrap --tenant <slug> --email <email> [--name] [--ttl 24h]` creates a tenant and its owner (no password) and prints a personal API token once; it fails if the tenant exists. The API (`serve`) gets `api.Deps` with the auth service, store, engine, credential vault and registry (`newEngine` returns engine, registry and vault).
+- `serve` creates the process's [metrics](metrics.md), installs them as engine observer and API HTTP observer, and serves `GET /metrics` on `COCON_METRICS_ADDR` unless it is `off`; a listen error stops the process. `cocon run` has no metrics.
 - `serve`, `run` and `admin bootstrap` call `store.CheckSchema` at startup and fail with "run `cocon migrate up`" when migrations are missing.
 - Exit code 1 on any error; errors are printed once to stderr.
 

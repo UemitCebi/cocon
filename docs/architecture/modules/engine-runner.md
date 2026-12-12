@@ -21,6 +21,7 @@ Package `cocon.xebi.io/internal/engine/runner`.
 
 - `engine.go` — `Engine` (`New`, `Graph` cache, `Plan`, `Start`, `Cancel`, `Retry`), trigger selection and input → items, `Downstream` (a node and everything reachable from it, loop bodies included).
 - `worker.go` — `Worker`, `WorkerConfig`, heartbeat, retry/backoff, `onError`, `Sweeper`, the `sdk.Input`/`sdk.Output` adapters.
+- `observer.go` — `Observer` (`Claimed`, `NodeRun`, `LeaseExpired`), the `Outcome*` constants, `Engine.SetObserver` (no-op by default; `internal/metrics` implements it).
 - `items.go` — item decoding with exact numbers.
 - `runner_test.go` — end-to-end tests against Postgres (testcontainers): loop/split/aggregate, retry, permanent errors, `errorOutput`, timeout, panic, cancel, crash recovery, 30 concurrent executions on 4 workers sharing a 4-connection pool (regression test for listener starvation).
 
@@ -36,6 +37,7 @@ Package `cocon.xebi.io/internal/engine/runner`.
 - **Execution info:** `Input.Execution()` carries execution, workflow, mode, node, scope, iteration, attempt, `onError` and the normalized workflow `vars`.
 - **Credentials:** `New(store, registry, vault)`; `Input.Credential` resolves via the vault (same project only), checks the slot's accepted types, caches per run and registers secret values. Persisted errors and outputs of that run are redacted (`[redacted]`).
 - **Shutdown:** claiming stops, in-flight runs finish and commit (their context ignores the shutdown signal); if the process is killed, leases expire and the sweeper recovers the runs.
+- **Measurements:** each completed attempt stores `store.RunMetrics` (items in/out, output bytes, time in node code) and reports its outcome to the observer; worker logs carry `tenant_id`, `execution_id`, `node_id`, `node_run_id`.
 - **Sweeper:** every 10s, idempotent runs with an expired lease are requeued (max 3 crash attempts), others become `interrupted` and fail the execution.
 
 ## Gotchas

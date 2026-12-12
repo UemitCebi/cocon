@@ -90,9 +90,13 @@ func (w *Worker) Run(ctx context.Context) error {
 	for {
 		free := w.cfg.Concurrency - len(slots)
 		if free > 0 {
+			start := time.Now()
 			claims, err := w.engine.store.ClaimNodeRuns(ctx, w.cfg.ID, free, w.cfg.Lease, w.cfg.TenantCap, w.cfg.TenantID)
 			if err != nil && ctx.Err() == nil {
 				w.log.Error("claim failed", "err", err)
+			}
+			if ctx.Err() == nil {
+				w.engine.obs.Claimed(len(claims), time.Since(start), err)
 			}
 			for _, c := range claims {
 				slots <- struct{}{}
@@ -123,19 +127,32 @@ func (w *Worker) Run(ctx context.Context) error {
 	}
 }
 
+// runStats collects what an attempt reports to the observer.
+type runStats struct {
+	nodeType string
+	outcome  string
+	duration time.Duration // time spent in the node's Execute
+}
+
 // process executes one claimed run and commits its result.
 func (w *Worker) process(ctx context.Context, c store.Claim) {
-	log := w.log.With("execution", c.ExecutionID, "node", c.NodeID, "node_run", c.NodeRunID)
-	if err := w.execute(ctx, c, log); err != nil {
-		if errors.Is(err, store.ErrLeaseLost) {
-			log.Warn("lease lost; result discarded")
-			return
-		}
+	log := w.log.With("tenant_id", c.TenantID, "execution_id", c.ExecutionID, "node_id", c.NodeID, "node_run_id", c.NodeRunID)
+	st := &runStats{nodeType: "unknown"}
+	err := w.execute(ctx, c, log, st)
+	switch {
+	case errors.Is(err, store.ErrLeaseLost):
+		st.outcome = OutcomeLeaseLost
+		log.Warn("lease lost; result discarded")
+	case err != nil:
+		st.outcome = OutcomeError
 		log.Error("node run processing failed; lease will expire and the sweeper recovers it", "err", err)
+	}
+	if st.outcome != "" {
+		w.engine.obs.NodeRun(st.nodeType, st.outcome, st.duration)
 	}
 }
 
-func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger) error {
+func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger, st *runStats) error {
 	rc, err := w.engine.store.LoadRunContext(ctx, c)
 	if err != nil {
 		return err
@@ -148,6 +165,7 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger) e
 	if !ok {
 		return fmt.Errorf("runner: node %q not in graph", c.NodeID)
 	}
+	st.nodeType = node.Type.String()
 	impl, ok := w.engine.registry.Node(node.Type)
 	if !ok {
 		return fmt.Errorf("runner: node type %s not installed", node.Type)
@@ -171,40 +189,53 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger) e
 	start := time.Now()
 	execErr := safeExecute(runCtx, impl, in, out)
 	cancelRun()
-	log.Debug("node executed", "duration", time.Since(start), "err", execErr)
+	st.duration = time.Since(start)
+	log.Debug("node executed", "duration", st.duration, "err", execErr)
+	m := &store.RunMetrics{DurationMs: st.duration.Milliseconds()}
+	for _, items := range in.ports {
+		m.ItemsIn += len(items)
+	}
+	fail := func(err error) error { return w.handleError(ctx, c, node, int(rc.Run.Attempt), err, &in.redact, m, st) }
 
 	switch {
 	case leaseLost():
 		return store.ErrLeaseLost
 	case cancelled():
-		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Cancelled: true, Error: errorJSON(errors.New("execution cancelled"))}, w.engine.Plan)
+		st.outcome = OutcomeCancelled
+		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Cancelled: true, Error: errorJSON(errors.New("execution cancelled")), Metrics: m}, w.engine.Plan)
 	case execErr != nil:
 		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 			// The node exceeded its timeout: report the cause, allow retries.
 			execErr = sdk.Retryable(context.Cause(runCtx))
 		}
-		return w.handleError(ctx, c, node, int(rc.Run.Attempt), execErr, &in.redact)
+		return fail(execErr)
 	}
 
-	res := store.Result{LoopDone: out.loopDone, State: out.state}
+	res := store.Result{LoopDone: out.loopDone, State: out.state, Metrics: m}
 	for _, port := range slices.Sorted(maps.Keys(out.ports)) {
 		b, err := json.Marshal(out.ports[port])
 		if err != nil {
-			return w.handleError(ctx, c, node, int(rc.Run.Attempt), sdk.Permanent(fmt.Errorf("encode output: %w", err)), &in.redact)
+			return fail(sdk.Permanent(fmt.Errorf("encode output: %w", err)))
 		}
-		res.Outputs = append(res.Outputs, store.Output{Port: port, Items: in.redact.bytes(b), Count: len(out.ports[port])})
+		b = in.redact.bytes(b)
+		res.Outputs = append(res.Outputs, store.Output{Port: port, Items: b, Count: len(out.ports[port])})
+		m.ItemsOut += len(out.ports[port])
+		m.OutputBytes += int64(len(b))
 	}
+	st.outcome = OutcomeSucceeded
 	err = w.engine.store.CompleteNodeRun(ctx, c, res, w.engine.Plan)
 	if errors.Is(err, store.ErrOutputTooLarge) {
-		return w.handleError(ctx, c, node, int(rc.Run.Attempt), sdk.Permanent(err), &in.redact)
+		m.ItemsOut, m.OutputBytes = 0, 0
+		return fail(sdk.Permanent(err))
 	}
 	return err
 }
 
 // handleError applies retry policy, then the node's onError setting for
 // errors that concern the whole run (per-item errors are handled by sdk.PerItem).
-func (w *Worker) handleError(ctx context.Context, c store.Claim, node *graph.Node, attempt int, execErr error, red *redactor) error {
+func (w *Worker) handleError(ctx context.Context, c store.Claim, node *graph.Node, attempt int, execErr error, red *redactor, m *store.RunMetrics, st *runStats) error {
 	if r := node.Def.Settings.Retry; r != nil && sdk.IsRetryable(execErr) && attempt < r.MaxAttempts {
+		st.outcome = OutcomeRetrying
 		return w.engine.store.RetryNodeRun(ctx, c, time.Now().Add(backoff(r, attempt)), red.bytes(errorJSON(execErr)))
 	}
 	item := sdk.ErrorItem(execErr, nil)
@@ -215,9 +246,13 @@ func (w *Worker) handleError(ctx context.Context, c store.Claim, node *graph.Nod
 			port = workflow.PortError
 		}
 		b, _ := json.Marshal([]sdk.Item{item})
-		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Outputs: []store.Output{{Port: port, Items: red.bytes(b), Count: 1}}}, w.engine.Plan)
+		b = red.bytes(b)
+		m.ItemsOut, m.OutputBytes = 1, int64(len(b))
+		st.outcome = OutcomeErrorOutput
+		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Outputs: []store.Output{{Port: port, Items: b, Count: 1}}, Metrics: m}, w.engine.Plan)
 	default:
-		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Failed: true, Error: red.bytes(errorJSON(execErr))}, w.engine.Plan)
+		st.outcome = OutcomeFailed
+		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Failed: true, Error: red.bytes(errorJSON(execErr)), Metrics: m}, w.engine.Plan)
 	}
 }
 
@@ -514,7 +549,8 @@ func (s *Sweeper) Run(ctx context.Context) error {
 			s.log.Error("sweep failed", "err", err)
 		}
 		for _, r := range swept {
-			s.log.Warn("recovered node run with expired lease", "node_run", r.NodeRunID, "execution", r.ExecutionID, "status", r.NewStatus)
+			s.engine.obs.LeaseExpired(string(r.NewStatus))
+			s.log.Warn("recovered node run with expired lease", "tenant_id", r.TenantID, "execution_id", r.ExecutionID, "node_run_id", r.NodeRunID, "status", r.NewStatus)
 		}
 		select {
 		case <-ctx.Done():

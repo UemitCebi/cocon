@@ -20,6 +20,7 @@ import (
 	"cocon.xebi.io/internal/crypto"
 	"cocon.xebi.io/internal/engine/registry"
 	"cocon.xebi.io/internal/engine/runner"
+	"cocon.xebi.io/internal/metrics"
 	"cocon.xebi.io/internal/netguard"
 	"cocon.xebi.io/internal/nodes/codenode"
 	"cocon.xebi.io/internal/nodes/core"
@@ -71,9 +72,14 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 	}
 
 	engine, reg, vault := newEngine(cfg, st, log)
-	apiDeps := api.Deps{DB: st, Auth: auth.NewService(st), Store: st, Engine: engine, Vault: vault, Registry: reg}
+	m := metrics.New(st, 0, log)
+	engine.SetObserver(m)
+	apiDeps := api.Deps{DB: st, Auth: auth.NewService(st), Store: st, Engine: engine, Vault: vault, Registry: reg, HTTP: m}
 
 	g, ctx := errgroup.WithContext(ctx)
+	if cfg.MetricsAddr != "" {
+		g.Go(func() error { return m.Serve(ctx, cfg.MetricsAddr, log) })
+	}
 	if role == "api" || role == "all" {
 		g.Go(func() error { return runHTTP(ctx, cfg, log, apiDeps) })
 	}

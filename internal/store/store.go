@@ -87,7 +87,7 @@ var ErrSchemaOutdated = errors.New("store: database schema is out of date (run `
 // requiredFunctions are the newest database objects the code calls; their
 // presence shows that the schema is new enough. Update with each migration
 // that changes a function signature.
-var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid)", "authenticate_token(bytea)"}
+var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid)", "authenticate_token(bytea)", "queue_stats()"}
 
 // CheckSchema returns ErrSchemaOutdated when migrations are missing, so
 // processes fail at startup instead of logging errors on every claim.

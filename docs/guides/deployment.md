@@ -26,3 +26,16 @@ docker build --build-arg VERSION=$(git describe --tags --always) \
 
 `compose.yaml` wires exactly this order for local use. Probes: `/healthz`
 (liveness), `/readyz` (readiness). Kubernetes/Helm comes later.
+
+## Monitoring
+
+Every `cocon serve` process serves Prometheus metrics at `GET /metrics` on
+`COCON_METRICS_ADDR` (default `127.0.0.1:9464`; Compose publishes it on
+`127.0.0.1:9464`). The endpoint is unauthenticated and its queue gauges name
+tenant IDs: keep it on an internal network. Useful signals
+([metrics module](../architecture/modules/metrics.md)):
+
+- `cocon_queue_oldest_ready_age_seconds` rising: workers cannot keep up (or a tenant hits its cap).
+- `cocon_lease_expiries_total`: workers crashed or were killed mid-run.
+- `rate(cocon_node_run_duration_seconds_count{outcome="failed"}[5m])` by `node_type`: failing integrations.
+- `cocon_queue_stats_up == 0`: the queue statistics query fails.

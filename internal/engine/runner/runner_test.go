@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -85,6 +87,33 @@ func (g gate) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
 	return core.NoOp{}.Execute(ctx, in, out)
 }
 
+// recorder is a runner.Observer that keeps node run outcomes.
+type recorder struct {
+	mu       sync.Mutex
+	outcomes map[string][]string // node type → outcomes
+	claimed  int
+}
+
+func (r *recorder) Claimed(n int, _ time.Duration, _ error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.claimed += n
+}
+
+func (r *recorder) NodeRun(nodeType, outcome string, _ time.Duration) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.outcomes[nodeType] = append(r.outcomes[nodeType], outcome)
+}
+
+func (r *recorder) LeaseExpired(string) {}
+
+func (r *recorder) of(nodeType string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.outcomes[nodeType])
+}
+
 type panicking struct{}
 
 func (panicking) Describe() sdk.Description {
@@ -102,6 +131,7 @@ type env struct {
 	project uuid.UUID
 	flaky   *flaky
 	gate    *atomic.Bool
+	obs     *recorder
 	vault   *credential.Vault
 }
 
@@ -117,7 +147,8 @@ func newEnv(t *testing.T, st *store.Store, workers int, cfg runner.WorkerConfig)
 		t.Fatal(err)
 	}
 	vault := credential.NewVault(st, master, reg)
-	e := &env{t: t, st: st, engine: runner.New(st, reg, vault), flaky: fl, gate: open, vault: vault}
+	e := &env{t: t, st: st, engine: runner.New(st, reg, vault), flaky: fl, gate: open, vault: vault, obs: &recorder{outcomes: map[string][]string{}}}
+	e.engine.SetObserver(e.obs)
 	e.tenant = storetest.Tenant(t, st, fmt.Sprintf("t-%d", time.Now().UnixNano()%1e9))
 	e.project = storetest.Project(t, st, e.tenant, "p")
 
@@ -274,6 +305,28 @@ func TestEndToEnd(t *testing.T) {
 		}
 	})
 
+	t.Run("node run metrics are stored and observed", func(t *testing.T) {
+		w, v := e.deploy(wf(trigger+","+node("s", "core.set@1", `{"fields":{"ok":true}}`, ""), conn("t", "main", "s", "main")))
+		id := e.start(w, v, `[{"a":1},{"a":2}]`)
+		if ex := e.wait(id); ex.Status != "succeeded" {
+			t.Fatalf("status %s", ex.Status)
+		}
+		var m store.RunMetrics
+		if err := json.Unmarshal(e.nodeRun(id, "s").Metrics, &m); err != nil {
+			t.Fatal(err)
+		}
+		if m.ItemsIn != 2 || m.ItemsOut != 2 || m.OutputBytes <= 0 || m.DurationMs < 0 {
+			t.Errorf("metrics %+v", m)
+		}
+		runs, err := e.st.NodeRuns(context.Background(), e.tenant, id)
+		if err != nil || len(runs) != 2 || runs[1].Metrics == nil || *runs[1].Metrics != m {
+			t.Errorf("summary metrics %+v %v", runs, err)
+		}
+		if got := e.obs.of("core.set@1"); !slices.Contains(got, runner.OutcomeSucceeded) {
+			t.Errorf("observed outcomes %v", got)
+		}
+	})
+
 	t.Run("retry with backoff until success", func(t *testing.T) {
 		w, v := e.deploy(wf(trigger+","+node("f", "test.flaky@1", `{"failTimes":2}`,
 			`{"retry":{"maxAttempts":3,"backoff":"fixed","initialDelay":"10ms"}}`), conn("t", "main", "f", "main")))
@@ -283,6 +336,9 @@ func TestEndToEnd(t *testing.T) {
 		}
 		if nr := e.nodeRun(id, "f"); nr.Attempt != 3 {
 			t.Errorf("attempts = %d, want 3", nr.Attempt)
+		}
+		if got := e.obs.of("test.flaky@1"); !slices.Equal(got, []string{runner.OutcomeRetrying, runner.OutcomeRetrying, runner.OutcomeSucceeded}) {
+			t.Errorf("observed outcomes %v", got)
 		}
 	})
 
