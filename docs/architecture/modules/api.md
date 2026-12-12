@@ -50,8 +50,9 @@ Package `cocon.xebi.io/internal/api`.
 | `PUT /v1/workflows/{id}/draft` | replace the draft; `baseRevision` required, 409 `revision_conflict` when stale |
 | `POST /v1/workflows/{id}/publish`, `POST …/rollback` | move the live version (`workflow:publish`); 201 new, 200 unchanged, 422 `invalid_workflow` with issues |
 | `GET /v1/workflows/{id}/versions[/{versionId}]`, `GET …/publications` | version history; publish/rollback history |
+| `GET /v1/workflows/{id}/schemas?version=` | newest inferred output schema per node and port over the last 50 executions (`version`: an ID or `published`) |
 | `POST`/`GET /v1/workflows/{id}/executions` | start (`workflow:run`; `version`: `published` default, `draft`, or an ID; 202 + `Location`) / list (cursor pagination, `status`, `limit` ≤ 200) |
-| `GET /v1/executions/{id}`, `GET …/node-runs/{nodeId}?scope=`, `POST …/cancel` | execution with node runs; node run with attempts and output items; cancel (`execution:cancel`, 409 when finished) |
+| `GET /v1/executions/{id}`, `GET …/node-runs/{nodeId}?scope=`, `POST …/cancel` | execution with node runs; node run with attempts, input references, output items and inferred schemas per port; cancel (`execution:cancel`, 409 when finished) |
 | `POST /v1/executions/{id}/retry` | `{fromNodeId}` → new execution (`mode` `retry`, `retryOf`), 202 + `Location` (`execution:retry`); 400 for triggers, loop body and unknown nodes, 409 `execution_running`. Reused runs are marked `reused` in node run lists |
 | `GET`/`POST /v1/projects/{id}/credentials`, `PATCH`/`DELETE /v1/credentials/{id}` | credentials (`credential:use` to list, `credential:write` to change); secrets are never returned |
 | `GET /v1/credential-types`, `GET /v1/node-types` | installed types |

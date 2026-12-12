@@ -64,6 +64,7 @@ func (h *handlers) routes() []route {
 		{"POST", "/v1/workflows/{id}/publish", h.authed(h.publish)},
 		{"POST", "/v1/workflows/{id}/rollback", h.authed(h.rollback)},
 		{"GET", "/v1/workflows/{id}/versions", h.authed(h.listVersions)},
+		{"GET", "/v1/workflows/{id}/schemas", h.authed(h.listSchemas)},
 		{"GET", "/v1/workflows/{id}/versions/{versionId}", h.authed(h.getVersion)},
 		{"GET", "/v1/workflows/{id}/publications", h.authed(h.listPublications)},
 		{"POST", "/v1/workflows/{id}/executions", h.authed(h.startExecution)},

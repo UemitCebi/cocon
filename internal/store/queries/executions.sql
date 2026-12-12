@@ -43,8 +43,8 @@ INSERT INTO node_runs (id, tenant_id, execution_id, node_id, scope, iteration, s
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 
 -- name: InsertNodeRunOutput :exec
-INSERT INTO node_run_outputs (node_run_id, port, tenant_id, item_count, size_bytes, items)
-VALUES ($1, $2, $3, $4, $5, $6);
+INSERT INTO node_run_outputs (node_run_id, port, tenant_id, item_count, size_bytes, items, schema)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: GetNodeRun :one
 SELECT * FROM node_runs WHERE id = $1;
@@ -124,3 +124,30 @@ FROM node_runs nr
 WHERE nr.execution_id = sqlc.arg('original_id')
   AND nr.status IN ('succeeded', 'skipped')
   AND nr.node_id = ANY(sqlc.arg('node_ids')::text[]);
+
+-- name: NodeRunOutputSchemas :many
+-- Inferred schema per port of one node run (following output_source).
+SELECT o.port, o.schema
+FROM node_runs nr
+JOIN node_run_outputs o ON (o.node_run_id = nr.id OR o.node_run_id = nr.output_source)
+WHERE nr.execution_id = $1 AND nr.node_id = $2 AND nr.scope = $3 AND o.schema IS NOT NULL
+ORDER BY o.port;
+
+-- name: LatestOutputSchemas :many
+-- The newest inferred schema per node and port among the workflow's last
+-- window executions (optionally of one version). Bounded: older executions
+-- are not read, so nodes that only ran long ago have no schema here.
+WITH recent AS (
+    SELECT e.id, e.version_id FROM executions e
+    WHERE e.workflow_id = sqlc.arg('workflow_id')
+      AND (sqlc.narg('version_id')::text IS NULL OR e.version_id = sqlc.narg('version_id'))
+    ORDER BY e.id DESC
+    LIMIT sqlc.arg('window')
+)
+SELECT DISTINCT ON (nr.node_id, o.port)
+       nr.node_id, o.port, o.schema, nr.execution_id, r.version_id, nr.finished_at
+FROM recent r
+JOIN node_runs nr ON nr.execution_id = r.id
+JOIN node_run_outputs o ON (o.node_run_id = nr.id OR o.node_run_id = nr.output_source)
+WHERE nr.status = 'succeeded' AND o.schema IS NOT NULL
+ORDER BY nr.node_id, o.port, nr.finished_at DESC, nr.id DESC;

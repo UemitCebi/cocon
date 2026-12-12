@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -219,4 +220,53 @@ func DraftDefinition(w sqlcgen.Workflow) (*workflow.Definition, error) {
 		return nil, fmt.Errorf("store: workflow %s has no draft", w.ID)
 	}
 	return workflow.Parse(json.RawMessage(w.Draft))
+}
+
+// SchemaWindow is how many recent executions LatestSchemas reads.
+const SchemaWindow = 50
+
+// PortSchema is the newest inferred schema of a node's output port.
+type PortSchema struct {
+	NodeID      string          `json:"nodeId"`
+	Port        string          `json:"port"`
+	Schema      json.RawMessage `json:"schema"`
+	ExecutionID uuid.UUID       `json:"executionId"`
+	VersionID   string          `json:"versionId"`
+	ObservedAt  time.Time       `json:"observedAt"`
+}
+
+// LatestSchemas returns the newest inferred schema per node and port among
+// the workflow's last SchemaWindow executions; versionID "" means any version.
+func (s *Store) LatestSchemas(ctx context.Context, tenantID, workflowID uuid.UUID, versionID string) ([]PortSchema, error) {
+	var rows []sqlcgen.LatestOutputSchemasRow
+	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) (err error) {
+		rows, err = q.LatestOutputSchemas(ctx, sqlcgen.LatestOutputSchemasParams{
+			WorkflowID: workflowID, VersionID: optText(versionID), Window: SchemaWindow})
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: latest schemas: %w", err)
+	}
+	out := make([]PortSchema, len(rows))
+	for i, r := range rows {
+		out[i] = PortSchema{NodeID: r.NodeID, Port: r.Port, Schema: r.Schema, ExecutionID: r.ExecutionID, VersionID: r.VersionID, ObservedAt: r.FinishedAt.Time}
+	}
+	return out, nil
+}
+
+// OutputSchemas returns the inferred schema per port of one node run.
+func (s *Store) OutputSchemas(ctx context.Context, tenantID, executionID uuid.UUID, nodeID, scope string) (map[string]json.RawMessage, error) {
+	var rows []sqlcgen.NodeRunOutputSchemasRow
+	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) (err error) {
+		rows, err = q.NodeRunOutputSchemas(ctx, sqlcgen.NodeRunOutputSchemasParams{ExecutionID: executionID, NodeID: nodeID, Scope: scope})
+		return err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: output schemas: %w", err)
+	}
+	out := make(map[string]json.RawMessage, len(rows))
+	for _, r := range rows {
+		out[r.Port] = r.Schema
+	}
+	return out, nil
 }

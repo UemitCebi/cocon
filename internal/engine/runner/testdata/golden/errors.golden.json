@@ -11,6 +11,27 @@
             }
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "error"
+          ],
+          "properties": {
+            "error": {
+              "type": "object",
+              "required": [
+                "message"
+              ],
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "lenient": {
@@ -23,6 +44,27 @@
             }
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "error"
+          ],
+          "properties": {
+            "error": {
+              "type": "object",
+              "required": [
+                "message"
+              ],
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "ok": {
@@ -35,6 +77,27 @@
             "valid": true
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "email",
+            "id",
+            "valid"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "email": {
+              "type": "string"
+            },
+            "valid": {
+              "type": "boolean"
+            }
+          }
+        }
       }
     },
     "report": {
@@ -48,6 +111,31 @@
             "reported": true
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "error",
+            "reported"
+          ],
+          "properties": {
+            "error": {
+              "type": "object",
+              "required": [
+                "message"
+              ],
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              }
+            },
+            "reported": {
+              "type": "boolean"
+            }
+          }
+        }
       }
     },
     "t": {
@@ -62,6 +150,22 @@
             "id": 2
           }
         ]
+      },
+      "schemas": {
+        "main": {
+          "type": "object",
+          "required": [
+            "id"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "email": {
+              "type": "string"
+            }
+          }
+        }
       }
     },
     "validate": {
@@ -81,6 +185,46 @@
             "valid": true
           }
         ]
+      },
+      "schemas": {
+        "error": {
+          "type": "object",
+          "required": [
+            "error"
+          ],
+          "properties": {
+            "error": {
+              "type": "object",
+              "required": [
+                "message"
+              ],
+              "properties": {
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "main": {
+          "type": "object",
+          "required": [
+            "email",
+            "id",
+            "valid"
+          ],
+          "properties": {
+            "id": {
+              "type": "integer"
+            },
+            "email": {
+              "type": "string"
+            },
+            "valid": {
+              "type": "boolean"
+            }
+          }
+        }
       }
     }
   }

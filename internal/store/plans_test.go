@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -35,7 +36,7 @@ func TestOutputQueriesUseIndexes(t *testing.T) {
 	for _, block := range strings.Split(string(src), "-- name: ")[1:] {
 		name := strings.Fields(block)[0]
 		body := block[strings.Index(block, "\n")+1:]
-		if !strings.Contains(body, "node_run_outputs") || !strings.HasPrefix(strings.TrimSpace(stripComments(body)), "SELECT") {
+		if !strings.Contains(body, "node_run_outputs") || !isRead(stripComments(body)) {
 			continue
 		}
 		checked++
@@ -52,7 +53,7 @@ func TestOutputQueriesUseIndexes(t *testing.T) {
 				t.Fatal(err)
 			}
 			// Raw protocol: pgx would treat the $n placeholders as arguments.
-			res, err := tx.Conn().PgConn().Exec(ctx, "EXPLAIN (GENERIC_PLAN, COSTS OFF) "+strings.TrimSuffix(strings.TrimSpace(body), ";")).ReadAll()
+			res, err := tx.Conn().PgConn().Exec(ctx, "EXPLAIN (GENERIC_PLAN, COSTS OFF) "+placeholders(strings.TrimSuffix(strings.TrimSpace(body), ";"))).ReadAll()
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -70,8 +71,8 @@ func TestOutputQueriesUseIndexes(t *testing.T) {
 			}
 		})
 	}
-	if checked < 3 {
-		t.Fatalf("checked %d queries, expected at least 3 (parser out of date?)", checked)
+	if checked < 5 {
+		t.Fatalf("checked %d queries, expected at least 5 (parser out of date?)", checked)
 	}
 }
 
@@ -85,4 +86,31 @@ func stripComments(sql string) string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+func isRead(sql string) bool {
+	sql = strings.TrimSpace(sql)
+	return strings.HasPrefix(sql, "SELECT") || strings.HasPrefix(sql, "WITH")
+}
+
+var sqlcMacro = regexp.MustCompile(`sqlc\.n?arg\('(\w+)'\)`)
+
+// placeholders replaces sqlc.arg('x') / sqlc.narg('x') with numbered
+// parameters after the highest $n already used, as sqlc does.
+func placeholders(sql string) string {
+	next := 0
+	for _, m := range regexp.MustCompile(`\$(\d+)`).FindAllStringSubmatch(sql, -1) {
+		if n, _ := strconv.Atoi(m[1]); n > next {
+			next = n
+		}
+	}
+	nums := map[string]int{}
+	return sqlcMacro.ReplaceAllStringFunc(sql, func(m string) string {
+		name := sqlcMacro.FindStringSubmatch(m)[1]
+		if nums[name] == 0 {
+			next++
+			nums[name] = next
+		}
+		return "$" + strconv.Itoa(nums[name])
+	})
 }

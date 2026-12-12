@@ -20,7 +20,7 @@ var update = flag.Bool("update", false, "rewrite testdata/golden/*.golden.json f
 
 // goldenRun is what a golden file records about an execution: its status and,
 // per node run (node ID, plus "@scope" inside loops), the status, error
-// message and output items per port.
+// message, output items and inferred schema per port.
 type goldenRun struct {
 	Status string                `json:"status"`
 	Nodes  map[string]goldenNode `json:"nodes"`
@@ -30,6 +30,7 @@ type goldenNode struct {
 	Status  string                     `json:"status"`
 	Error   string                     `json:"error,omitempty"`
 	Outputs map[string]json.RawMessage `json:"outputs,omitempty"`
+	Schemas map[string]json.RawMessage `json:"schemas,omitempty"`
 }
 
 // TestGolden runs every testdata/golden/<name>.workflow.json with
@@ -84,6 +85,9 @@ func TestGolden(t *testing.T) {
 						t.Fatal(err)
 					}
 					n.Outputs[port] = itemJSON(t, raw)
+				}
+				if n.Schemas, err = st.OutputSchemas(context.Background(), e.tenant, id, r.NodeID, r.Scope); err != nil {
+					t.Fatal(err)
 				}
 				got.Nodes[key] = n
 			}

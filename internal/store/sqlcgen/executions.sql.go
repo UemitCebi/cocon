@@ -269,7 +269,7 @@ func (q *Queries) GetNodeRunByKey(ctx context.Context, arg GetNodeRunByKeyParams
 }
 
 const getNodeRunOutput = `-- name: GetNodeRunOutput :one
-SELECT o.node_run_id, o.port, o.tenant_id, o.item_count, o.size_bytes, o.items FROM node_runs nr
+SELECT o.node_run_id, o.port, o.tenant_id, o.item_count, o.size_bytes, o.items, o.schema FROM node_runs nr
 JOIN node_run_outputs o ON (o.node_run_id = nr.id OR o.node_run_id = nr.output_source)
 WHERE nr.execution_id = $1 AND nr.node_id = $2 AND nr.scope = $3 AND o.port = $4
 `
@@ -297,6 +297,7 @@ func (q *Queries) GetNodeRunOutput(ctx context.Context, arg GetNodeRunOutputPara
 		&i.ItemCount,
 		&i.SizeBytes,
 		&i.Items,
+		&i.Schema,
 	)
 	return i, err
 }
@@ -392,8 +393,8 @@ func (q *Queries) InsertNodeRun(ctx context.Context, arg InsertNodeRunParams) er
 }
 
 const insertNodeRunOutput = `-- name: InsertNodeRunOutput :exec
-INSERT INTO node_run_outputs (node_run_id, port, tenant_id, item_count, size_bytes, items)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO node_run_outputs (node_run_id, port, tenant_id, item_count, size_bytes, items, schema)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertNodeRunOutputParams struct {
@@ -403,6 +404,7 @@ type InsertNodeRunOutputParams struct {
 	ItemCount int32     `json:"item_count"`
 	SizeBytes int32     `json:"size_bytes"`
 	Items     []byte    `json:"items"`
+	Schema    []byte    `json:"schema"`
 }
 
 func (q *Queries) InsertNodeRunOutput(ctx context.Context, arg InsertNodeRunOutputParams) error {
@@ -413,6 +415,7 @@ func (q *Queries) InsertNodeRunOutput(ctx context.Context, arg InsertNodeRunOutp
 		arg.ItemCount,
 		arg.SizeBytes,
 		arg.Items,
+		arg.Schema,
 	)
 	return err
 }
@@ -479,6 +482,68 @@ func (q *Queries) InsertWorkflowVersion(ctx context.Context, arg InsertWorkflowV
 		arg.AuthorID,
 	)
 	return err
+}
+
+const latestOutputSchemas = `-- name: LatestOutputSchemas :many
+WITH recent AS (
+    SELECT e.id, e.version_id FROM executions e
+    WHERE e.workflow_id = $1
+      AND ($2::text IS NULL OR e.version_id = $2)
+    ORDER BY e.id DESC
+    LIMIT $3
+)
+SELECT DISTINCT ON (nr.node_id, o.port)
+       nr.node_id, o.port, o.schema, nr.execution_id, r.version_id, nr.finished_at
+FROM recent r
+JOIN node_runs nr ON nr.execution_id = r.id
+JOIN node_run_outputs o ON (o.node_run_id = nr.id OR o.node_run_id = nr.output_source)
+WHERE nr.status = 'succeeded' AND o.schema IS NOT NULL
+ORDER BY nr.node_id, o.port, nr.finished_at DESC, nr.id DESC
+`
+
+type LatestOutputSchemasParams struct {
+	WorkflowID uuid.UUID   `json:"workflow_id"`
+	VersionID  pgtype.Text `json:"version_id"`
+	Window     int32       `json:"window"`
+}
+
+type LatestOutputSchemasRow struct {
+	NodeID      string             `json:"node_id"`
+	Port        string             `json:"port"`
+	Schema      []byte             `json:"schema"`
+	ExecutionID uuid.UUID          `json:"execution_id"`
+	VersionID   string             `json:"version_id"`
+	FinishedAt  pgtype.Timestamptz `json:"finished_at"`
+}
+
+// The newest inferred schema per node and port among the workflow's last
+// window executions (optionally of one version). Bounded: older executions
+// are not read, so nodes that only ran long ago have no schema here.
+func (q *Queries) LatestOutputSchemas(ctx context.Context, arg LatestOutputSchemasParams) ([]LatestOutputSchemasRow, error) {
+	rows, err := q.db.Query(ctx, latestOutputSchemas, arg.WorkflowID, arg.VersionID, arg.Window)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LatestOutputSchemasRow
+	for rows.Next() {
+		var i LatestOutputSchemasRow
+		if err := rows.Scan(
+			&i.NodeID,
+			&i.Port,
+			&i.Schema,
+			&i.ExecutionID,
+			&i.VersionID,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listNodeRuns = `-- name: ListNodeRuns :many
@@ -615,6 +680,46 @@ func (q *Queries) LockExecution(ctx context.Context, id uuid.UUID) (LockExecutio
 		&i.CancelRequestedAt,
 	)
 	return i, err
+}
+
+const nodeRunOutputSchemas = `-- name: NodeRunOutputSchemas :many
+SELECT o.port, o.schema
+FROM node_runs nr
+JOIN node_run_outputs o ON (o.node_run_id = nr.id OR o.node_run_id = nr.output_source)
+WHERE nr.execution_id = $1 AND nr.node_id = $2 AND nr.scope = $3 AND o.schema IS NOT NULL
+ORDER BY o.port
+`
+
+type NodeRunOutputSchemasParams struct {
+	ExecutionID uuid.UUID `json:"execution_id"`
+	NodeID      string    `json:"node_id"`
+	Scope       string    `json:"scope"`
+}
+
+type NodeRunOutputSchemasRow struct {
+	Port   string `json:"port"`
+	Schema []byte `json:"schema"`
+}
+
+// Inferred schema per port of one node run (following output_source).
+func (q *Queries) NodeRunOutputSchemas(ctx context.Context, arg NodeRunOutputSchemasParams) ([]NodeRunOutputSchemasRow, error) {
+	rows, err := q.db.Query(ctx, nodeRunOutputSchemas, arg.ExecutionID, arg.NodeID, arg.Scope)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NodeRunOutputSchemasRow
+	for rows.Next() {
+		var i NodeRunOutputSchemasRow
+		if err := rows.Scan(&i.Port, &i.Schema); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const requestCancel = `-- name: RequestCancel :execrows

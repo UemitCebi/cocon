@@ -21,6 +21,7 @@ Package `cocon.xebi.io/internal/engine/runner`.
 
 - `engine.go` — `Engine` (`New`, `Graph` cache, `Plan`, `Start`, `Cancel`, `Retry`), trigger selection and input → items, `Downstream` (a node and everything reachable from it, loop bodies included).
 - `worker.go` — `Worker`, `WorkerConfig`, heartbeat, retry/backoff, `onError`, `Sweeper`, the `sdk.Input`/`sdk.Output` adapters.
+- `schemas.go` — `inferSchema`: JSON Schema of every stored output and of the trigger's input ([schema](schema.md)); failures only skip the schema.
 - `spans.go` — OpenTelemetry spans: `execution.start` (Start, Retry; its context is stored as the execution's traceparent) and one `node <type>` span per attempt, child of the stored context ([tracing](tracing.md)).
 - `observer.go` — `Observer` (`Claimed`, `NodeRun`, `LeaseExpired`), the `Outcome*` constants, `Engine.SetObserver` (no-op by default; `internal/metrics` implements it).
 - `items.go` — item decoding with exact numbers.
