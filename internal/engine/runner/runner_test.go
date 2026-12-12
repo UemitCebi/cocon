@@ -72,6 +72,19 @@ func (block) Execute(ctx context.Context, _ sdk.Input, _ sdk.Output) error {
 	return ctx.Err()
 }
 
+// gate fails permanently while open is false: a "bug" a test can fix.
+type gate struct{ open *atomic.Bool }
+
+func (gate) Describe() sdk.Description {
+	return sdk.Description{Type: "test.gate", Version: 1, Inputs: mainPort, Outputs: mainPort, Idempotent: true}
+}
+func (g gate) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
+	if !g.open.Load() {
+		return sdk.Permanent(errors.New("gate closed"))
+	}
+	return core.NoOp{}.Execute(ctx, in, out)
+}
+
 type panicking struct{}
 
 func (panicking) Describe() sdk.Description {
@@ -88,21 +101,23 @@ type env struct {
 	tenant  uuid.UUID
 	project uuid.UUID
 	flaky   *flaky
+	gate    *atomic.Bool
 	vault   *credential.Vault
 }
 
 func newEnv(t *testing.T, st *store.Store, workers int, cfg runner.WorkerConfig) *env {
 	t.Helper()
 	fl := &flaky{}
+	open := &atomic.Bool{}
 	loopback := netguard.NewClient(netguard.Policy{Allowed: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}, netguard.Options{})
-	reg := registry.New().Register(core.All()...).Register(fl, failing{}, block{}, panicking{}, httpnode.New(loopback), codenode.New()).
+	reg := registry.New().Register(core.All()...).Register(fl, failing{}, gate{open}, block{}, panicking{}, httpnode.New(loopback), codenode.New()).
 		RegisterCredentialTypes(httpnode.CredentialTypes()...)
 	master, err := crypto.ParseMasterKey("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
 	if err != nil {
 		t.Fatal(err)
 	}
 	vault := credential.NewVault(st, master, reg)
-	e := &env{t: t, st: st, engine: runner.New(st, reg, vault), flaky: fl, vault: vault}
+	e := &env{t: t, st: st, engine: runner.New(st, reg, vault), flaky: fl, gate: open, vault: vault}
 	e.tenant = storetest.Tenant(t, st, fmt.Sprintf("t-%d", time.Now().UnixNano()%1e9))
 	e.project = storetest.Project(t, st, e.tenant, "p")
 
@@ -485,6 +500,129 @@ func TestCrashRecoveryAndConcurrency(t *testing.T) {
 			if out := e.output(id, "m", "main"); len(out) != 2 {
 				t.Fatalf("merge emitted %d items", len(out))
 			}
+		}
+	})
+}
+
+func TestRetryFromNode(t *testing.T) {
+	st := storetest.Setup(t)
+	e := newEnv(t, st, 2, runner.WorkerConfig{Lease: time.Second, PollInterval: 100 * time.Millisecond})
+	ctx := context.Background()
+
+	// t → a (set) → g (gate) → c (set); t → b (set): b is independent of g.
+	w, v := e.deploy(wf(strings.Join([]string{trigger,
+		node("a", "core.set@1", `{"fields":{"a":1}}`, ""), node("g", "test.gate@1", "", ""),
+		node("c", "core.set@1", `{"fields":{"c":1}}`, ""), node("b", "core.set@1", `{"fields":{"b":1}}`, "")}, ","),
+		strings.Join([]string{conn("t", "main", "a", "main"), conn("a", "main", "g", "main"),
+			conn("g", "main", "c", "main"), conn("t", "main", "b", "main")}, ",")))
+	copied := func(id uuid.UUID, nodeID string) bool {
+		t.Helper()
+		return e.nodeRun(id, nodeID).OutputSource.Valid
+	}
+
+	e.gate.Store(false)
+	orig := e.start(w, v, `{"x":1}`)
+	if ex := e.wait(orig); ex.Status != "failed" {
+		t.Fatalf("original: status %s", ex.Status)
+	}
+
+	t.Run("a running execution cannot be retried", func(t *testing.T) {
+		bw, bv := e.deploy(wf(trigger+","+node("blk", "test.block@1", "", ""), conn("t", "main", "blk", "main")))
+		id := e.start(bw, bv, `{}`)
+		if _, err := e.engine.Retry(ctx, e.tenant, id, "blk"); !errors.Is(err, store.ErrExecutionRunning) {
+			t.Errorf("err = %v, want ErrExecutionRunning", err)
+		}
+		if err := e.engine.Cancel(ctx, e.tenant, id); err != nil {
+			t.Fatal(err)
+		}
+		e.wait(id)
+	})
+
+	t.Run("triggers and unknown nodes are rejected", func(t *testing.T) {
+		for _, n := range []string{"t", "nope"} {
+			if _, err := e.engine.Retry(ctx, e.tenant, orig, n); !errors.Is(err, runner.ErrRetryNode) {
+				t.Errorf("%s: err = %v, want ErrRetryNode", n, err)
+			}
+		}
+	})
+
+	var retry uuid.UUID
+	t.Run("retry from the failed node after the fix", func(t *testing.T) {
+		e.gate.Store(true)
+		var err error
+		if retry, err = e.engine.Retry(ctx, e.tenant, orig, "g"); err != nil {
+			t.Fatal(err)
+		}
+		ex := e.wait(retry)
+		if ex.Status != "succeeded" || ex.Mode != "retry" || ex.RetryOf.Bytes != orig || ex.VersionID != v {
+			t.Fatalf("retry: status %s mode %s retryOf %v version %s", ex.Status, ex.Mode, ex.RetryOf, ex.VersionID)
+		}
+		for n, want := range map[string]bool{"t": true, "a": true, "b": true, "g": false, "c": false} {
+			if got := copied(retry, n); got != want {
+				t.Errorf("%s copied = %v, want %v", n, got, want)
+			}
+		}
+		if src := e.nodeRun(retry, "a").OutputSource.Bytes; src != e.nodeRun(orig, "a").ID {
+			t.Errorf("a output_source %v does not point at the original run", src)
+		}
+		if out := e.output(retry, "c", "main"); len(out) != 1 || out[0]["a"] == nil || out[0]["c"] == nil || out[0]["x"] == nil {
+			t.Errorf("c emitted %v", out)
+		}
+		if out := e.output(retry, "b", "main"); len(out) != 1 || out[0]["b"] == nil {
+			t.Errorf("copied b output %v", out)
+		}
+		if ex, _ := e.st.Execution(ctx, e.tenant, orig); ex.Status != "failed" {
+			t.Errorf("original changed to %s", ex.Status)
+		}
+	})
+
+	t.Run("retry of a retry points at the first outputs", func(t *testing.T) {
+		again, err := e.engine.Retry(ctx, e.tenant, retry, "c")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ex := e.wait(again); ex.Status != "succeeded" {
+			t.Fatalf("status %s", ex.Status)
+		}
+		if src := e.nodeRun(again, "a").OutputSource.Bytes; src != e.nodeRun(orig, "a").ID {
+			t.Errorf("a output_source %v, want the run of the first execution", src)
+		}
+		if src := e.nodeRun(again, "g").OutputSource.Bytes; src != e.nodeRun(retry, "g").ID {
+			t.Errorf("g output_source %v, want the run of the retry", src)
+		}
+		if copied(again, "c") {
+			t.Error("c was copied instead of rerun")
+		}
+	})
+
+	t.Run("loops: retry from the loop node, not from its body", func(t *testing.T) {
+		lw, lv := e.deploy(wf(strings.Join([]string{trigger,
+			node("split", "core.splitOut@1", `{"field":"orders"}`, ""),
+			node("loop", "core.loop@1", `{"batchSize":1}`, ""),
+			node("mark", "core.set@1", `{"fields":{"processed":true}}`, ""),
+			node("agg", "core.aggregate@1", `{"field":"orders"}`, "")}, ","),
+			strings.Join([]string{conn("t", "main", "split", "main"), conn("split", "main", "loop", "main"),
+				conn("loop", "loop", "mark", "main"), conn("mark", "main", "loop", "continue"),
+				conn("loop", "done", "agg", "main")}, ",")))
+		id := e.start(lw, lv, `{"orders":[{"id":1},{"id":2}]}`)
+		if ex := e.wait(id); ex.Status != "succeeded" {
+			t.Fatalf("status %s", ex.Status)
+		}
+		if _, err := e.engine.Retry(ctx, e.tenant, id, "mark"); !errors.Is(err, runner.ErrRetryNode) {
+			t.Errorf("body node: err = %v, want ErrRetryNode", err)
+		}
+		r, err := e.engine.Retry(ctx, e.tenant, id, "loop")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ex := e.wait(r); ex.Status != "succeeded" {
+			t.Fatalf("retry status %s", ex.Status)
+		}
+		if out := e.output(r, "agg", "main"); len(out) != 1 || len(out[0]["orders"].([]any)) != 2 {
+			t.Errorf("agg emitted %v", out)
+		}
+		if !copied(r, "split") || copied(r, "agg") {
+			t.Error("split must be copied, agg rerun")
 		}
 	})
 }

@@ -387,3 +387,43 @@ func nullJSON(b json.RawMessage) []byte {
 	}
 	return b
 }
+
+// ErrExecutionRunning reports an operation that needs a finished execution.
+var ErrExecutionRunning = errors.New("store: execution is still running")
+
+// RetryParams creates a retry of a finished execution.
+type RetryParams struct {
+	TenantID   uuid.UUID
+	OriginalID uuid.UUID
+	RetryID    uuid.UUID
+	// KeepNodes are the nodes whose succeeded and skipped runs are carried
+	// over (all nodes that are not downstream of the retried node).
+	KeepNodes []string
+}
+
+// RetryExecution creates execution RetryID (mode retry, same version and
+// vars, retry_of OriginalID), carries over the kept runs by reference and
+// plans the rest, in one transaction.
+func (s *Store) RetryExecution(ctx context.Context, p RetryParams, plan PlanFunc) error {
+	return s.InTenant(ctx, p.TenantID, func(q *sqlcgen.Queries) error {
+		orig, err := q.LockExecution(ctx, p.OriginalID)
+		if err != nil {
+			return notFound(err)
+		}
+		if orig.Status == "running" {
+			return ErrExecutionRunning
+		}
+		ex, err := q.GetExecution(ctx, p.OriginalID)
+		if err != nil {
+			return err
+		}
+		if err := q.InsertRetryExecution(ctx, sqlcgen.InsertRetryExecutionParams{ID: p.RetryID, TenantID: p.TenantID,
+			WorkflowID: ex.WorkflowID, VersionID: ex.VersionID, Vars: ex.Vars, RetryOf: pgUUID(p.OriginalID)}); err != nil {
+			return fmt.Errorf("store: insert retry execution: %w", err)
+		}
+		if _, err := q.CopyNodeRuns(ctx, sqlcgen.CopyNodeRunsParams{RetryID: p.RetryID, OriginalID: p.OriginalID, NodeIds: p.KeepNodes}); err != nil {
+			return fmt.Errorf("store: copy node runs: %w", err)
+		}
+		return replan(ctx, q, p.RetryID, plan)
+	})
+}
