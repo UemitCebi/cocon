@@ -23,9 +23,12 @@ type Config struct {
 	// schema owner. Defaults to DatabaseURL.
 	MigrationDatabaseURL string
 	HTTPAddr             string
-	LogLevel             slog.Level
-	LogFormat            string // "json" or "text"
-	ShutdownTimeout      time.Duration
+	// MetricsAddr serves GET /metrics (Prometheus); empty disables it
+	// (COCON_METRICS_ADDR=off).
+	MetricsAddr     string
+	LogLevel        slog.Level
+	LogFormat       string // "json" or "text"
+	ShutdownTimeout time.Duration
 	// DatabaseMaxConns is the pool size; 0 means worker concurrency + 8.
 	DatabaseMaxConns int
 	// MasterKey (base64, 32 bytes) wraps the tenant keys that encrypt
@@ -46,6 +49,7 @@ func Load(getenv func(string) string) (Config, error) {
 		DatabaseURL:          getenv("COCON_DATABASE_URL"),
 		MigrationDatabaseURL: getenv("COCON_MIGRATION_DATABASE_URL"),
 		HTTPAddr:             orDefault(getenv("COCON_HTTP_ADDR"), ":8080"),
+		MetricsAddr:          orDefault(getenv("COCON_METRICS_ADDR"), "127.0.0.1:9464"),
 		LogFormat:            strings.ToLower(orDefault(getenv("COCON_LOG_FORMAT"), "json")),
 		ShutdownTimeout:      30 * time.Second,
 		WorkerID:             getenv("COCON_WORKER_ID"),
@@ -55,6 +59,9 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	var errs []error
 
+	if strings.EqualFold(cfg.MetricsAddr, "off") {
+		cfg.MetricsAddr = ""
+	}
 	if cfg.DatabaseURL == "" {
 		errs = append(errs, errors.New("COCON_DATABASE_URL is required"))
 	}

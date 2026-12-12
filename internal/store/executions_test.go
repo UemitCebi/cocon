@@ -400,3 +400,30 @@ func TestClaimFairnessAndConcurrency(t *testing.T) {
 		}
 	})
 }
+
+func TestQueueStats(t *testing.T) {
+	st := setup(t)
+	ctx := context.Background()
+	f := newFixture(t, st, "qstats", []string{"t:trigger", "x:set"}, "t.main>x.main")
+	other := newFixture(t, st, "qstats-other", []string{"t:trigger", "x:set"}, "t.main>x.main")
+	f.start(t, 1)
+	f.start(t, 1)
+	other.start(t, 1)
+	if c, err := st.ClaimNodeRuns(ctx, "w", 1, time.Minute, 100, f.tenant); err != nil || len(c) != 1 {
+		t.Fatalf("claim: %v %v", c, err)
+	}
+	stats, err := st.QueueStats(ctx) // as cocon_app, without a tenant: sees all tenants
+	if err != nil {
+		t.Fatal(err)
+	}
+	byTenant := map[uuid.UUID]store.QueueStat{}
+	for _, s := range stats {
+		byTenant[s.TenantID] = s
+	}
+	if s := byTenant[f.tenant]; s.Ready != 1 || s.Running != 1 || s.Delayed != 0 || s.OldestReadySeconds < 0 {
+		t.Errorf("tenant stats %+v", s)
+	}
+	if s := byTenant[other.tenant]; s.Ready != 1 || s.Running != 0 {
+		t.Errorf("other tenant stats %+v", s)
+	}
+}

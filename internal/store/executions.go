@@ -140,6 +140,16 @@ type Result struct {
 	Outputs   []Output
 	LoopDone  bool            // Loop nodes: emitted on done
 	State     json.RawMessage // node-private durable state (Loop cursor)
+	Metrics   *RunMetrics     // measurements of the attempt (optional)
+}
+
+// RunMetrics are the measurements stored with a completed node run
+// (node_runs.metrics, ENGINE.md §10).
+type RunMetrics struct {
+	ItemsIn     int   `json:"itemsIn"`
+	ItemsOut    int   `json:"itemsOut"`
+	OutputBytes int64 `json:"outputBytes"`
+	DurationMs  int64 `json:"durationMs"`
 }
 
 // CompleteNodeRun stores the result and plans the next steps in one
@@ -161,7 +171,7 @@ func (s *Store) CompleteNodeRun(ctx context.Context, c Claim, r Result, plan Pla
 		}
 		n, err := q.CompleteNodeRun(ctx, sqlcgen.CompleteNodeRunParams{
 			ID: c.NodeRunID, LeaseToken: pgUUID(c.LeaseToken), Status: string(status),
-			LoopDone: r.LoopDone, State: nullJSON(r.State), Error: nullJSON(r.Error),
+			LoopDone: r.LoopDone, State: nullJSON(r.State), Error: nullJSON(r.Error), Metrics: metricsJSON(r.Metrics),
 		})
 		if err != nil {
 			return fmt.Errorf("store: complete node run: %w", err)
@@ -426,4 +436,39 @@ func (s *Store) RetryExecution(ctx context.Context, p RetryParams, plan PlanFunc
 		}
 		return replan(ctx, q, p.RetryID, plan)
 	})
+}
+
+func metricsJSON(m *RunMetrics) []byte {
+	if m == nil {
+		return nil
+	}
+	b, _ := json.Marshal(m) // plain struct: cannot fail
+	return b
+}
+
+// QueueStat is the queue of one tenant (queue_stats()).
+type QueueStat struct {
+	TenantID           uuid.UUID
+	Ready              int64 // queued and due
+	Delayed            int64 // queued with a future available_at (retry backoff)
+	Running            int64
+	OldestReadySeconds float64 // age of the oldest due run
+}
+
+// QueueStats returns the queue per tenant with queued or running runs.
+// It reads across tenants (queue_stats() bypasses RLS) and returns counts only.
+func (s *Store) QueueStats(ctx context.Context) ([]QueueStat, error) {
+	rows, err := s.pool.Query(ctx, "SELECT tenant_id, ready, delayed, running, oldest_ready_seconds FROM queue_stats()")
+	if err != nil {
+		return nil, fmt.Errorf("store: queue stats: %w", err)
+	}
+	stats, err := pgx.CollectRows(rows, func(r pgx.CollectableRow) (QueueStat, error) {
+		var q QueueStat
+		err := r.Scan(&q.TenantID, &q.Ready, &q.Delayed, &q.Running, &q.OldestReadySeconds)
+		return q, err
+	})
+	if err != nil {
+		return nil, fmt.Errorf("store: queue stats: %w", err)
+	}
+	return stats, nil
 }

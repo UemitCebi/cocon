@@ -986,6 +986,15 @@ components:
         finishedAt: { type: string, format: date-time }
         itemCounts: { type: object, additionalProperties: { type: integer } }
         reused: { type: boolean, description: "Carried over from an earlier execution by a retry (its outputs are those of the earlier run)" }
+        metrics:
+          type: object
+          description: Measurements of the last attempt (absent for runs that did not complete)
+          required: [itemsIn, itemsOut, outputBytes, durationMs]
+          properties:
+            itemsIn: { type: integer }
+            itemsOut: { type: integer }
+            outputBytes: { type: integer, format: int64 }
+            durationMs: { type: integer, format: int64, description: Time spent in node code }
     NodeRun:
       allOf:
         - $ref: "#/components/schemas/NodeRunSummary"

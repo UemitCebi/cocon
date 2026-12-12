@@ -29,6 +29,7 @@ humans can use the map below.
 - [engine/registry module](architecture/modules/engine-registry.md) — Installed node types — registration at startup, lookup by type@version for validation and execution, descriptions for the API.
 - [engine/runner module](architecture/modules/engine-runner.md) — Executes workflows — starting executions, the worker (claim, execute with timeout and heartbeat, retry/onError, commit) and the crash sweeper.
 - [expression module](architecture/modules/expression.md) — Parameter expressions — {{ }} parsing, expr-lang compilation, typed vs text evaluation, evaluation context, number normalization.
+- [metrics module](architecture/modules/metrics.md) — Prometheus metrics — worker, sweeper and HTTP observers, queue gauges per tenant from queue_stats(), the /metrics listener.
 - [netguard module](architecture/modules/netguard.md) — Guarded HTTP client for node traffic — blocks internal and special-purpose IP ranges at dial time (DNS rebinding safe), configurable allow-list, redirect checks.
 - [nodes/codenode module](architecture/modules/nodes-codenode.md) — Code node (core.code@1) — user JavaScript in a fresh modernc QuickJS VM per invocation, with memory/time/stack limits, no host access and user errors as data.
 - [nodes/core module](architecture/modules/nodes-core.md) — Built-in core nodes — manual trigger, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
@@ -60,6 +61,7 @@ humans can use the map below.
 - [0017 AGPL-3.0 for the engine, Apache-2.0 for the node SDK](decisions/0017-licensing.md) — The cocon engine is licensed AGPL-3.0; the public node SDK (pkg/sdk) is licensed Apache-2.0 so nodes and plugins can use any license.
 - [0018 Credential encryption and guarded outbound HTTP](decisions/0018-credentials-and-outbound-http.md) — Credentials use three-level envelope encryption (data key → tenant key → master key, AES-256-GCM, bound to tenant/credential/type), are project-scoped and redacted; all node HTTP goes through a client that blocks internal ranges at dial time.
 - [0019 Authentication, API tokens and authorization (slice 1)](decisions/0019-authentication-and-authorization.md) — Users belong to one tenant; passwords are argon2id; sessions and personal API tokens are opaque bearer tokens stored as SHA-256 hashes and resolved by a SECURITY DEFINER lookup; tenant and project roles map to permission strings checked in the API layer, RLS stays the tenant boundary.
+- [0020 Observability — Prometheus metrics, OTel traces, structured logs](decisions/0020-observability.md) — Metrics use prometheus/client_golang on a separate listener (default 127.0.0.1:9464) with low-cardinality labels (tenant only on queue gauges); queue gauges come from a SECURITY DEFINER queue_stats() at scrape time; per-run metrics are stored in node_runs.metrics; traces use OpenTelemetry with OTLP export, off by default, joined across workers by a traceparent stored on the execution.
 - [Architecture Decision Records](decisions/README.md) — Index of ADRs — the append-only log of why the system is the way it is.
 
 ### Guides — how to work on it

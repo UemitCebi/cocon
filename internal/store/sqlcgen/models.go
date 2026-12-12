@@ -76,6 +76,7 @@ type NodeRun struct {
 	CreatedAt    time.Time          `json:"created_at"`
 	StartedAt    pgtype.Timestamptz `json:"started_at"`
 	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
+	Metrics      []byte             `json:"metrics"`
 }
 
 type NodeRunOutput struct {
