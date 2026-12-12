@@ -70,11 +70,12 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 		return err
 	}
 
-	engine, _ := newEngine(cfg, st, log)
+	engine, reg, vault := newEngine(cfg, st, log)
+	apiDeps := api.Deps{DB: st, Auth: auth.NewService(st), Store: st, Engine: engine, Vault: vault, Registry: reg}
 
 	g, ctx := errgroup.WithContext(ctx)
 	if role == "api" || role == "all" {
-		g.Go(func() error { return runHTTP(ctx, cfg, log, st) })
+		g.Go(func() error { return runHTTP(ctx, cfg, log, apiDeps) })
 	}
 	if role == "worker" || role == "all" {
 		g.Go(func() error {
@@ -92,10 +93,10 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 	return err
 }
 
-func runHTTP(ctx context.Context, cfg config.Config, log *slog.Logger, st *store.Store) error {
+func runHTTP(ctx context.Context, cfg config.Config, log *slog.Logger, deps api.Deps) error {
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           api.NewHandler(log, api.Deps{DB: st, Auth: auth.NewService(st)}),
+		Handler:           api.NewHandler(log, deps),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errCh := make(chan error, 1)
@@ -128,7 +129,7 @@ func newRegistry(cfg config.Config) *registry.Registry {
 }
 
 // newEngine wires the engine with the registry and the credential vault.
-func newEngine(cfg config.Config, st *store.Store, log *slog.Logger) (*runner.Engine, *registry.Registry) {
+func newEngine(cfg config.Config, st *store.Store, log *slog.Logger) (*runner.Engine, *registry.Registry, *credential.Vault) {
 	reg := newRegistry(cfg)
 	var master *crypto.MasterKey
 	if cfg.MasterKey != "" {
@@ -136,7 +137,8 @@ func newEngine(cfg config.Config, st *store.Store, log *slog.Logger) (*runner.En
 	} else {
 		log.Warn("COCON_MASTER_KEY is not set: nodes cannot use credentials")
 	}
-	return runner.New(st, reg, credential.NewVault(st, master, reg)), reg
+	vault := credential.NewVault(st, master, reg)
+	return runner.New(st, reg, vault), reg, vault
 }
 
 // workerID returns the configured worker ID or hostname-pid, so leases and logs

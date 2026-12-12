@@ -10,6 +10,10 @@ import (
 	"time"
 
 	"cocon.xebi.io/internal/auth"
+	"cocon.xebi.io/internal/credential"
+	"cocon.xebi.io/internal/engine/registry"
+	"cocon.xebi.io/internal/engine/runner"
+	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/version"
 )
 
@@ -18,11 +22,16 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
-// Deps are the services the handlers use. Auth may be nil (operational
-// endpoints only, e.g. in tests).
+// Deps are the services the handlers use. Without Auth only the
+// operational endpoints are served (e.g. in tests); with Auth, Store,
+// Engine, Vault and Registry are required as well.
 type Deps struct {
-	DB   Pinger
-	Auth *auth.Service
+	DB       Pinger
+	Auth     *auth.Service
+	Store    *store.Store
+	Engine   *runner.Engine
+	Vault    *credential.Vault
+	Registry *registry.Registry
 }
 
 // NewHandler returns the root HTTP handler.
@@ -47,7 +56,7 @@ func NewHandler(log *slog.Logger, d Deps) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"version": version.Version, "commit": version.Commit})
 	})
 	if d.Auth != nil {
-		h := &handlers{auth: d.Auth, log: log}
+		h := &handlers{auth: d.Auth, log: log, store: d.Store, engine: d.Engine, vault: d.Vault, registry: d.Registry}
 		for _, r := range h.routes() {
 			mux.Handle(r.method+" "+r.path, r.handler)
 		}

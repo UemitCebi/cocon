@@ -1,0 +1,192 @@
+package api
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/google/uuid"
+
+	"cocon.xebi.io/internal/auth"
+	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/store/sqlcgen"
+)
+
+// Execution is an execution with its node runs.
+type Execution struct {
+	ID         uuid.UUID              `json:"id"`
+	WorkflowID uuid.UUID              `json:"workflowId"`
+	VersionID  string                 `json:"versionId"`
+	Mode       string                 `json:"mode"`
+	Status     string                 `json:"status"`
+	RetryOf    *uuid.UUID             `json:"retryOf,omitempty"`
+	Error      json.RawMessage        `json:"error,omitempty"`
+	CreatedAt  time.Time              `json:"createdAt"`
+	FinishedAt *time.Time             `json:"finishedAt,omitempty"`
+	NodeRuns   []store.NodeRunSummary `json:"nodeRuns,omitempty"`
+}
+
+// NodeRun is the detail of one node run.
+type NodeRun struct {
+	store.NodeRunSummary
+	Attempts json.RawMessage             `json:"attempts"`
+	Outputs  map[string][]map[string]any `json:"outputs"`
+}
+
+var executionStatuses = []string{"running", "succeeded", "failed", "cancelled"}
+
+// executionFor loads an execution and checks perm in its workflow's project.
+func (h *handlers) executionFor(r *http.Request, p auth.Principal, perm auth.Permission) (sqlcgen.Execution, error) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return sqlcgen.Execution{}, err
+	}
+	ex, err := h.store.Execution(r.Context(), p.TenantID, id)
+	if err != nil {
+		return sqlcgen.Execution{}, err
+	}
+	wf, err := h.store.Workflow(r.Context(), p.TenantID, ex.WorkflowID)
+	if err != nil {
+		return sqlcgen.Execution{}, err
+	}
+	if _, err := h.auth.Authorize(r.Context(), p, wf.ProjectID, perm); err != nil {
+		return sqlcgen.Execution{}, err
+	}
+	return ex, nil
+}
+
+func toExecution(e sqlcgen.Execution) Execution {
+	out := Execution{ID: e.ID, WorkflowID: e.WorkflowID, VersionID: e.VersionID, Mode: e.Mode, Status: e.Status,
+		Error: e.Error, CreatedAt: e.CreatedAt}
+	if e.RetryOf.Valid {
+		id := uuid.UUID(e.RetryOf.Bytes)
+		out.RetryOf = &id
+	}
+	if e.FinishedAt.Valid {
+		out.FinishedAt = &e.FinishedAt.Time
+	}
+	return out
+}
+
+func (h *handlers) listExecutions(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	row, err := h.workflowFor(r, p, auth.ExecutionRead)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	q := r.URL.Query()
+	status := q.Get("status")
+	if status != "" && !slices.Contains(executionStatuses, status) {
+		h.fail(w, r, &badRequest{msg: "status must be one of running, succeeded, failed, cancelled"})
+		return
+	}
+	limit, err := queryInt(r, "limit", 50, 1, 200)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var before uuid.UUID
+	if c := q.Get("cursor"); c != "" {
+		if before, err = uuid.Parse(c); err != nil {
+			h.fail(w, r, &badRequest{msg: "invalid cursor"})
+			return
+		}
+	}
+	rows, err := h.store.Executions(r.Context(), p.TenantID, store.ExecutionFilter{WorkflowID: row.ID, Status: status, Before: before, Limit: limit + 1})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var next *string
+	if len(rows) > limit {
+		rows = rows[:limit]
+		c := rows[limit-1].ID.String()
+		next = &c
+	}
+	out := make([]Execution, len(rows))
+	for i, e := range rows {
+		out[i] = toExecution(sqlcgen.Execution{ID: e.ID, WorkflowID: e.WorkflowID, VersionID: e.VersionID, Mode: e.Mode,
+			Status: e.Status, RetryOf: e.RetryOf, Error: e.Error, CreatedAt: e.CreatedAt, FinishedAt: e.FinishedAt})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out, "nextCursor": next})
+}
+
+func (h *handlers) getExecution(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	ex, err := h.executionFor(r, p, auth.ExecutionRead)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	runs, err := h.store.NodeRuns(r.Context(), p.TenantID, ex.ID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := toExecution(ex)
+	out.NodeRuns = runs
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *handlers) getNodeRun(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	ex, err := h.executionFor(r, p, auth.ExecutionRead)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	nodeID, scope := r.PathValue("nodeId"), r.URL.Query().Get("scope")
+	runs, err := h.store.NodeRuns(r.Context(), p.TenantID, ex.ID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	i := slices.IndexFunc(runs, func(s store.NodeRunSummary) bool { return s.NodeID == nodeID && s.Scope == scope })
+	if i < 0 {
+		h.fail(w, r, store.ErrNotFound)
+		return
+	}
+	nr, err := h.store.NodeRunByKey(r.Context(), p.TenantID, ex.ID, nodeID, scope)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := NodeRun{NodeRunSummary: runs[i], Attempts: nr.AttemptsLog, Outputs: map[string][]map[string]any{}}
+	for port, n := range runs[i].ItemCounts {
+		if n == 0 {
+			continue
+		}
+		raw, err := h.store.LoadOutputItems(r.Context(), p.TenantID, ex.ID, store.InputRef{FromNode: nodeID, FromScope: scope, FromPort: port})
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.UseNumber()
+		var its []struct {
+			JSON map[string]any `json:"json"`
+		}
+		if err := dec.Decode(&its); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		objs := make([]map[string]any, len(its))
+		for k, it := range its {
+			objs[k] = it.JSON
+		}
+		out.Outputs[port] = objs
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *handlers) cancelExecution(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	ex, err := h.executionFor(r, p, auth.ExecutionCancel)
+	if err == nil {
+		err = h.engine.Cancel(r.Context(), p.TenantID, ex.ID)
+	}
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusAccepted)
+}

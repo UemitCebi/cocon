@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -14,6 +15,14 @@ import (
 
 	"cocon.xebi.io/internal/api"
 	"cocon.xebi.io/internal/auth"
+	"cocon.xebi.io/internal/credential"
+	"cocon.xebi.io/internal/crypto"
+	"cocon.xebi.io/internal/engine/registry"
+	"cocon.xebi.io/internal/engine/runner"
+	"cocon.xebi.io/internal/nodes/codenode"
+	"cocon.xebi.io/internal/nodes/core"
+	"cocon.xebi.io/internal/nodes/httpnode"
+	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/store/storetest"
 )
 
@@ -74,12 +83,41 @@ func itemsOf(r resp) []map[string]any {
 	return out
 }
 
+// newServer serves the full API on st with cheap password hashing and two
+// in-process workers.
+func newServer(t *testing.T, st *store.Store) (client, *auth.Service) {
+	t.Helper()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	reg := registry.New().Register(core.All()...).Register(codenode.New()).
+		RegisterCredentialTypes(httpnode.CredentialTypes()...)
+	master, err := crypto.ParseMasterKey("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vault := credential.NewVault(st, master, reg)
+	engine := runner.New(st, reg, vault)
+	svc := auth.NewServiceWith(st, auth.Argon2Params{Memory: 1024, Time: 1, Threads: 1})
+	srv := httptest.NewServer(api.NewHandler(log, api.Deps{DB: st, Auth: svc, Store: st, Engine: engine, Vault: vault, Registry: reg}))
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{}, 2)
+	for i := range 2 {
+		go func() {
+			_ = runner.NewWorker(engine, runner.WorkerConfig{ID: fmt.Sprint("w", i), Lease: 3 * time.Second, PollInterval: 100 * time.Millisecond}, log).Run(ctx)
+			done <- struct{}{}
+		}()
+	}
+	t.Cleanup(func() {
+		srv.Close()
+		cancel()
+		<-done
+		<-done
+	})
+	return client{t: t, srv: srv}, svc
+}
+
 func TestAuthFlow(t *testing.T) {
 	st := storetest.Setup(t)
-	svc := auth.NewServiceWith(st, auth.Argon2Params{Memory: 1024, Time: 1, Threads: 1})
-	srv := httptest.NewServer(api.NewHandler(slog.New(slog.NewTextHandler(io.Discard, nil)), api.Deps{DB: st, Auth: svc}))
-	defer srv.Close()
-	c := client{t: t, srv: srv}
+	c, svc := newServer(t, st)
 	ctx := context.Background()
 
 	_, _, boot, err := svc.Bootstrap(ctx, "acme", "Acme", "Owner@Example.com", time.Hour)
@@ -229,4 +267,21 @@ func TestAuthFlow(t *testing.T) {
 	if us := itemsOf(c.want(c.do("GET", "/v1/users", other, nil), 200, "other users")); len(us) != 1 {
 		t.Errorf("other tenant sees %v", us)
 	}
+}
+
+// raw returns the response body as text (to check exact numbers).
+func (c client) raw(method, path, token string) string {
+	c.t.Helper()
+	req, err := http.NewRequestWithContext(c.t.Context(), method, c.srv.URL+path, nil)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := c.srv.Client().Do(req)
+	if err != nil {
+		c.t.Fatal(err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	b, _ := io.ReadAll(res.Body)
+	return string(b)
 }
