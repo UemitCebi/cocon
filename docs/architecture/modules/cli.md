@@ -33,7 +33,7 @@ and starts the requested server roles with graceful shutdown on SIGINT/SIGTERM.
 
 ## Interfaces / contracts
 
-- `cocon serve --role=api|worker|scheduler|all` (default `all`). `worker` runs an engine worker (registry with `core.All()`), `scheduler` runs the crash sweeper; `all` runs api, worker and scheduler in one process. The registry holds the core nodes, the HTTP node (netguard client), the Postgres node (netguard dialer), the Code node and their credential types; the engine gets a credential vault (warning if `COCON_MASTER_KEY` is missing). The connection pool is sized to worker concurrency + 8 unless `COCON_DATABASE_MAX_CONNS` is set.
+- `cocon serve --role=api|worker|scheduler|all` (default `all`). `worker` runs an engine worker (registry with `core.All()`), `scheduler` runs the crash sweeper; `all` runs api, worker and scheduler in one process. The registry holds the core nodes, the HTTP node (netguard client), the Postgres node (netguard dialer), the Code node and their credential types; the engine gets a credential vault (warning if `COCON_MASTER_KEY` is missing). Workers use `COCON_WORKER_LEASE` and the sweeper `COCON_SWEEP_INTERVAL`. The connection pool is sized to worker concurrency + 8 unless `COCON_DATABASE_MAX_CONNS` is set.
 - `cocon migrate up|down|status` connects via `COCON_MIGRATION_DATABASE_URL`.
 - `cocon run <file|-> [-i JSON|@file|-] [--trigger id] [--tenant local] [--project local] [--timeout 10m] [-o json|text] [--items=true]`:
   - Validates and compiles the file first; nothing is stored for an invalid workflow.

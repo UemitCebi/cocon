@@ -1,0 +1,131 @@
+{
+  "status": "succeeded",
+  "nodes": {
+    "all": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "gross": 119,
+            "id": 1,
+            "label": "order 1",
+            "net": 100,
+            "status": "review"
+          },
+          {
+            "gross": 238,
+            "id": 9007199254740992,
+            "label": "order 9007199254740992",
+            "net": 200,
+            "status": "review"
+          },
+          {
+            "gross": 59.5,
+            "id": 2,
+            "net": 50,
+            "status": "approved"
+          }
+        ]
+      }
+    },
+    "auto": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "gross": 59.5,
+            "id": 2,
+            "net": 50,
+            "status": "approved"
+          }
+        ]
+      }
+    },
+    "big": {
+      "status": "succeeded",
+      "outputs": {
+        "false": [
+          {
+            "gross": 59.5,
+            "id": 2,
+            "net": 50
+          }
+        ],
+        "true": [
+          {
+            "gross": 119,
+            "id": 1,
+            "net": 100
+          },
+          {
+            "gross": 238,
+            "id": 9007199254740992,
+            "net": 200
+          }
+        ]
+      }
+    },
+    "gross": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "gross": 119,
+            "id": 1,
+            "net": 100
+          },
+          {
+            "gross": 59.5,
+            "id": 2,
+            "net": 50
+          },
+          {
+            "gross": 238,
+            "id": 9007199254740992,
+            "net": 200
+          }
+        ]
+      }
+    },
+    "review": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "gross": 119,
+            "id": 1,
+            "label": "order 1",
+            "net": 100,
+            "status": "review"
+          },
+          {
+            "gross": 238,
+            "id": 9007199254740992,
+            "label": "order 9007199254740992",
+            "net": 200,
+            "status": "review"
+          }
+        ]
+      }
+    },
+    "t": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "id": 1,
+            "net": 100
+          },
+          {
+            "id": 2,
+            "net": 50
+          },
+          {
+            "id": 9007199254740993,
+            "net": 200
+          }
+        ]
+      }
+    }
+  }
+}

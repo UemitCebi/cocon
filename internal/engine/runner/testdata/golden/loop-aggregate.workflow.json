@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "name": "loop-aggregate",
+  "settings": {},
+  "nodes": [
+    {"id": "t", "name": "Start", "type": "core.manualTrigger@1", "settings": {}},
+    {"id": "split", "name": "Split", "type": "core.splitOut@1", "settings": {}, "params": {"field": "lines"}},
+    {"id": "loop", "name": "Batches", "type": "core.loop@1", "settings": {}, "params": {"batchSize": 2}},
+    {"id": "price", "name": "Price", "type": "core.set@1", "settings": {}, "params": {"fields": {"total": "{{ json.qty * json.unit }}"}}},
+    {"id": "sum", "name": "Collect", "type": "core.aggregate@1", "settings": {}, "params": {"field": "lines"}},
+    {"id": "invoice", "name": "Invoice", "type": "core.code@1", "settings": {},
+     "params": {"code": "const lines = items[0].json.lines; return [{ json: { count: lines.length, total: lines.reduce((s, l) => s + l.total, 0) } }];"}}
+  ],
+  "connections": [
+    {"from": "t", "fromPort": "main", "to": "split", "toPort": "main"},
+    {"from": "split", "fromPort": "main", "to": "loop", "toPort": "main"},
+    {"from": "loop", "fromPort": "loop", "to": "price", "toPort": "main"},
+    {"from": "price", "fromPort": "main", "to": "loop", "toPort": "continue"},
+    {"from": "loop", "fromPort": "done", "to": "sum", "toPort": "main"},
+    {"from": "sum", "fromPort": "main", "to": "invoice", "toPort": "main"}
+  ]
+}

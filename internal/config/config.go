@@ -41,6 +41,11 @@ type Config struct {
 	WorkerID string
 	// WorkerConcurrency is the number of node runs a worker executes in parallel.
 	WorkerConcurrency int
+	// WorkerLease is how long a claimed run stays leased without a heartbeat;
+	// a crashed worker's runs are recovered after it (heartbeats every lease/3).
+	WorkerLease time.Duration
+	// SweepInterval is how often the scheduler role looks for expired leases.
+	SweepInterval time.Duration
 }
 
 // Load reads the configuration using getenv (usually os.Getenv).
@@ -56,6 +61,8 @@ func Load(getenv func(string) string) (Config, error) {
 		MasterKey:            getenv("COCON_MASTER_KEY"),
 		HTTPAllowedCIDRs:     getenv("COCON_HTTP_ALLOWED_CIDRS"),
 		WorkerConcurrency:    16,
+		WorkerLease:          30 * time.Second,
+		SweepInterval:        10 * time.Second,
 	}
 	var errs []error
 
@@ -114,6 +121,21 @@ func Load(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("COCON_WORKER_CONCURRENCY: must be an integer between 1 and 1024, got %q", v))
 		} else {
 			cfg.WorkerConcurrency = n
+		}
+	}
+	for _, d := range []struct {
+		name string
+		dst  *time.Duration
+		min  time.Duration
+	}{{"COCON_WORKER_LEASE", &cfg.WorkerLease, 300 * time.Millisecond}, {"COCON_SWEEP_INTERVAL", &cfg.SweepInterval, 100 * time.Millisecond}} {
+		v := getenv(d.name)
+		if v == "" {
+			continue
+		}
+		if p, err := time.ParseDuration(v); err != nil || p < d.min || p > time.Hour {
+			errs = append(errs, fmt.Errorf("%s: must be a duration between %s and 1h, got %q", d.name, d.min, v))
+		} else {
+			*d.dst = p
 		}
 	}
 	return cfg, errors.Join(errs...)

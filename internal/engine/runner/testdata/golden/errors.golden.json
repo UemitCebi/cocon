@@ -1,0 +1,87 @@
+{
+  "status": "succeeded",
+  "nodes": {
+    "after": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "error": {
+              "message": "line 1: Error: service down"
+            }
+          }
+        ]
+      }
+    },
+    "lenient": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "error": {
+              "message": "line 1: Error: service down"
+            }
+          }
+        ]
+      }
+    },
+    "ok": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "email": "a@example.com",
+            "id": 1,
+            "valid": true
+          }
+        ]
+      }
+    },
+    "report": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "error": {
+              "message": "line 1: Error: email missing for 2"
+            },
+            "reported": true
+          }
+        ]
+      }
+    },
+    "t": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "email": "a@example.com",
+            "id": 1
+          },
+          {
+            "id": 2
+          }
+        ]
+      }
+    },
+    "validate": {
+      "status": "succeeded",
+      "outputs": {
+        "error": [
+          {
+            "error": {
+              "message": "line 1: Error: email missing for 2"
+            }
+          }
+        ],
+        "main": [
+          {
+            "email": "a@example.com",
+            "id": 1,
+            "valid": true
+          }
+        ]
+      }
+    }
+  }
+}

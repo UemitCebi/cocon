@@ -17,6 +17,15 @@ jobs:
       - run: go test -race ./...   # includes testcontainers integration tests (Docker is available on GitHub runners)
       - run: go build ./cmd/cocon
 
+  chaos:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -tags chaos -count=1 -v ./test/chaos/   # real cocon processes, SIGKILL/SIGSTOP mid-run
+
   lint:
     runs-on: ubuntu-latest
     steps:

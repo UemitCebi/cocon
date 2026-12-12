@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "name": "dead-path",
+  "settings": {},
+  "nodes": [
+    {"id": "t", "name": "Start", "type": "core.manualTrigger@1", "settings": {}},
+    {"id": "check", "name": "In stock?", "type": "core.if@1", "settings": {}, "params": {"condition": "{{ json.stock > 0 }}"}},
+    {"id": "reserve", "name": "Reserve", "type": "core.set@1", "settings": {}, "params": {"fields": {"reserved": true}}},
+    {"id": "backorder", "name": "Backorder", "type": "core.set@1", "settings": {}, "params": {"fields": {"backorder": true}}},
+    {"id": "notify", "name": "Notify buyer", "type": "core.noop@1", "settings": {}},
+    {"id": "join", "name": "Join", "type": "core.merge@1", "settings": {}},
+    {"id": "count", "name": "Count", "type": "core.aggregate@1", "settings": {}, "params": {"field": "items"}}
+  ],
+  "connections": [
+    {"from": "t", "fromPort": "main", "to": "check", "toPort": "main"},
+    {"from": "check", "fromPort": "true", "to": "reserve", "toPort": "main"},
+    {"from": "check", "fromPort": "false", "to": "backorder", "toPort": "main"},
+    {"from": "backorder", "fromPort": "main", "to": "notify", "toPort": "main"},
+    {"from": "reserve", "fromPort": "main", "to": "join", "toPort": "input1"},
+    {"from": "notify", "fromPort": "main", "to": "join", "toPort": "input2"},
+    {"from": "join", "fromPort": "main", "to": "count", "toPort": "main"}
+  ]
+}

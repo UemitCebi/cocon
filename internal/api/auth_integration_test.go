@@ -234,9 +234,18 @@ func TestAuthFlow(t *testing.T) {
 	c.want(c.do("DELETE", "/v1/me/tokens/"+str(tok, "id"), aliceTok, nil), 204, "revoke")
 	c.want(c.do("GET", "/v1/me", pat, nil), 401, "revoked token")
 	c.want(c.do("POST", "/v1/me/tokens", aliceTok, map[string]any{"name": "old", "expiresAt": time.Now().Add(-time.Minute)}), 400, "past expiry")
-	short := str(c.want(c.do("POST", "/v1/me/tokens", aliceTok, map[string]any{"name": "short", "expiresAt": time.Now().Add(time.Second)}), 201, "short token"), "token")
-	time.Sleep(1100 * time.Millisecond)
-	c.want(c.do("GET", "/v1/me", short, nil), 401, "expired token")
+	short := str(c.want(c.do("POST", "/v1/me/tokens", aliceTok, map[string]any{"name": "short", "expiresAt": time.Now().Add(2 * time.Second)}), 201, "short token"), "token")
+	// Expiry is checked with the database clock, which may differ slightly
+	// from the test's (Docker VMs drift): poll instead of sleeping exactly.
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		r := c.do("GET", "/v1/me", short, nil)
+		if r.status == 401 {
+			break
+		}
+		if r.status != 200 || time.Now().After(deadline) {
+			t.Fatalf("expired token: status %d, want 401 within 10s", r.status)
+		}
+	}
 
 	// Password change revokes other sessions, keeps the current one.
 	aliceTok2 := str(c.want(login("acme", "alice@example.com", "user-password-1"), 200, "second session"), "token")

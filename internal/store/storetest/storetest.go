@@ -22,6 +22,14 @@ import (
 // under -short or when Docker is unavailable.
 func Setup(t *testing.T, opts ...store.Option) *store.Store {
 	t.Helper()
+	st, _ := SetupURL(t, opts...)
+	return st
+}
+
+// SetupURL is Setup that also returns the cocon_app connection URL, for
+// tests that start cocon processes against the database.
+func SetupURL(t *testing.T, opts ...store.Option) (*store.Store, string) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("integration test (needs Docker)")
 	}
@@ -55,12 +63,13 @@ func Setup(t *testing.T, opts ...store.Option) *store.Store {
 		t.Fatalf("migrate up: %v", err)
 	}
 
-	st, err := store.Open(ctx, WithUser(t, superURL, "cocon_app"), opts...)
+	appURL := WithUser(t, superURL, "cocon_app")
+	st, err := store.Open(ctx, appURL, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(st.Close)
-	return st
+	return st, appURL
 }
 
 // WithUser swaps the credentials in a connection URL (password = role name in tests).

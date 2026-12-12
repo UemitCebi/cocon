@@ -1,0 +1,151 @@
+{
+  "status": "succeeded",
+  "nodes": {
+    "country": {
+      "status": "succeeded",
+      "outputs": {
+        "de": [
+          {
+            "country": "DE",
+            "id": "a",
+            "paid": true
+          }
+        ],
+        "eu": [
+          {
+            "country": "FR",
+            "id": "b",
+            "paid": true
+          },
+          {
+            "country": "NL",
+            "id": "d",
+            "paid": true
+          }
+        ]
+      }
+    },
+    "de": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "country": "DE",
+            "id": "a",
+            "paid": true,
+            "shipping": 0
+          }
+        ]
+      }
+    },
+    "eu": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "country": "FR",
+            "id": "b",
+            "paid": true,
+            "shipping": 5
+          },
+          {
+            "country": "NL",
+            "id": "d",
+            "paid": true,
+            "shipping": 5
+          }
+        ]
+      }
+    },
+    "other": {
+      "status": "skipped"
+    },
+    "paid": {
+      "status": "succeeded",
+      "outputs": {
+        "discarded": [
+          {
+            "country": "US",
+            "id": "c",
+            "paid": false
+          }
+        ],
+        "main": [
+          {
+            "country": "DE",
+            "id": "a",
+            "paid": true
+          },
+          {
+            "country": "FR",
+            "id": "b",
+            "paid": true
+          },
+          {
+            "country": "NL",
+            "id": "d",
+            "paid": true
+          }
+        ]
+      }
+    },
+    "split": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "country": "DE",
+            "id": "a",
+            "paid": true
+          },
+          {
+            "country": "FR",
+            "id": "b",
+            "paid": true
+          },
+          {
+            "country": "US",
+            "id": "c",
+            "paid": false
+          },
+          {
+            "country": "NL",
+            "id": "d",
+            "paid": true
+          }
+        ]
+      }
+    },
+    "t": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "orders": [
+              {
+                "country": "DE",
+                "id": "a",
+                "paid": true
+              },
+              {
+                "country": "FR",
+                "id": "b",
+                "paid": true
+              },
+              {
+                "country": "US",
+                "id": "c",
+                "paid": false
+              },
+              {
+                "country": "NL",
+                "id": "d",
+                "paid": true
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

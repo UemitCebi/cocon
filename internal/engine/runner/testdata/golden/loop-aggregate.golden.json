@@ -1,0 +1,179 @@
+{
+  "status": "succeeded",
+  "nodes": {
+    "invoice": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "count": 3,
+            "total": 20
+          }
+        ]
+      }
+    },
+    "loop@loop#1": {
+      "status": "succeeded",
+      "outputs": {
+        "loop": [
+          {
+            "qty": 2,
+            "sku": "A",
+            "unit": 5
+          },
+          {
+            "qty": 1,
+            "sku": "B",
+            "unit": 7
+          }
+        ]
+      }
+    },
+    "loop@loop#2": {
+      "status": "succeeded",
+      "outputs": {
+        "loop": [
+          {
+            "qty": 3,
+            "sku": "C",
+            "unit": 1
+          }
+        ]
+      }
+    },
+    "loop@loop#3": {
+      "status": "succeeded",
+      "outputs": {
+        "done": [
+          {
+            "qty": 2,
+            "sku": "A",
+            "total": 10,
+            "unit": 5
+          },
+          {
+            "qty": 1,
+            "sku": "B",
+            "total": 7,
+            "unit": 7
+          },
+          {
+            "qty": 3,
+            "sku": "C",
+            "total": 3,
+            "unit": 1
+          }
+        ]
+      }
+    },
+    "price@loop#1": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "qty": 2,
+            "sku": "A",
+            "total": 10,
+            "unit": 5
+          },
+          {
+            "qty": 1,
+            "sku": "B",
+            "total": 7,
+            "unit": 7
+          }
+        ]
+      }
+    },
+    "price@loop#2": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "qty": 3,
+            "sku": "C",
+            "total": 3,
+            "unit": 1
+          }
+        ]
+      }
+    },
+    "split": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "qty": 2,
+            "sku": "A",
+            "unit": 5
+          },
+          {
+            "qty": 1,
+            "sku": "B",
+            "unit": 7
+          },
+          {
+            "qty": 3,
+            "sku": "C",
+            "unit": 1
+          }
+        ]
+      }
+    },
+    "sum": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "lines": [
+              {
+                "qty": 2,
+                "sku": "A",
+                "total": 10,
+                "unit": 5
+              },
+              {
+                "qty": 1,
+                "sku": "B",
+                "total": 7,
+                "unit": 7
+              },
+              {
+                "qty": 3,
+                "sku": "C",
+                "total": 3,
+                "unit": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "t": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "lines": [
+              {
+                "qty": 2,
+                "sku": "A",
+                "unit": 5
+              },
+              {
+                "qty": 1,
+                "sku": "B",
+                "unit": 7
+              },
+              {
+                "qty": 3,
+                "sku": "C",
+                "unit": 1
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}
