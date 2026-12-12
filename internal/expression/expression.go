@@ -10,11 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/expr-lang/expr"
+	"github.com/expr-lang/expr/ast"
 	"github.com/expr-lang/expr/vm"
 )
 
@@ -92,7 +95,8 @@ func compile(v any, path string, opts Options) (Value, error) {
 		return compileString(t, path, opts)
 	case map[string]any:
 		m := mapValue{}
-		for k, child := range t {
+		for _, k := range slices.Sorted(maps.Keys(t)) {
+			child := t[k]
 			c, err := compile(child, joinPath(path, k), opts)
 			if err != nil {
 				return nil, err
@@ -162,6 +166,9 @@ func compileString(s, path string, opts Options) (Value, error) {
 			return nil, pathErr(path, errors.New("empty expression {{ }}"))
 		}
 		prog, err := expr.Compile(code, compileOptions(opts)...)
+		if err == nil {
+			err = checkNoMethods(prog)
+		}
 		if err != nil {
 			return nil, pathErr(path, fmt.Errorf("in {{ %s }}: %w", code, err))
 		}
@@ -181,47 +188,45 @@ func compileOptions(opts Options) []expr.Option {
 			loc = l
 		}
 	}
-	// now() and date() use the workflow's time zone. They replace expr's
-	// builtins: expr.Timezone breaks when a method is called on the result
-	// (date(…).Format(…) fails with "time.Location, not string", v1.18.2).
+	// Date functions use the workflow's time zone and replace expr's
+	// builtins; duration() and timezone() return Go types and are disabled
+	// (ADR 0022, dates.go).
 	return []expr.Option{
 		expr.Env(variables), expr.MaxNodes(maxNodes),
-		expr.DisableBuiltin("now"), expr.DisableBuiltin("date"),
+		expr.DisableBuiltin("now"), expr.DisableBuiltin("date"), expr.DisableBuiltin("duration"), expr.DisableBuiltin("timezone"),
 		expr.Function("now", func(...any) (any, error) { return time.Now().In(loc), nil }, new(func() time.Time)),
 		expr.Function("date", func(args ...any) (any, error) { return parseDate(loc, args...) },
 			new(func(any) time.Time), new(func(string, string) time.Time), new(func(string, string, string) time.Time)),
+		expr.Function("formatDate", func(args ...any) (any, error) { return formatDate(loc, args...) },
+			new(func(any, string) string), new(func(any, string, string) string)),
+		expr.Function("dateAdd", func(args ...any) (any, error) { return dateAdd(loc, args...) },
+			new(func(any, any, string) time.Time)),
+		expr.Function("dateDiff", func(args ...any) (any, error) { return dateDiff(loc, args...) },
+			new(func(any, any, string) float64)),
 	}
 }
 
-// dateLayouts are tried in order when date() gets no layout.
-var dateLayouts = []string{time.RFC3339Nano, "2006-01-02 15:04:05", "2006-01-02T15:04:05", "2006-01-02", "15:04:05", time.RFC1123, time.RFC1123Z, time.RFC822, time.RFC850}
+// methodVisitor finds method calls on values (now().Format(…), x.String()):
+// they would tie stored workflows to Go's API (ADR 0022).
+type methodVisitor struct{ name string }
 
-// parseDate implements date(value), date(value, layout) and
-// date(value, layout, timezone). Values without a zone are read in loc.
-func parseDate(loc *time.Location, args ...any) (time.Time, error) {
-	if len(args) == 3 {
-		l, err := time.LoadLocation(fmt.Sprint(args[2]))
-		if err != nil {
-			return time.Time{}, fmt.Errorf("date: unknown time zone %v", args[2])
+func (v *methodVisitor) Visit(node *ast.Node) {
+	if m, ok := (*node).(*ast.MemberNode); ok && m.Method && v.name == "" {
+		v.name = "method"
+		if s, ok := m.Property.(*ast.StringNode); ok {
+			v.name = s.Value
 		}
-		loc = l
 	}
-	switch v := args[0].(type) {
-	case time.Time:
-		return v.In(loc), nil
-	case string:
-		if len(args) >= 2 {
-			return time.ParseInLocation(fmt.Sprint(args[1]), v, loc)
-		}
-		for _, layout := range dateLayouts {
-			if t, err := time.ParseInLocation(layout, v, loc); err == nil {
-				return t, nil
-			}
-		}
-		return time.Time{}, fmt.Errorf("date: cannot parse %q", v)
-	default:
-		return time.Time{}, fmt.Errorf("date: expected a string or time, got %T", args[0])
+}
+
+func checkNoMethods(prog *vm.Program) error {
+	v := &methodVisitor{}
+	node := prog.Node()
+	ast.Walk(&node, v)
+	if v.name != "" {
+		return fmt.Errorf("method calls are not supported (.%s()); use functions such as formatDate, dateAdd, dateDiff", v.name)
 	}
+	return nil
 }
 
 func countExpr(parts []part) (n, idx int) {
@@ -261,6 +266,9 @@ func split(s string) ([]segment, error) {
 			}
 			return segs, nil
 		}
+		if start > 0 && s[start-1] == '\\' {
+			return nil, errors.New(`"\{{" is reserved; write {{ "{{" }} for a literal "{{"`)
+		}
 		if start > 0 {
 			segs = append(segs, segment{text: s[:start]})
 		}
@@ -287,6 +295,9 @@ func exprEnd(s string) (int, error) {
 				quote = 0
 			}
 			continue
+		}
+		if c == '/' && i+1 < len(s) && (s[i+1] == '*' || s[i+1] == '/') {
+			return 0, errors.New("comments are not allowed in expressions")
 		}
 		switch c {
 		case '"', '\'', '`':
@@ -328,6 +339,9 @@ type single struct {
 
 func (s single) Eval(env Env) (any, error) {
 	v, err := expr.Run(s.prog, env.toMap())
+	if err == nil {
+		err = checkResult(v)
+	}
 	if err != nil {
 		return nil, pathErr(s.path, err)
 	}
@@ -349,6 +363,9 @@ func (t template) Eval(env Env) (any, error) {
 			continue
 		}
 		v, err := expr.Run(p.prog, m)
+		if err == nil {
+			err = checkResult(v)
+		}
 		if err != nil {
 			return nil, pathErr(t.path, err)
 		}
@@ -358,11 +375,39 @@ func (t template) Eval(env Env) (any, error) {
 }
 func (template) Dynamic() bool { return true }
 
+// checkResult rejects values that have no JSON form: non-finite numbers
+// (1/0) and durations (date − date; use dateDiff).
+func checkResult(v any) error {
+	switch t := v.(type) {
+	case float64:
+		if math.IsInf(t, 0) || math.IsNaN(t) {
+			return fmt.Errorf("result is not a finite number (%v)", t)
+		}
+	case time.Duration:
+		return errors.New("result is a duration; use dateDiff(from, to, unit)")
+	case map[string]any:
+		for _, x := range t {
+			if err := checkResult(x); err != nil {
+				return err
+			}
+		}
+	case []any:
+		for _, x := range t {
+			if err := checkResult(x); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 type mapValue map[string]Value
 
+// Eval evaluates entries in key order, so the first error is deterministic.
 func (m mapValue) Eval(env Env) (any, error) {
 	out := make(map[string]any, len(m))
-	for k, v := range m {
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		v := m[k]
 		r, err := v.Eval(env)
 		if err != nil {
 			return nil, err
@@ -406,8 +451,8 @@ func Stringify(v any) string {
 		return strconv.FormatFloat(t, 'f', -1, 64)
 	case json.Number:
 		return t.String()
-	case fmt.Stringer:
-		return t.String()
+	case time.Time:
+		return t.Format(time.RFC3339Nano)
 	}
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -418,8 +463,9 @@ func Stringify(v any) string {
 
 // Normalize converts json.Number values (as decoded by sdk.DecodeJSON) into
 // numbers expressions can compute with: int when the value is an integer that
-// fits, float64 otherwise. Integers beyond int64 stay json.Number (exact,
-// but only usable as text). It returns a converted copy; v is not modified.
+// fits, float64 otherwise. Integers beyond int64 become strings (exact, and
+// they compare as text; ADR 0022). It returns a converted copy; v is not
+// modified.
 func Normalize(v any) any {
 	switch t := v.(type) {
 	case json.Number:
@@ -431,7 +477,7 @@ func Normalize(v any) any {
 				return f
 			}
 		}
-		return t
+		return string(t)
 	case map[string]any:
 		out := make(map[string]any, len(t))
 		for k, x := range t {

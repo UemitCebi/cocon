@@ -1,7 +1,9 @@
 package expression
 
 import (
+	"bytes"
 	"encoding/json"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -116,40 +118,79 @@ func TestLimits(t *testing.T) {
 	}
 }
 
-func TestTimezone(t *testing.T) {
-	v, err := Compile(`{{ date("2026-01-01 12:00:00", "2006-01-02 15:04:05").Format("Z07:00") }}`, Options{Timezone: "Europe/Berlin"})
+// exact decodes JSON keeping numbers as written (json.Number).
+func exact(t *testing.T, b []byte) any {
+	t.Helper()
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+// TestConformance runs the expression conformance corpus (ADR 0022): an
+// expr upgrade or a change here that alters a result fails this test.
+func TestConformance(t *testing.T) {
+	raw, err := os.ReadFile("testdata/conformance.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := v.Eval(Env{})
-	if err != nil || got != "+01:00" {
-		t.Fatalf("got %v %v", got, err)
+	var corpus struct {
+		Cases []struct {
+			Param string          `json:"param"`
+			JSON  json.RawMessage `json:"json"`
+			Vars  json.RawMessage `json:"vars"`
+			TZ    string          `json:"tz"`
+			Want  json.RawMessage `json:"want"`
+			Error string          `json:"error"`
+		} `json:"cases"`
 	}
-}
-
-func TestDates(t *testing.T) {
-	cases := map[string]string{
-		`{{ date("2026-01-01 12:00:00").Format("15:04 Z07:00") }}`:                   "12:00 +01:00",
-		`{{ date("2026-07-01T12:00:00Z").Format("15:04 Z07:00") }}`:                  "12:00 Z",
-		`{{ date(date("2026-07-01T12:00:00Z")).Format("15:04") }}`:                   "14:00",
-		`{{ date("01.02.2026", "02.01.2006").Month().String() }}`:                    "February",
-		`{{ date("2026-01-01 12:00", "2006-01-02 15:04", "UTC").Format("Z07:00") }}`: "Z",
-		`{{ now().Location().String() == "Europe/Berlin" }}`:                         "true",
-		`{{ now().Sub(date("2020-01-01")).Hours() > 0 }}`:                            "true",
+	if err := json.Unmarshal(raw, &corpus); err != nil {
+		t.Fatal(err)
 	}
-	for code, want := range cases {
-		v, err := Compile(code+" ", Options{Timezone: "Europe/Berlin"}) // trailing space: still a single expression
+	decode := func(b json.RawMessage) map[string]any {
+		if len(b) == 0 {
+			return nil
+		}
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.UseNumber()
+		var m map[string]any
+		if err := dec.Decode(&m); err != nil {
+			t.Fatal(err)
+		}
+		n, _ := Normalize(m).(map[string]any)
+		return n
+	}
+	for _, c := range corpus.Cases {
+		tz := c.TZ
+		if tz == "" {
+			tz = "Europe/Berlin"
+		}
+		v, err := Compile(c.Param, Options{Timezone: tz})
+		var got any
+		if err == nil {
+			got, err = v.Eval(Env{JSON: decode(c.JSON), Vars: decode(c.Vars)})
+		}
+		if c.Error != "" {
+			if err == nil || !strings.Contains(err.Error(), c.Error) {
+				t.Errorf("%s: got %v, %v; want error containing %q", c.Param, got, err, c.Error)
+			}
+			continue
+		}
 		if err != nil {
-			t.Fatalf("%s: %v", code, err)
+			t.Errorf("%s: %v", c.Param, err)
+			continue
 		}
-		got, err := v.Eval(Env{})
-		if err != nil || Stringify(got) != want {
-			t.Errorf("%s = %v (%v), want %s", code, got, err, want)
+		gotJSON, err := json.Marshal(got)
+		if err != nil {
+			t.Errorf("%s: marshal %v: %v", c.Param, got, err)
+			continue
 		}
-	}
-	v, _ := Compile(`{{ date("not a date") }}`, Options{})
-	if _, err := v.Eval(Env{}); err == nil {
-		t.Error("invalid date parsed")
+		if !reflect.DeepEqual(exact(t, gotJSON), exact(t, c.Want)) {
+			t.Errorf("%s = %s, want %s", c.Param, gotJSON, c.Want)
+		}
 	}
 }
 
@@ -158,5 +199,17 @@ func TestNormalizeDoesNotMutate(t *testing.T) {
 	_ = Normalize(in)
 	if _, ok := in["n"].(json.Number); !ok {
 		t.Fatal("input mutated")
+	}
+}
+
+func TestFirstErrorIsDeterministic(t *testing.T) {
+	v, err := Compile(map[string]any{"b": "{{ 1/0 }}", "a": "{{ json.x.y }}", "c": "{{ 1/0 }}"}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 20 {
+		if _, err := v.Eval(Env{}); err == nil || !strings.HasPrefix(err.Error(), "a:") {
+			t.Fatalf("want the error of key a first, got %v", err)
+		}
 	}
 }
