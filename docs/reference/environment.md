@@ -22,4 +22,4 @@ host runs, copy `.env.example` to `.env`; Taskfile loads it.
 | `COCON_DATABASE_MAX_CONNS` | no | worker concurrency + 8 | Size of the Postgres connection pool (2–10000). The worker's `LISTEN` uses one extra dedicated connection. |
 | `COCON_MASTER_KEY` | no | — | Base64 32-byte key that wraps tenant keys for credentials ([ADR 0018](../decisions/0018-credentials-and-outbound-http.md)). Without it nodes cannot use credentials. Generate with `openssl rand -base64 32`; losing it loses all credentials. The Compose value is a public development key. |
 | `COCON_MASTER_KEY_FILE` | no | — | Path of a file containing the master key (alternative to `COCON_MASTER_KEY`, e.g. a Docker/Kubernetes secret). |
-| `COCON_HTTP_ALLOWED_CIDRS` | no | — | Comma-separated CIDRs/IPs that nodes may call although they are internal ranges (e.g. `10.20.0.0/16`). |
+| `COCON_HTTP_ALLOWED_CIDRS` | no | — | Comma-separated CIDRs/IPs that nodes may reach although they are internal ranges (e.g. `10.20.0.0/16`). Applies to HTTP and Postgres nodes. |

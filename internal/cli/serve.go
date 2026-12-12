@@ -22,6 +22,7 @@ import (
 	"cocon.xebi.io/internal/netguard"
 	"cocon.xebi.io/internal/nodes/core"
 	"cocon.xebi.io/internal/nodes/httpnode"
+	"cocon.xebi.io/internal/nodes/pgnode"
 	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/version"
 )
@@ -68,7 +69,9 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 		Register(core.All()...).
 		RegisterCredentialTypes(httpnode.CredentialTypes()...)
 	allowed, _ := netguard.ParseCIDRs(cfg.HTTPAllowedCIDRs) // validated by config.Load
-	reg.Register(httpnode.New(netguard.NewClient(netguard.Policy{Allowed: allowed}, netguard.Options{})))
+	policy := netguard.Policy{Allowed: allowed}
+	reg.Register(httpnode.New(netguard.NewClient(policy, netguard.Options{})), pgnode.New(policy)).
+		RegisterCredentialTypes(pgnode.CredentialType())
 	var master *crypto.MasterKey
 	if cfg.MasterKey != "" {
 		master, _ = crypto.ParseMasterKey(cfg.MasterKey) // validated by config.Load

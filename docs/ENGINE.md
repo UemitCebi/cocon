@@ -355,7 +355,7 @@ func Permanent(err error) error
 ### 7.1 Credential types
 Defined like nodes: `Type`, JSON Schema of fields (marked `secret`), optional `Test(ctx)` method ("Test connection"). Slice 1 types: `httpBasic`, `httpBearer`, `httpHeader`, `httpQuery`, `oauth2ClientCredentials`, `postgres`, `llmProvider` (slice 2).
 
-*Implemented so far:* `sdk.CredentialType` (fields with `Secret`/`Required`, `Validate`), node slots `Description.Credentials`, `Input.Credential(slot)`; types `httpBasic`, `httpBearer`, `httpHeader`, `httpQuery`. Storage and encryption: [ADR 0018](decisions/0018-credentials-and-outbound-http.md). `Test(ctx)` and `oauth2ClientCredentials` are not implemented yet.
+*Implemented so far:* `sdk.CredentialType` (fields with `Secret`/`Required`, `Validate`), node slots `Description.Credentials`, `Input.Credential(slot)`; types `httpBasic`, `httpBearer`, `httpHeader`, `httpQuery`, `postgres`. Storage and encryption: [ADR 0018](decisions/0018-credentials-and-outbound-http.md). `Test(ctx)` and `oauth2ClientCredentials` are not implemented yet.
 
 ### 7.2 Code node contract
 ```js
@@ -374,7 +374,7 @@ return items.map(i => ({ json: { ...i.json, total: i.json.price * i.json.qty } }
 |---|---|---|---|---|
 | `core.manualTrigger@1` | — | — | ✓ | Emits API input payload as items (object → 1 item, array → n items). |
 | `http.request@1` | PerItem | AnyItems | ✗ (implemented: always non-idempotent; per-method later) | Method, URL, query, headers, body (json/form/raw), auth via credential, response mode (json/text/binary-later), pagination (later), `concurrency`, timeout, idempotency-key option, SSRF-guarded client. |
-| `postgres.query@1` | PerItem or Batch | AnyItems | SELECT ✓, writes ✗ | Operations: execute query (parameterized only, `$1` bound from expressions), insert, update, upsert. Output schema from table metadata. |
+| `postgres.query@1` | PerItem or Batch | AnyItems | SELECT ✓, writes ✗ | Operations: execute query (parameterized only, `$1` bound from expressions), insert, update, upsert. Output schema from table metadata. *Implemented:* PerItem, always non-idempotent, statement shape checked at save time; output schema later ([module](architecture/modules/nodes-pgnode.md)). |
 | `core.set@1` | PerItem | AnyItems | ✓ | Assign fields (dot paths), keep/drop other fields. |
 | `core.if@1` | PerItem | AnyItems | ✓ | Condition (expression or condition builder) → `true` / `false`. |
 | `core.switch@1` | PerItem | AnyItems | ✓ | Rules → n outputs + `fallback`. *Implemented:* `rules: [{output, condition}]` (output ports derived from the rules, max 32), `allMatching`. |
@@ -430,7 +430,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 5. SDK + core nodes (Set, IF, Switch, Filter, Merge, NoOp, Stop, SplitOut, Aggregate, Loop). *(done except IF, Switch, Filter, which need expressions)*
 6. Expressions. *(done, without `nodes["Name"]` and `env`; IF, Switch, Filter added)*
 7. HTTP node + credentials + SSRF client. *(done; OAuth2 client credentials, concurrency, pagination and binary responses later)*
-8. Postgres node.
+8. Postgres node. *(done; batch mode, transactions across items and output schemas later)*
 9. Code node (after the sandbox spike).
 10. API + CLI, retry-from-node, cancellation.
 11. Observability, benchmarks, chaos tests.

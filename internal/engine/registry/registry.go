@@ -45,6 +45,11 @@ func (r *Registry) Register(nodes ...sdk.Node) *Registry {
 			ti.CredentialSlots = append(ti.CredentialSlots, workflow.CredentialSlot{Name: slot.Name, Required: slot.Required})
 			r.infos[ref] = ti
 		}
+		if pv, ok := n.(sdk.ParamValidator); ok {
+			ti := r.infos[ref]
+			ti.ValidateParams = pv.ValidateParams
+			r.infos[ref] = ti
+		}
 		if dyn, ok := n.(sdk.DynamicOutputs); ok {
 			ti := r.infos[ref]
 			ti.OutputsFor = func(params map[string]any) ([]string, error) {

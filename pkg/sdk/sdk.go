@@ -76,6 +76,14 @@ type DynamicOutputs interface {
 	OutputPorts(params map[string]any) ([]Port, error)
 }
 
+// ParamValidator is implemented by node types with rules beyond the JSON
+// Schema, checked when a workflow is saved (e.g. "the SQL text must not
+// contain expressions"). params are the raw definition values, expressions
+// unevaluated.
+type ParamValidator interface {
+	ValidateParams(params map[string]any) error
+}
+
 // Input gives a node its input items, parameters and context.
 type Input interface {
 	// Items iterates the items of an input port in order.

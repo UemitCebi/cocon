@@ -64,6 +64,7 @@ func TestValidateIssues(t *testing.T) {
 		{"expression unknown name", func(d *workflow.Definition) { d.Nodes[1].Params = map[string]any{"v": "{{ jsn.a }}"} }, workflow.CodeExpression, "nodes[1].params.v", workflow.SeverityError},
 		{"expression in vars", func(d *workflow.Definition) { d.Settings.Vars = map[string]any{"u": "{{ json.a }}"} }, workflow.CodeInvalidValue, "settings.vars.u", workflow.SeverityError},
 		{"dynamic outputs", func(d *workflow.Definition) { d.Nodes[1].Type = "test.switch@1"; d.Connections[1].FromPort = "nope" }, workflow.CodeUnknownPort, "connections[1].fromPort", workflow.SeverityError},
+		{"param validator", func(d *workflow.Definition) { d.Nodes[1].Type = "test.strict@1" }, workflow.CodeInvalidValue, "nodes[1].params", workflow.SeverityError},
 		{"dynamic outputs error", func(d *workflow.Definition) {
 			d.Nodes[1].Type = "test.switch@1"
 			d.Nodes[1].Params = map[string]any{"bad": true}
@@ -74,7 +75,7 @@ func TestValidateIssues(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			def := workflowtest.Def([]string{"t:trigger", "a:set", "b:set"}, "t.main>a.main", "a.main>b.main")
 			tt.mutate(def)
-			issues := workflow.Validate(def, workflowtest.Types().Register(switchType))
+			issues := workflow.Validate(def, workflowtest.Types().Register(switchType).Register(strictType))
 			for _, i := range issues {
 				if i.Code == tt.code && i.Path == tt.path && i.Severity == tt.sev {
 					return
@@ -94,6 +95,12 @@ var switchType = workflow.TypeInfo{
 		}
 		return []string{"out", "fallback"}, nil
 	},
+}
+
+// strictType rejects every params value.
+var strictType = workflow.TypeInfo{
+	Ref: workflow.TypeRef{Name: "test.strict", Version: 1}, Inputs: []string{"main"}, Outputs: []string{"main"},
+	ValidateParams: func(map[string]any) error { return errors.New("never valid") },
 }
 
 func TestDynamicOutputsValid(t *testing.T) {

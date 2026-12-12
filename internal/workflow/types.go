@@ -54,6 +54,8 @@ type TypeInfo struct {
 	// OutputsFor, if set, derives the output ports from a node's params
 	// (e.g. one port per Switch rule) and replaces Outputs for that node.
 	OutputsFor func(params map[string]any) ([]string, error)
+	// ValidateParams, if set, checks a node's raw params at save time.
+	ValidateParams func(params map[string]any) error
 	// CredentialSlots the node type accepts (node.credentials keys).
 	CredentialSlots []CredentialSlot
 	// RunAlways selects run policy Always: the node runs even with zero input
