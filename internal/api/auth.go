@@ -1,0 +1,377 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+
+	"cocon.xebi.io/internal/auth"
+)
+
+// maxBody bounds request bodies of the JSON endpoints.
+const maxBody = 1 << 20
+
+type handlers struct {
+	auth *auth.Service
+	log  *slog.Logger
+}
+
+type route struct {
+	method, path string
+	handler      http.Handler
+}
+
+// routes lists every /v1 route behind authentication; the contract test
+// compares it with api/openapi.yaml.
+func (h *handlers) routes() []route {
+	return []route{
+		{"POST", "/v1/auth/login", http.HandlerFunc(h.login)},
+		{"POST", "/v1/auth/logout", h.authed(h.logout)},
+		{"GET", "/v1/me", h.authed(h.me)},
+		{"PUT", "/v1/me/password", h.authed(h.changePassword)},
+		{"GET", "/v1/me/tokens", h.authed(h.listTokens)},
+		{"POST", "/v1/me/tokens", h.authed(h.createToken)},
+		{"DELETE", "/v1/me/tokens/{id}", h.authed(h.revokeToken)},
+		{"GET", "/v1/users", h.authed(h.listUsers)},
+		{"POST", "/v1/users", h.authed(h.createUser)},
+		{"PATCH", "/v1/users/{id}", h.authed(h.updateUser)},
+		{"GET", "/v1/projects", h.authed(h.listProjects)},
+		{"POST", "/v1/projects", h.authed(h.createProject)},
+		{"GET", "/v1/projects/{id}/members", h.authed(h.listMembers)},
+		{"PUT", "/v1/projects/{id}/members/{userId}", h.authed(h.setMember)},
+		{"DELETE", "/v1/projects/{id}/members/{userId}", h.authed(h.removeMember)},
+	}
+}
+
+type principalKey struct{}
+
+// authed resolves the bearer token and passes the principal on.
+func (h *handlers) authed(next func(http.ResponseWriter, *http.Request, auth.Principal)) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		secret, ok := bearer(r)
+		if !ok {
+			h.fail(w, r, auth.ErrUnauthenticated)
+			return
+		}
+		p, err := h.auth.Authenticate(r.Context(), secret)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		next(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)), p)
+	})
+}
+
+func bearer(r *http.Request) (string, bool) {
+	v := r.Header.Get("Authorization")
+	scheme, token, ok := strings.Cut(v, " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") || token == "" {
+		return "", false
+	}
+	return strings.TrimSpace(token), true
+}
+
+// apiError is the error body of every /v1 endpoint.
+type apiError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func (h *handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var inv *auth.InvalidError
+	var bad *badRequest
+	status, code, msg := http.StatusInternalServerError, "internal", "internal error"
+	switch {
+	case errors.Is(err, auth.ErrUnauthenticated):
+		w.Header().Set("WWW-Authenticate", `Bearer realm="cocon"`)
+		status, code, msg = http.StatusUnauthorized, "unauthenticated", err.Error()
+	case errors.Is(err, auth.ErrInvalidLogin):
+		status, code, msg = http.StatusUnauthorized, "invalid_login", err.Error()
+	case errors.Is(err, auth.ErrRateLimited):
+		w.Header().Set("Retry-After", "900")
+		status, code, msg = http.StatusTooManyRequests, "rate_limited", err.Error()
+	case errors.Is(err, auth.ErrForbidden):
+		status, code, msg = http.StatusForbidden, "forbidden", err.Error()
+	case errors.Is(err, auth.ErrNotFound):
+		status, code, msg = http.StatusNotFound, "not_found", err.Error()
+	case errors.Is(err, auth.ErrConflict):
+		status, code, msg = http.StatusConflict, "conflict", err.Error()
+	case errors.As(err, &inv):
+		status, code, msg = http.StatusBadRequest, "invalid", inv.Msg
+	case errors.As(err, &bad):
+		status, code, msg = http.StatusBadRequest, "invalid", bad.msg
+	default:
+		h.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "err", err)
+	}
+	writeJSON(w, status, apiError{Code: code, Message: msg})
+}
+
+type badRequest struct{ msg string }
+
+func (e *badRequest) Error() string { return e.msg }
+
+// decode reads a strict JSON body (unknown fields rejected, 1 MiB at most).
+func decode(r *http.Request, dst any) error {
+	dec := json.NewDecoder(io.LimitReader(r.Body, maxBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return &badRequest{msg: "invalid JSON body: " + err.Error()}
+	}
+	if dec.More() {
+		return &badRequest{msg: "invalid JSON body: trailing data"}
+	}
+	return nil
+}
+
+func pathID(r *http.Request, name string) (uuid.UUID, error) {
+	id, err := uuid.Parse(r.PathValue(name))
+	if err != nil {
+		return uuid.Nil, auth.ErrNotFound
+	}
+	return id, nil
+}
+
+type list[T any] struct {
+	Items []T `json:"items"`
+}
+
+func items[T any](xs []T) list[T] {
+	if xs == nil {
+		xs = []T{}
+	}
+	return list[T]{Items: xs}
+}
+
+// --- auth and the caller ---------------------------------------------------------
+
+func (h *handlers) login(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Tenant   string `json:"tenant"`
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	if err := decode(r, &in); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	secret, expires, err := h.auth.Login(r.Context(), in.Tenant, in.Email, in.Password)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"token": secret, "expiresAt": expires.UTC()})
+}
+
+func (h *handlers) logout(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	if err := h.auth.Logout(r.Context(), p); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handlers) me(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	u, err := h.auth.Me(r.Context(), p)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, u)
+}
+
+func (h *handlers) changePassword(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	var in struct {
+		CurrentPassword string `json:"currentPassword"`
+		NewPassword     string `json:"newPassword"`
+	}
+	if err := decode(r, &in); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if err := h.auth.ChangePassword(r.Context(), p, in.CurrentPassword, in.NewPassword); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handlers) listTokens(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	ts, err := h.auth.ListTokens(r.Context(), p)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, items(ts))
+}
+
+func (h *handlers) createToken(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	var in struct {
+		Name      string     `json:"name"`
+		ExpiresAt *time.Time `json:"expiresAt"`
+	}
+	if err := decode(r, &in); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	secret, t, err := h.auth.CreateToken(r.Context(), p, in.Name, in.ExpiresAt)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusCreated, struct {
+		auth.Token
+		Secret string `json:"token"`
+	}{t, secret})
+}
+
+func (h *handlers) revokeToken(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	id, err := pathID(r, "id")
+	if err == nil {
+		err = h.auth.RevokeToken(r.Context(), p, id)
+	}
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// --- users -----------------------------------------------------------------------
+
+func (h *handlers) listUsers(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	us, err := h.auth.ListUsers(r.Context(), p)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, items(us))
+}
+
+func (h *handlers) createUser(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	var in auth.NewUser
+	if err := decode(r, &in); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	u, err := h.auth.CreateUser(r.Context(), p, in)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, u)
+}
+
+func (h *handlers) updateUser(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var in auth.UserUpdate
+	if err := decode(r, &in); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	u, err := h.auth.UpdateUser(r.Context(), p, id, in)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, u)
+}
+
+// --- projects and members ----------------------------------------------------------
+
+func (h *handlers) listProjects(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	ps, err := h.auth.ListProjects(r.Context(), p)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, items(ps))
+}
+
+func (h *handlers) createProject(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if err := decode(r, &in); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	pr, err := h.auth.CreateProject(r.Context(), p, in.Name)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, pr)
+}
+
+func (h *handlers) listMembers(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	ms, err := h.auth.ListMembers(r.Context(), p, id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, items(ms))
+}
+
+func (h *handlers) setMember(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	project, user, err := projectAndUser(r)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var in struct {
+		Role auth.ProjectRole `json:"role"`
+	}
+	if err := decode(r, &in); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	m, err := h.auth.SetMember(r.Context(), p, project, user, in.Role)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, m)
+}
+
+func (h *handlers) removeMember(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	project, user, err := projectAndUser(r)
+	if err == nil {
+		err = h.auth.RemoveMember(r.Context(), p, project, user)
+	}
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func projectAndUser(r *http.Request) (uuid.UUID, uuid.UUID, error) {
+	project, err := pathID(r, "id")
+	if err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
+	user, err := pathID(r, "userId")
+	if err != nil {
+		return uuid.Nil, uuid.Nil, fmt.Errorf("user: %w", err)
+	}
+	return project, user, nil
+}

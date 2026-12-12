@@ -5,14 +5,17 @@ openapi: 3.0.3
 info:
   title: cocon API
   version: 0.1.0
-  description: Workflow automation engine API. All /v1 resources will be tenant-scoped.
+  description: Workflow automation engine API. /v1 resources are tenant-scoped and need a bearer token (ADR 0019) unless marked otherwise.
 servers:
   - url: http://localhost:8080
+security:
+  - bearer: []
 paths:
   /healthz:
     get:
       summary: Liveness probe
       operationId: getHealthz
+      security: []
       tags: [ops]
       responses:
         "200":
@@ -24,6 +27,7 @@ paths:
     get:
       summary: Readiness probe (checks database)
       operationId: getReadyz
+      security: []
       tags: [ops]
       responses:
         "200":
@@ -40,6 +44,7 @@ paths:
     get:
       summary: Build version
       operationId: getVersion
+      security: []
       tags: [ops]
       responses:
         "200":
@@ -52,8 +57,386 @@ paths:
                 properties:
                   version: { type: string, example: v0.1.0 }
                   commit: { type: string, example: d261894 }
+  /v1/auth/login:
+    post:
+      summary: Log in with tenant, email and password; returns a session token (24 h)
+      operationId: login
+      tags: [auth]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tenant, email, password]
+              additionalProperties: false
+              properties:
+                tenant: { type: string, example: acme }
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        "200":
+          description: Session token (shown once)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, expiresAt]
+                properties:
+                  token: { type: string, example: ccs_… }
+                  expiresAt: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /v1/auth/logout:
+    post:
+      summary: Revoke the token used for this request
+      operationId: logout
+      tags: [auth]
+      responses:
+        "204": { description: Revoked }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+  /v1/me:
+    get:
+      summary: The authenticated user
+      operationId: getMe
+      tags: [auth]
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+  /v1/me/password:
+    put:
+      summary: Set the caller's password; revokes the caller's other sessions
+      description: currentPassword is required once a password is set.
+      operationId: changePassword
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [newPassword]
+              additionalProperties: false
+              properties:
+                currentPassword: { type: string, format: password }
+                newPassword: { type: string, format: password, minLength: 12, maxLength: 128 }
+      responses:
+        "204": { description: Password set }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+  /v1/me/tokens:
+    get:
+      summary: The caller's active personal API tokens (without secrets)
+      operationId: listTokens
+      tags: [auth]
+      responses:
+        "200":
+          description: Tokens
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Token" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+    post:
+      summary: Create a personal API token; the secret is returned once
+      operationId: createToken
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: { type: string, maxLength: 100 }
+                expiresAt: { type: string, format: date-time }
+      responses:
+        "201":
+          description: Token with its secret
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Token"
+                  - type: object
+                    required: [token]
+                    properties:
+                      token: { type: string, example: cct_… }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+  /v1/me/tokens/{id}:
+    delete:
+      summary: Revoke one of the caller's tokens
+      operationId: revokeToken
+      tags: [auth]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Revoked }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/users:
+    get:
+      summary: List the tenant's users (user:manage)
+      operationId: listUsers
+      tags: [users]
+      responses:
+        "200":
+          description: Users
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/User" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+    post:
+      summary: Create a user (user:manage; only owners grant the owner role)
+      operationId: createUser
+      tags: [users]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              additionalProperties: false
+              properties:
+                email: { type: string, format: email }
+                displayName: { type: string }
+                tenantRole: { $ref: "#/components/schemas/TenantRole" }
+                password: { type: string, format: password, minLength: 12, maxLength: 128 }
+      responses:
+        "201":
+          description: User
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/users/{id}:
+    patch:
+      summary: Change a user's name, role or disabled state (user:manage)
+      description: Only owners change owners or grant the owner role. The tenant keeps at least one enabled owner. Disabling revokes the user's sessions.
+      operationId: updateUser
+      tags: [users]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                displayName: { type: string }
+                tenantRole: { $ref: "#/components/schemas/TenantRole" }
+                disabled: { type: boolean }
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/projects:
+    get:
+      summary: Projects the caller can read, with the caller's role
+      operationId: listProjects
+      tags: [projects]
+      responses:
+        "200":
+          description: Projects
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Project" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+    post:
+      summary: Create a project (project:create); the caller becomes its admin
+      operationId: createProject
+      tags: [projects]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              additionalProperties: false
+              properties:
+                name: { type: string, maxLength: 100 }
+      responses:
+        "201":
+          description: Project
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/projects/{id}/members:
+    get:
+      summary: Members of a project (project:read)
+      operationId: listMembers
+      tags: [projects]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Members
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Member" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/projects/{id}/members/{userId}:
+    put:
+      summary: Add a member or change their role (project:manage)
+      operationId: setMember
+      tags: [projects]
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/UserId" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              additionalProperties: false
+              properties:
+                role: { $ref: "#/components/schemas/ProjectRole" }
+      responses:
+        "200":
+          description: Membership
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Member" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      summary: Remove a member (project:manage)
+      operationId: removeMember
+      tags: [projects]
+      parameters: [{ $ref: "#/components/parameters/Id" }, { $ref: "#/components/parameters/UserId" }]
+      responses:
+        "204": { description: Removed }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
 components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: Session token (ccs_…) from /v1/auth/login or personal API token (cct_…).
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Invalid:
+      description: Invalid request
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Unauthenticated:
+      description: Missing, invalid, expired or revoked credentials
+      headers:
+        WWW-Authenticate: { schema: { type: string } }
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Forbidden:
+      description: Authenticated but not permitted
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    NotFound:
+      description: Not found, or not visible to the caller
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Conflict:
+      description: Already exists
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    RateLimited:
+      description: Too many failed attempts
+      headers:
+        Retry-After: { schema: { type: integer } }
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
   schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, enum: [invalid, unauthenticated, invalid_login, rate_limited, forbidden, not_found, conflict, internal] }
+        message: { type: string }
+    TenantRole: { type: string, enum: [owner, admin, member] }
+    ProjectRole: { type: string, enum: [admin, editor, runner, viewer] }
+    User:
+      type: object
+      required: [id, email, displayName, tenantRole, disabled, hasPassword, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        tenantRole: { $ref: "#/components/schemas/TenantRole" }
+        disabled: { type: boolean }
+        hasPassword: { type: boolean }
+        createdAt: { type: string, format: date-time }
+    Token:
+      type: object
+      required: [id, kind, name, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [session, personal] }
+        name: { type: string }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        lastUsedAt: { type: string, format: date-time }
+    Project:
+      type: object
+      required: [id, name, role, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        role: { $ref: "#/components/schemas/ProjectRole" }
+        createdAt: { type: string, format: date-time }
+    Member:
+      type: object
+      required: [userId, email, displayName, role]
+      properties:
+        userId: { type: string, format: uuid }
+        email: { type: string, format: email }
+        displayName: { type: string }
+        role: { $ref: "#/components/schemas/ProjectRole" }
     Status:
       type: object
       required: [status]
