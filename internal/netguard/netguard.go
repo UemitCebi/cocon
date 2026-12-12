@@ -123,18 +123,14 @@ type Options struct {
 	MaxRedirects int           // default 10; negative disables redirects
 }
 
-// NewClient returns an HTTP client that enforces p on every connection.
-// Proxies from the environment are ignored: a proxy would hide the real
-// destination from the check.
-func NewClient(p Policy, o Options) *http.Client {
-	if o.DialTimeout <= 0 {
-		o.DialTimeout = 10 * time.Second
+// Dialer returns a dialer that enforces p on the resolved IP of every
+// connection. Use it for non-HTTP protocols (e.g. Postgres via pgx DialFunc).
+func (p Policy) Dialer(timeout time.Duration) *net.Dialer {
+	if timeout <= 0 {
+		timeout = 10 * time.Second
 	}
-	if o.MaxRedirects == 0 {
-		o.MaxRedirects = 10
-	}
-	dialer := &net.Dialer{
-		Timeout: o.DialTimeout,
+	return &net.Dialer{
+		Timeout: timeout,
 		Control: func(_, address string, _ syscall.RawConn) error {
 			host, _, err := net.SplitHostPort(address)
 			if err != nil {
@@ -147,6 +143,19 @@ func NewClient(p Policy, o Options) *http.Client {
 			return p.Check(ip)
 		},
 	}
+}
+
+// NewClient returns an HTTP client that enforces p on every connection.
+// Proxies from the environment are ignored: a proxy would hide the real
+// destination from the check.
+func NewClient(p Policy, o Options) *http.Client {
+	if o.DialTimeout <= 0 {
+		o.DialTimeout = 10 * time.Second
+	}
+	if o.MaxRedirects == 0 {
+		o.MaxRedirects = 10
+	}
+	dialer := p.Dialer(o.DialTimeout)
 	transport := &http.Transport{
 		Proxy:                 nil,
 		DialContext:           dialer.DialContext,
