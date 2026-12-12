@@ -53,7 +53,8 @@ node.
 | Code node (QuickJS), HTTP Request and Postgres nodes, encrypted credentials | ✅ |
 | CLI: `cocon run workflow.json` runs a workflow file and prints the result | ✅ |
 | Auth: users, login, personal API tokens, projects, roles (`/v1/auth`, `/v1/me`, `/v1/users`, `/v1/projects`) | ✅ |
-| HTTP API for workflows, executions and credentials | 🚧 |
+| HTTP API for workflows (drafts, publish, rollback, versions), executions and credentials | ✅ |
+| Retry from a node, inferred output schemas, observability | 🚧 |
 | Webhooks, schedules, UI, AI agent, plugins | 🗺️ [roadmap](#roadmap) |
 
 ## Quick start

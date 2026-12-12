@@ -13,8 +13,8 @@ related_code:
 
 Serves the public HTTP API. The contract lives in `api/openapi.yaml`
 (spec-first: change the contract, then the handlers). Besides the operational
-endpoints it serves authentication, users, tokens, projects and memberships;
-workflows, executions and credentials follow (ENGINE.md step 10c).
+endpoints it serves authentication, users, tokens, projects, memberships,
+workflows (drafts, publish, rollback, versions), executions and credentials.
 
 ## Key files
 
@@ -22,7 +22,11 @@ Package `cocon.xebi.io/internal/api`.
 
 
 - `internal/api/server.go` — `NewHandler(log, Deps{DB, Auth})` (stdlib `net/http` routing with method patterns), operational endpoints, access log and panic recovery middleware. Without `Deps.Auth` only the operational endpoints are served.
-- `internal/api/auth.go` — bearer middleware (`authed`), error mapping, strict JSON decoding, the `/v1` auth, user, token, project and member handlers; `routes()` lists them.
+- `internal/api/auth.go` — bearer middleware (`authed`), error mapping, strict JSON decoding, the `/v1` auth, user, token, project and member handlers; `routes()` lists every `/v1` route.
+- `internal/api/workflows.go` — workflows, drafts, publish, rollback, versions, publications, starting executions.
+- `internal/api/executions.go` — execution listing, detail, node run detail, cancel.
+- `internal/api/credentials.go` — credentials (write-only secrets), credential and node types.
+- `internal/api/workflows_integration_test.go` — workflows, executions and credentials over HTTP with real workers.
 - `internal/api/contract_test.go` — the served routes must equal the operations in `api/openapi.yaml`, and only the operational endpoints and login may be public.
 - `internal/api/auth_integration_test.go` — the whole auth flow over HTTP against Postgres.
 - `api/openapi.yaml` — OpenAPI 3.0.3 contract (global `bearer` security; public operations set `security: []`).
@@ -41,11 +45,26 @@ Package `cocon.xebi.io/internal/api`.
 | `GET`/`POST /v1/users`, `PATCH /v1/users/{id}` | user management (`user:manage`) |
 | `GET`/`POST /v1/projects` | readable projects with the caller's role; create (creator becomes admin) |
 | `GET /v1/projects/{id}/members`, `PUT`/`DELETE /v1/projects/{id}/members/{userId}` | memberships (`project:read` / `project:manage`) |
+| `GET`/`POST /v1/projects/{id}/workflows` | list (without drafts) / create from a definition (`workflow:read` / `workflow:write`) |
+| `GET /v1/workflows/{id}` | workflow with draft, `draftRevision` and the draft's validation `issues` |
+| `PUT /v1/workflows/{id}/draft` | replace the draft; `baseRevision` required, 409 `revision_conflict` when stale |
+| `POST /v1/workflows/{id}/publish`, `POST …/rollback` | move the live version (`workflow:publish`); 201 new, 200 unchanged, 422 `invalid_workflow` with issues |
+| `GET /v1/workflows/{id}/versions[/{versionId}]`, `GET …/publications` | version history; publish/rollback history |
+| `POST`/`GET /v1/workflows/{id}/executions` | start (`workflow:run`; `version`: `published` default, `draft`, or an ID; 202 + `Location`) / list (cursor pagination, `status`, `limit` ≤ 200) |
+| `GET /v1/executions/{id}`, `GET …/node-runs/{nodeId}?scope=`, `POST …/cancel` | execution with node runs; node run with attempts and output items; cancel (`execution:cancel`, 409 when finished) |
+| `GET`/`POST /v1/projects/{id}/credentials`, `PATCH`/`DELETE /v1/credentials/{id}` | credentials (`credential:use` to list, `credential:write` to change); secrets are never returned |
+| `GET /v1/credential-types`, `GET /v1/node-types` | installed types |
 
 - Authentication: `Authorization: Bearer <ccs_…|cct_…>` ([auth](auth.md), [ADR 0019](../../decisions/0019-authentication-and-authorization.md)).
 - Errors: `{"code", "message"}` with `invalid` (400), `unauthenticated` / `invalid_login` (401, with `WWW-Authenticate`), `forbidden` (403), `not_found` (404, also for projects the caller cannot read and malformed IDs), `conflict` (409), `rate_limited` (429, `Retry-After`), `internal` (500, logged).
+- Workflow, execution and credential endpoints authorize through the resource's project (`auth.Service.Authorize`); resources in projects the caller cannot read are 404.
+- Drafts may contain validation errors (saved, reported as `issues`); errors block publish and draft runs (422). Running a draft stores it as a `draft_snapshot` version; publishing the same content later promotes that version.
+- `PATCH /v1/credentials/{id}` with `data` replaces all fields (send secrets again).
+- Output items in node run details keep large integers exact.
 - Request bodies: JSON, at most 1 MiB, unknown fields rejected. Lists are `{"items": […]}`. Responses carrying secrets set `Cache-Control: no-store`.
 ## Gotchas
+
+- Executions are listed per workflow (`/v1/workflows/{id}/executions`) rather than `GET /v1/executions?workflowId=` as sketched in ENGINE.md §9: the workflow carries the project for authorization.
 
 - OpenAPI 3.0.3, not 3.1, until code generation is chosen (oapi-codegen's 3.1 support is partial).
 - Handler tests build requests with `httptest.NewRequestWithContext(t.Context(), …)`; the `noctx` linter rejects context-less requests.
