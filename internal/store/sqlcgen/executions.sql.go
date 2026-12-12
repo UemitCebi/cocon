@@ -76,6 +76,29 @@ func (q *Queries) CreateWorkflow(ctx context.Context, arg CreateWorkflowParams) 
 	return err
 }
 
+const ensureWorkflow = `-- name: EnsureWorkflow :exec
+INSERT INTO workflows (id, tenant_id, project_id, name) VALUES ($1, $2, $3, $4)
+ON CONFLICT (id) DO NOTHING
+`
+
+type EnsureWorkflowParams struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	ProjectID uuid.UUID `json:"project_id"`
+	Name      string    `json:"name"`
+}
+
+// Creates the workflow unless it exists (cocon run uses stable IDs).
+func (q *Queries) EnsureWorkflow(ctx context.Context, arg EnsureWorkflowParams) error {
+	_, err := q.db.Exec(ctx, ensureWorkflow,
+		arg.ID,
+		arg.TenantID,
+		arg.ProjectID,
+		arg.Name,
+	)
+	return err
+}
+
 const extendLease = `-- name: ExtendLease :one
 UPDATE node_runs nr
 SET lease_until = now() + make_interval(secs => $3::float8)
@@ -386,6 +409,59 @@ func (q *Queries) InsertWorkflowVersion(ctx context.Context, arg InsertWorkflowV
 		arg.Message,
 	)
 	return err
+}
+
+const listNodeRuns = `-- name: ListNodeRuns :many
+SELECT nr.node_id, nr.scope, nr.iteration, nr.status, nr.attempt, nr.error, nr.started_at, nr.finished_at,
+       coalesce(jsonb_object_agg(o.port, o.item_count) FILTER (WHERE o.port IS NOT NULL), '{}'::jsonb)::jsonb AS item_counts
+FROM node_runs nr
+LEFT JOIN node_run_outputs o ON o.node_run_id = coalesce(nr.output_source, nr.id)
+WHERE nr.execution_id = $1
+GROUP BY nr.id
+ORDER BY nr.created_at, nr.id
+`
+
+type ListNodeRunsRow struct {
+	NodeID     string             `json:"node_id"`
+	Scope      string             `json:"scope"`
+	Iteration  int32              `json:"iteration"`
+	Status     string             `json:"status"`
+	Attempt    int32              `json:"attempt"`
+	Error      []byte             `json:"error"`
+	StartedAt  pgtype.Timestamptz `json:"started_at"`
+	FinishedAt pgtype.Timestamptz `json:"finished_at"`
+	ItemCounts []byte             `json:"item_counts"`
+}
+
+// All runs of an execution in creation order, with their output item counts.
+func (q *Queries) ListNodeRuns(ctx context.Context, executionID uuid.UUID) ([]ListNodeRunsRow, error) {
+	rows, err := q.db.Query(ctx, listNodeRuns, executionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNodeRunsRow
+	for rows.Next() {
+		var i ListNodeRunsRow
+		if err := rows.Scan(
+			&i.NodeID,
+			&i.Scope,
+			&i.Iteration,
+			&i.Status,
+			&i.Attempt,
+			&i.Error,
+			&i.StartedAt,
+			&i.FinishedAt,
+			&i.ItemCounts,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const loadRunStates = `-- name: LoadRunStates :many

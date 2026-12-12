@@ -12,3 +12,6 @@ RETURNING *;
 
 -- name: ListProjects :many
 SELECT * FROM projects ORDER BY name;
+
+-- name: GetProjectByName :one
+SELECT * FROM projects WHERE name = $1;

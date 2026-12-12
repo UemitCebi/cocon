@@ -33,6 +33,9 @@ type WorkerConfig struct {
 	PollInterval time.Duration // fallback when notifications are missed (default 2s)
 	TenantCap    int           // default per-tenant cap on running node runs (default 32)
 	NodeTimeout  time.Duration // default node timeout (default 5m, ADR 0013)
+	// TenantID restricts the worker to one tenant's runs (cocon run); zero
+	// means all tenants.
+	TenantID uuid.UUID
 }
 
 func (c *WorkerConfig) defaults() {
@@ -87,7 +90,7 @@ func (w *Worker) Run(ctx context.Context) error {
 	for {
 		free := w.cfg.Concurrency - len(slots)
 		if free > 0 {
-			claims, err := w.engine.store.ClaimNodeRuns(ctx, w.cfg.ID, free, w.cfg.Lease, w.cfg.TenantCap)
+			claims, err := w.engine.store.ClaimNodeRuns(ctx, w.cfg.ID, free, w.cfg.Lease, w.cfg.TenantCap, w.cfg.TenantID)
 			if err != nil && ctx.Err() == nil {
 				w.log.Error("claim failed", "err", err)
 			}

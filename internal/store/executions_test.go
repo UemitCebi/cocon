@@ -130,7 +130,7 @@ func drain(t *testing.T, st *store.Store, fixtures map[uuid.UUID]*fixture) {
 		if i > 200 {
 			t.Fatal("drain did not terminate")
 		}
-		claims, err := st.ClaimNodeRuns(ctx, "w1", 10, time.Minute, 100)
+		claims, err := st.ClaimNodeRuns(ctx, "w1", 10, time.Minute, 100, uuid.Nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -192,7 +192,7 @@ func TestExecutionLifecycle(t *testing.T) {
 			t.Fatal("tenant b can read tenant a's execution")
 		}
 		// Claiming is cross-tenant by design, but data access after the claim is not.
-		claims, err := st.ClaimNodeRuns(ctx, "w", 10, time.Minute, 100)
+		claims, err := st.ClaimNodeRuns(ctx, "w", 10, time.Minute, 100, uuid.Nil)
 		if err != nil || len(claims) != 1 || claims[0].TenantID != a.tenant {
 			t.Fatalf("claims = %+v, err %v", claims, err)
 		}
@@ -220,7 +220,7 @@ func TestLeasesAndRecovery(t *testing.T) {
 	t.Run("expired idempotent run is requeued; stale worker is fenced", func(t *testing.T) {
 		f := newFixture(t, st, "fence", []string{"t:trigger", "x:set"}, "t.main>x.main")
 		id := f.start(t, 1)
-		stale, err := st.ClaimNodeRuns(ctx, "w-old", 1, 50*time.Millisecond, 100)
+		stale, err := st.ClaimNodeRuns(ctx, "w-old", 1, 50*time.Millisecond, 100, uuid.Nil)
 		if err != nil || len(stale) != 1 {
 			t.Fatalf("claim: %v %v", stale, err)
 		}
@@ -232,7 +232,7 @@ func TestLeasesAndRecovery(t *testing.T) {
 		if _, err := st.Heartbeat(ctx, stale[0], time.Minute); !errors.Is(err, store.ErrLeaseLost) {
 			t.Fatalf("stale heartbeat: %v", err)
 		}
-		fresh, _ := st.ClaimNodeRuns(ctx, "w-new", 1, time.Minute, 100)
+		fresh, _ := st.ClaimNodeRuns(ctx, "w-new", 1, time.Minute, 100, uuid.Nil)
 		if len(fresh) != 1 || fresh[0].LeaseToken == stale[0].LeaseToken {
 			t.Fatalf("reclaim = %+v", fresh)
 		}
@@ -250,7 +250,7 @@ func TestLeasesAndRecovery(t *testing.T) {
 	t.Run("expired non-idempotent run is interrupted and fails the execution", func(t *testing.T) {
 		f := newFixture(t, st, "interrupt", []string{"t:trigger", "h:http"}, "t.main>h.main")
 		id := f.start(t, 1)
-		if c, _ := st.ClaimNodeRuns(ctx, "w", 1, 50*time.Millisecond, 100); len(c) != 1 {
+		if c, _ := st.ClaimNodeRuns(ctx, "w", 1, 50*time.Millisecond, 100, uuid.Nil); len(c) != 1 {
 			t.Fatal("claim failed")
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -266,11 +266,11 @@ func TestLeasesAndRecovery(t *testing.T) {
 	t.Run("retry requeues with backoff and records the attempt", func(t *testing.T) {
 		f := newFixture(t, st, "retry", []string{"t:trigger", "x:set"}, "t.main>x.main")
 		f.start(t, 1)
-		c, _ := st.ClaimNodeRuns(ctx, "w", 1, time.Minute, 100)
+		c, _ := st.ClaimNodeRuns(ctx, "w", 1, time.Minute, 100, uuid.Nil)
 		if err := st.RetryNodeRun(ctx, c[0], time.Now().Add(time.Hour), json.RawMessage(`{"message":"503"}`)); err != nil {
 			t.Fatal(err)
 		}
-		if again, _ := st.ClaimNodeRuns(ctx, "w", 1, time.Minute, 100); len(again) != 0 {
+		if again, _ := st.ClaimNodeRuns(ctx, "w", 1, time.Minute, 100, uuid.Nil); len(again) != 0 {
 			t.Fatal("run must not be claimable before available_at")
 		}
 		nr, _ := st.NodeRun(ctx, f.tenant, c[0].NodeRunID)
@@ -283,7 +283,7 @@ func TestLeasesAndRecovery(t *testing.T) {
 		f := newFixture(t, st, "cancel", []string{"t:trigger", "a:set", "b:set", "c:set"},
 			"t.main>a.main", "t.main>b.main", "a.main>c.main")
 		id := f.start(t, 1)
-		c, _ := st.ClaimNodeRuns(ctx, "w", 1, time.Minute, 100) // a running, b queued
+		c, _ := st.ClaimNodeRuns(ctx, "w", 1, time.Minute, 100, uuid.Nil) // a running, b queued
 		if err := st.CancelExecution(ctx, f.tenant, id, f.plan); err != nil {
 			t.Fatal(err)
 		}
@@ -300,7 +300,7 @@ func TestLeasesAndRecovery(t *testing.T) {
 		if got := execStatus(t, f, id); got != "cancelled" {
 			t.Fatalf("status %s, want cancelled", got)
 		}
-		if more, _ := st.ClaimNodeRuns(ctx, "w", 10, time.Minute, 100); len(more) != 0 {
+		if more, _ := st.ClaimNodeRuns(ctx, "w", 10, time.Minute, 100, uuid.Nil); len(more) != 0 {
 			t.Fatalf("nothing may run after cancel, got %+v", more)
 		}
 	})
@@ -320,7 +320,7 @@ func TestClaimFairnessAndConcurrency(t *testing.T) {
 		}
 		busy.start(t, 1)
 		quiet.start(t, 1)
-		claims, err := st.ClaimNodeRuns(ctx, "w", 10, time.Minute, 100)
+		claims, err := st.ClaimNodeRuns(ctx, "w", 10, time.Minute, 100, uuid.Nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -331,8 +331,26 @@ func TestClaimFairnessAndConcurrency(t *testing.T) {
 		if per[busy.tenant] != 1 || per[quiet.tenant] != 1 {
 			t.Fatalf("claims per tenant = %v, want 1 each (busy capped at 1)", per)
 		}
-		if more, _ := st.ClaimNodeRuns(ctx, "w", 10, time.Minute, 100); len(more) != 0 {
+		if more, _ := st.ClaimNodeRuns(ctx, "w", 10, time.Minute, 100, uuid.Nil); len(more) != 0 {
 			t.Fatalf("busy tenant is at its cap, got %+v", more)
+		}
+	})
+
+	t.Run("tenant filter claims only that tenant's runs", func(t *testing.T) {
+		mine := newFixture(t, st, "mine", []string{"t:trigger", "a:set"}, "t.main>a.main")
+		other := newFixture(t, st, "other", []string{"t:trigger", "x:set"}, "t.main>x.main")
+		mine.start(t, 1)
+		other.start(t, 1)
+		claims, err := st.ClaimNodeRuns(ctx, "w", 10, time.Minute, 100, mine.tenant)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(claims) != 1 || claims[0].TenantID != mine.tenant {
+			t.Fatalf("claims = %+v, want only tenant mine", claims)
+		}
+		rest, _ := st.ClaimNodeRuns(ctx, "w", 10, time.Minute, 100, uuid.Nil)
+		if len(rest) != 1 || rest[0].TenantID != other.tenant {
+			t.Fatalf("unfiltered claim = %+v, want the other tenant's run", rest)
 		}
 	})
 
@@ -342,7 +360,7 @@ func TestClaimFairnessAndConcurrency(t *testing.T) {
 		const runs = 25
 		for i := 0; i < runs; i++ {
 			id := f.start(t, 1)
-			claims, err := st.ClaimNodeRuns(ctx, fmt.Sprint("w", i), 2, time.Minute, 100)
+			claims, err := st.ClaimNodeRuns(ctx, fmt.Sprint("w", i), 2, time.Minute, 100, uuid.Nil)
 			if err != nil || len(claims) != 2 {
 				t.Fatalf("claims = %v, %v", claims, err)
 			}
@@ -359,7 +377,7 @@ func TestClaimFairnessAndConcurrency(t *testing.T) {
 			if err := errors.Join(errs...); err != nil {
 				t.Fatal(err)
 			}
-			merge, _ := st.ClaimNodeRuns(ctx, "w", 10, time.Minute, 100)
+			merge, _ := st.ClaimNodeRuns(ctx, "w", 10, time.Minute, 100, uuid.Nil)
 			if len(merge) != 1 || merge[0].NodeID != "m" {
 				t.Fatalf("run %d: expected exactly one merge run, got %+v", i, merge)
 			}
@@ -375,7 +393,7 @@ func TestClaimFairnessAndConcurrency(t *testing.T) {
 	t.Run("output size limit", func(t *testing.T) {
 		f := newFixture(t, st, "big", []string{"t:trigger", "x:set"}, "t.main>x.main")
 		f.start(t, 1)
-		c, _ := st.ClaimNodeRuns(ctx, "w", 1, time.Minute, 100)
+		c, _ := st.ClaimNodeRuns(ctx, "w", 1, time.Minute, 100, uuid.Nil)
 		huge := store.Output{Port: "main", Items: make(json.RawMessage, store.MaxPortBytes+1), Count: 1}
 		if err := st.CompleteNodeRun(ctx, c[0], store.Result{Outputs: []store.Output{huge}}, f.plan); !errors.Is(err, store.ErrOutputTooLarge) {
 			t.Fatalf("got %v, want ErrOutputTooLarge", err)
