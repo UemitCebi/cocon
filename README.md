@@ -11,10 +11,10 @@ worker dies partway through, another worker picks up from the last completed
 node.
 
 > **Status: experimental, early work in progress.** `cocon` is a working name.
-> This is a solo project in **slice 1 (engine MVP)**. The execution engine runs
-> workflows end to end on workers, with expressions and branching. The HTTP API
-> for creating and starting workflows, the Code node and integration nodes are
-> still being built. Nothing here is ready for production yet, and APIs and formats will change.
+> This is a solo project in **slice 1 (engine MVP)**. Its Definition of Done
+> is met: a workflow with HTTP, branching, Code and Postgres nodes can be
+> created, published and run through the HTTP API, durably and per tenant.
+> Nothing here is ready for production yet, and APIs and formats will change.
 
 ---
 
@@ -56,7 +56,7 @@ node.
 | HTTP API for workflows (drafts, publish, rollback, versions), executions and credentials | ✅ |
 | Retry an execution from a node (`POST /v1/executions/{id}/retry`) | ✅ |
 | Observability: Prometheus metrics, OpenTelemetry traces, structured logs | ✅ |
-| Chaos tests (real processes killed mid-run), golden workflow tests, benchmarks | ✅ |
+| Chaos tests (real processes killed mid-run), golden workflow tests, an API end-to-end test, benchmarks | ✅ |
 | Inferred output schemas per node and port (`GET /v1/workflows/{id}/schemas`) | ✅ |
 | Webhooks, schedules, UI, AI agent, plugins | 🗺️ [roadmap](#roadmap) |
 

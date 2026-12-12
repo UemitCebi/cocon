@@ -87,14 +87,18 @@ UI, real-time co-editing, SSO, plugin marketplace, AI agent, n8n importer, hoste
 - Docker Compose setup (cocon + Postgres).
 
 ### 4.2 Definition of Done (slice 1)
-- [ ] `Manual Trigger → HTTP Request → IF → (Set | Code) → Merge → Postgres insert` can be created via API, published and executed.
-- [x] Each node's input/output and timing can be queried; the inferred output schema is visible per node.
-- [ ] Failing node → execution failed with error + failing item; `continueOnFail`, error output and retry policy work.
-- [ ] Killing a worker mid-execution: another worker resumes from the last completed node.
-- [x] "Retry from failed node" works on a failed execution.
-- [ ] Two tenants on one installation cannot see or affect each other's data (automated tests against RLS policies).
-- [ ] Code node cannot exceed CPU/memory/time limits or reach the network/filesystem.
-- [x] Rolling back to a previous version publishes it as the new live version.
+Each item names the automated tests that prove it.
+
+- [x] `Manual Trigger → HTTP Request → IF → (Set | Code) → Merge → Postgres insert` can be created via API, published and executed. *`TestSlice1EndToEnd` (`internal/api`): real HTTP service and target Postgres, rows checked in the target table.*
+- [x] Each node's input/output and timing can be queried; the inferred output schema is visible per node. *`TestWorkflowsExecutionsCredentials`, `TestSlice1EndToEnd`, runner test "output schemas are inferred and stored".*
+- [x] Failing node → execution failed with error + failing item; `continueOnFail`, error output and retry policy work. *`TestSlice1EndToEnd` (failing item named in the error, its input queryable; a transient 503 absorbed by the retry policy), runner tests "permanent error fails the execution", "onError errorOutput routes the failure", "retry with backoff until success", golden case `errors` (`onError: continue` is n8n's continueOnFail).*
+- [x] Killing a worker mid-execution: another worker resumes from the last completed node. *Chaos tests (`test/chaos`: SIGKILL and SIGSTOP of real processes), `TestCrashRecoveryAndConcurrency`, `TestLeasesAndRecovery`.*
+- [x] "Retry from failed node" works on a failed execution. *`TestRetryFromNode`, `TestKillNonIdempotentNodeThenRetry`.*
+- [x] Two tenants on one installation cannot see or affect each other's data (automated tests against RLS policies). *`TestTenantIsolation`, `TestEveryTenantTableHasForcedRLS`, tenant isolation of executions, credentials (`TestVault`) and the worker's tenant filter, outsider 404s in the API tests.*
+- [x] Code node cannot exceed CPU/memory/time limits or reach the network/filesystem. *`TestTimeoutAndCancel` (busy loops; the VM runs on one goroutine, so CPU is bounded by the time limit), `TestMemoryLimit`, `TestUserErrors` (stack), `TestNoHostAccess`, `TestFreshVMPerInvocation`.*
+- [x] Rolling back to a previous version publishes it as the new live version. *`TestWorkflowsExecutionsCredentials`.*
+
+Still open from §4.1: folders (groups are deferred by [ADR 0019](decisions/0019-authentication-and-authorization.md)).
 
 ---
 
