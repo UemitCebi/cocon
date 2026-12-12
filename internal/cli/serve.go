@@ -65,21 +65,11 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 		return err
 	}
 	defer st.Close()
-
-	reg := registry.New().
-		Register(core.All()...).
-		RegisterCredentialTypes(httpnode.CredentialTypes()...)
-	allowed, _ := netguard.ParseCIDRs(cfg.HTTPAllowedCIDRs) // validated by config.Load
-	policy := netguard.Policy{Allowed: allowed}
-	reg.Register(httpnode.New(netguard.NewClient(policy, netguard.Options{})), pgnode.New(policy), codenode.New()).
-		RegisterCredentialTypes(pgnode.CredentialType())
-	var master *crypto.MasterKey
-	if cfg.MasterKey != "" {
-		master, _ = crypto.ParseMasterKey(cfg.MasterKey) // validated by config.Load
-	} else {
-		log.Warn("COCON_MASTER_KEY is not set: nodes cannot use credentials")
+	if err := st.CheckSchema(ctx); err != nil {
+		return err
 	}
-	engine := runner.New(st, reg, credential.NewVault(st, master, reg))
+
+	engine, _ := newEngine(cfg, st, log)
 
 	g, ctx := errgroup.WithContext(ctx)
 	if role == "api" || role == "all" {
@@ -123,6 +113,29 @@ func runHTTP(ctx context.Context, cfg config.Config, log *slog.Logger, st *store
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cfg.ShutdownTimeout)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// newRegistry returns the registry with every built-in node and credential type.
+func newRegistry(cfg config.Config) *registry.Registry {
+	allowed, _ := netguard.ParseCIDRs(cfg.HTTPAllowedCIDRs) // validated by config.Load
+	policy := netguard.Policy{Allowed: allowed}
+	return registry.New().
+		Register(core.All()...).
+		Register(httpnode.New(netguard.NewClient(policy, netguard.Options{})), pgnode.New(policy), codenode.New()).
+		RegisterCredentialTypes(httpnode.CredentialTypes()...).
+		RegisterCredentialTypes(pgnode.CredentialType())
+}
+
+// newEngine wires the engine with the registry and the credential vault.
+func newEngine(cfg config.Config, st *store.Store, log *slog.Logger) (*runner.Engine, *registry.Registry) {
+	reg := newRegistry(cfg)
+	var master *crypto.MasterKey
+	if cfg.MasterKey != "" {
+		master, _ = crypto.ParseMasterKey(cfg.MasterKey) // validated by config.Load
+	} else {
+		log.Warn("COCON_MASTER_KEY is not set: nodes cannot use credentials")
+	}
+	return runner.New(st, reg, credential.NewVault(st, master, reg)), reg
 }
 
 // workerID returns the configured worker ID or hostname-pid, so leases and logs
