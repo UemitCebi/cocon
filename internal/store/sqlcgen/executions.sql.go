@@ -55,6 +55,34 @@ func (q *Queries) CompleteNodeRun(ctx context.Context, arg CompleteNodeRunParams
 	return result.RowsAffected(), nil
 }
 
+const copyNodeRuns = `-- name: CopyNodeRuns :execrows
+INSERT INTO node_runs (id, tenant_id, execution_id, node_id, scope, iteration, status, idempotent, loop_done,
+                       attempt, inputs, state, output_source, created_at, started_at, finished_at)
+SELECT gen_random_uuid(), nr.tenant_id, $1, nr.node_id, nr.scope, nr.iteration, nr.status, nr.idempotent,
+       nr.loop_done, nr.attempt, nr.inputs, nr.state, coalesce(nr.output_source, nr.id), nr.created_at, nr.started_at, nr.finished_at
+FROM node_runs nr
+WHERE nr.execution_id = $2
+  AND nr.status IN ('succeeded', 'skipped')
+  AND nr.node_id = ANY($3::text[])
+`
+
+type CopyNodeRunsParams struct {
+	RetryID    uuid.UUID `json:"retry_id"`
+	OriginalID uuid.UUID `json:"original_id"`
+	NodeIds    []string  `json:"node_ids"`
+}
+
+// Carries completed runs of the given nodes into a retry execution. The
+// copies point at the original outputs (output_source) instead of copying
+// them (ENGINE.md §5.8).
+func (q *Queries) CopyNodeRuns(ctx context.Context, arg CopyNodeRunsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, copyNodeRuns, arg.RetryID, arg.OriginalID, arg.NodeIds)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const createWorkflow = `-- name: CreateWorkflow :exec
 INSERT INTO workflows (id, tenant_id, project_id, name) VALUES ($1, $2, $3, $4)
 `
@@ -382,6 +410,32 @@ func (q *Queries) InsertNodeRunOutput(ctx context.Context, arg InsertNodeRunOutp
 	return err
 }
 
+const insertRetryExecution = `-- name: InsertRetryExecution :exec
+INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, retry_of)
+VALUES ($1, $2, $3, $4, 'retry', 'running', $5, $6)
+`
+
+type InsertRetryExecutionParams struct {
+	ID         uuid.UUID   `json:"id"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	WorkflowID uuid.UUID   `json:"workflow_id"`
+	VersionID  string      `json:"version_id"`
+	Vars       []byte      `json:"vars"`
+	RetryOf    pgtype.UUID `json:"retry_of"`
+}
+
+func (q *Queries) InsertRetryExecution(ctx context.Context, arg InsertRetryExecutionParams) error {
+	_, err := q.db.Exec(ctx, insertRetryExecution,
+		arg.ID,
+		arg.TenantID,
+		arg.WorkflowID,
+		arg.VersionID,
+		arg.Vars,
+		arg.RetryOf,
+	)
+	return err
+}
+
 const insertWorkflowVersion = `-- name: InsertWorkflowVersion :exec
 INSERT INTO workflow_versions (workflow_id, id, tenant_id, parent_id, kind, definition, message, author_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -420,6 +474,7 @@ func (q *Queries) InsertWorkflowVersion(ctx context.Context, arg InsertWorkflowV
 
 const listNodeRuns = `-- name: ListNodeRuns :many
 SELECT nr.node_id, nr.scope, nr.iteration, nr.status, nr.attempt, nr.error, nr.started_at, nr.finished_at,
+       (nr.output_source IS NOT NULL)::boolean AS reused,
        coalesce(jsonb_object_agg(o.port, o.item_count) FILTER (WHERE o.port IS NOT NULL), '{}'::jsonb)::jsonb AS item_counts
 FROM node_runs nr
 LEFT JOIN node_run_outputs o ON o.node_run_id = coalesce(nr.output_source, nr.id)
@@ -437,6 +492,7 @@ type ListNodeRunsRow struct {
 	Error      []byte             `json:"error"`
 	StartedAt  pgtype.Timestamptz `json:"started_at"`
 	FinishedAt pgtype.Timestamptz `json:"finished_at"`
+	Reused     bool               `json:"reused"`
 	ItemCounts []byte             `json:"item_counts"`
 }
 
@@ -459,6 +515,7 @@ func (q *Queries) ListNodeRuns(ctx context.Context, executionID uuid.UUID) ([]Li
 			&i.Error,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.Reused,
 			&i.ItemCounts,
 		); err != nil {
 			return nil, err

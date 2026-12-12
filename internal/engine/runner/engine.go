@@ -136,6 +136,65 @@ func (e *Engine) Cancel(ctx context.Context, tenantID, executionID uuid.UUID) er
 	return e.store.CancelExecution(ctx, tenantID, executionID, e.Plan)
 }
 
+// ErrRetryNode reports a node that cannot be retried from.
+var ErrRetryNode = errors.New("runner: cannot retry from this node")
+
+// Retry starts a new execution of a finished one that reruns fromNode and
+// everything downstream of it (ENGINE.md §5.8). Completed runs of all other
+// nodes are reused; nodes that failed or never ran are planned again.
+func (e *Engine) Retry(ctx context.Context, tenantID, executionID uuid.UUID, fromNode string) (uuid.UUID, error) {
+	ex, err := e.store.Execution(ctx, tenantID, executionID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	g, err := e.Graph(ctx, tenantID, ex.WorkflowID, ex.VersionID)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	x, ok := g.Node(fromNode)
+	switch {
+	case !ok:
+		return uuid.Nil, fmt.Errorf("%w: %q is not a node of this workflow version", ErrRetryNode, fromNode)
+	case x.Kind == workflow.KindTrigger:
+		return uuid.Nil, fmt.Errorf("%w: %q is a trigger; start a new execution instead", ErrRetryNode, fromNode)
+	case x.Loop != nil:
+		return uuid.Nil, fmt.Errorf("%w: %q is inside the loop %q; retry from the loop node", ErrRetryNode, fromNode, x.Loop.ID)
+	}
+	down := Downstream(x)
+	var keep []string
+	for _, n := range g.Nodes {
+		if !down[n.ID] {
+			keep = append(keep, n.ID)
+		}
+	}
+	id := uuid.Must(uuid.NewV7())
+	err = e.store.RetryExecution(ctx, store.RetryParams{TenantID: tenantID, OriginalID: executionID, RetryID: id, KeepNodes: keep}, e.Plan)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return id, nil
+}
+
+// Downstream returns x and every node reachable from it along connections
+// (loop bodies included).
+func Downstream(x *graph.Node) map[string]bool {
+	seen := map[string]bool{x.ID: true}
+	stack := []*graph.Node{x}
+	for len(stack) > 0 {
+		n := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		for _, edges := range n.Out {
+			for _, edge := range edges {
+				if to := edge.To; !seen[to.ID] {
+					seen[to.ID] = true
+					stack = append(stack, to)
+				}
+			}
+		}
+	}
+	return seen
+}
+
 func pickTrigger(g *graph.Graph, id string) (*graph.Node, error) {
 	if id != "" {
 		n, ok := g.Node(id)

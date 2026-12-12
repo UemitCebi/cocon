@@ -121,6 +121,31 @@ func TestWorkflowsExecutionsCredentials(t *testing.T) {
 	c.want(c.do("GET", "/v1/executions/"+str(start, "executionId")+"/node-runs/nope", viewer, nil), 404, "unknown node")
 	c.want(c.do("GET", "/v1/executions/"+str(start, "executionId"), outsider, nil), 404, "outsider execution")
 
+	// Retry from a node: a new linked execution reuses the trigger run.
+	exID := str(start, "executionId")
+	c.want(c.do("POST", "/v1/executions/"+exID+"/retry", viewer, map[string]any{"fromNodeId": "calc"}), 403, "viewer cannot retry")
+	c.want(c.do("POST", "/v1/executions/"+exID+"/retry", outsider, map[string]any{"fromNodeId": "calc"}), 404, "outsider retry")
+	c.want(c.do("POST", "/v1/executions/"+exID+"/retry", runnerTok, map[string]any{}), 400, "fromNodeId required")
+	c.want(c.do("POST", "/v1/executions/"+exID+"/retry", runnerTok, map[string]any{"fromNodeId": "t"}), 400, "retry from trigger")
+	c.want(c.do("POST", "/v1/executions/"+exID+"/retry", runnerTok, map[string]any{"fromNodeId": "nope"}), 400, "retry from unknown node")
+	rt := c.want(c.do("POST", "/v1/executions/"+exID+"/retry", runnerTok, map[string]any{"fromNodeId": "calc"}), 202, "retry")
+	if str(rt, "retryOf") != exID || str(rt, "versionId") != v1 || rt.header.Get("Location") != "/v1/executions/"+str(rt, "executionId") {
+		t.Fatalf("retry %v %v", rt.body, rt.header)
+	}
+	rex := c.waitExecution(viewer, str(rt, "executionId"))
+	if str(rex, "status") != "succeeded" || str(rex, "mode") != "retry" || str(rex, "retryOf") != exID {
+		t.Fatalf("retry execution %v", rex.body)
+	}
+	for _, r := range rex.body["nodeRuns"].([]any) {
+		run := r.(map[string]any)
+		if reused := run["reused"] == true; reused != (run["nodeId"] == "t") {
+			t.Errorf("node run %v: reused = %v", run["nodeId"], reused)
+		}
+	}
+	if nr := c.want(c.do("GET", "/v1/executions/"+str(rt, "executionId")+"/node-runs/calc", viewer, nil), 200, "retried node run"); !strings.Contains(fmtJSON(nr.body["outputs"]), `"gross":119`) {
+		t.Errorf("retried outputs %v", nr.body["outputs"])
+	}
+
 	// Draft run, then publishing that content promotes the snapshot.
 	v2def := strings.Replace(wfV1, `"rate":0.19`, `"rate":0.07`, 1)
 	c.want(c.do("PUT", "/v1/workflows/"+wid+"/draft", editor, map[string]any{"definition": def(t, v2def), "baseRevision": 3}), 200, "draft v2")
@@ -165,7 +190,7 @@ func TestWorkflowsExecutionsCredentials(t *testing.T) {
 		t.Fatalf("page 1 %v", page.body)
 	}
 	page2 := c.want(c.do("GET", "/v1/workflows/"+wid+"/executions?limit=5&cursor="+str(page, "nextCursor"), viewer, nil), 200, "page 2")
-	if len(itemsOf(page2)) != 1 || page2.body["nextCursor"] != nil {
+	if len(itemsOf(page2)) != 2 || page2.body["nextCursor"] != nil { // manual run + its retry
 		t.Fatalf("page 2 %v", page2.body)
 	}
 	if n := len(itemsOf(c.want(c.do("GET", "/v1/workflows/"+wid+"/executions?status=failed", viewer, nil), 200, "filter"))); n != 0 {

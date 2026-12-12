@@ -263,7 +263,9 @@ It needs only item **counts** per port, never payloads, so loading state stays c
 - Node timeout (default 5 min, configurable) and execution deadline (default 1 h, configurable per workflow/tenant).
 
 ### 5.8 Retry from node & draft runs
-- **Retry from node X:** new execution (`mode=retry`, `retry_of`), same `version_id`. Node runs that succeeded and are not downstream of X are inserted as `succeeded` with `output_source` pointing to the original runs (no copying). X and its downstream nodes run anew.
+- **Retry from node X:** new execution (`mode=retry`, `retry_of`), same `version_id` and `vars`. Node runs that succeeded or were skipped and are not downstream of X are inserted unchanged with `output_source` pointing to the run that produced the outputs (no copying; a retry of a retry points at the first run, not at a copy). X, its downstream nodes and every node that failed or never ran are then planned by the normal planner, in the same transaction.
+- **Rejected:** X is a trigger (start a new execution instead), X is inside a loop body (retry from the loop node: iterations are scoped runs that cannot be partly reused), X is unknown, or the original execution is still running (409; cancel it first). The original execution is never changed.
+- Because versions are immutable, a retry reruns the same definition: it helps with transient faults (a remote API was down, an interrupted non-idempotent node, a fixed credential), not with a bug in the workflow, which needs a new version and a new execution.
 - **The same mechanism powers partial runs later** (UI: "execute up to here", pinned data): seed outputs + start nodes.
 - **Manual run of a draft:** the draft is snapshotted as a `draft_snapshot` version (content-addressed, so it is free if unchanged) and executed. Drafts can be tested without publishing. Triggers (slice 2) only ever use the published version.
 
@@ -404,7 +406,7 @@ GET    /v1/workflows/{id}/schemas           latest known schema per node/port
 ```
 CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engine against the configured Postgres and prints a node-by-node summary.
 
-*Implemented in slice 1* (see the [api module](architecture/modules/api.md) and `api/openapi.yaml`): executions are started and listed under `/v1/workflows/{id}/executions`; node run details live at `/v1/executions/{id}/node-runs/{nodeId}`; drafts (`PUT /v1/workflows/{id}/draft` with `baseRevision`), publish, rollback, versions and publications, credentials, credential types and node types are available. Retry (`POST /v1/executions/{id}/retry`) and `/v1/workflows/{id}/schemas` are not implemented yet.
+*Implemented in slice 1* (see the [api module](architecture/modules/api.md) and `api/openapi.yaml`): executions are started and listed under `/v1/workflows/{id}/executions`; node run details live at `/v1/executions/{id}/node-runs/{nodeId}`; drafts (`PUT /v1/workflows/{id}/draft` with `baseRevision`), publish, rollback, versions and publications, credentials, credential types and node types are available. Retry is `POST /v1/executions/{id}/retry` (202 with the new execution). `/v1/workflows/{id}/schemas` is not implemented yet.
 
 ---
 
@@ -435,7 +437,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 7. HTTP node + credentials + SSRF client. *(done; OAuth2 client credentials, concurrency, pagination and binary responses later)*
 8. Postgres node. *(done; batch mode, transactions across items and output schemas later)*
 9. Code node. *(done; `require`/`fetch` host functions and binary data later)*
-10. API + CLI, retry-from-node, cancellation. *(10a `cocon run`, 10b auth/users/tokens/projects/members ([ADR 0019](decisions/0019-authentication-and-authorization.md)) and 10c workflows/drafts/publish/rollback, executions and credentials API done; next: 10d retry-from-node)*
+10. API + CLI, retry-from-node, cancellation. *(done: 10a `cocon run`, 10b auth/users/tokens/projects/members ([ADR 0019](decisions/0019-authentication-and-authorization.md)), 10c workflows/drafts/publish/rollback, executions and credentials API, 10d retry-from-node)*
 11. Observability, benchmarks, chaos tests.
 
 ---

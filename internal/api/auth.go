@@ -71,6 +71,7 @@ func (h *handlers) routes() []route {
 		{"GET", "/v1/executions/{id}", h.authed(h.getExecution)},
 		{"GET", "/v1/executions/{id}/node-runs/{nodeId}", h.authed(h.getNodeRun)},
 		{"POST", "/v1/executions/{id}/cancel", h.authed(h.cancelExecution)},
+		{"POST", "/v1/executions/{id}/retry", h.authed(h.retryExecution)},
 		{"GET", "/v1/projects/{id}/credentials", h.authed(h.listCredentials)},
 		{"POST", "/v1/projects/{id}/credentials", h.authed(h.createCredential)},
 		{"PATCH", "/v1/credentials/{id}", h.authed(h.updateCredential)},
@@ -141,9 +142,11 @@ func (h *handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, msg = http.StatusConflict, "revision_conflict", "the draft was changed in the meantime; reload it and apply your change again"
 	case errors.Is(err, credential.ErrNameTaken):
 		status, code, msg = http.StatusConflict, "conflict", err.Error()
+	case errors.Is(err, store.ErrExecutionRunning):
+		status, code, msg = http.StatusConflict, "execution_running", "the execution is still running; cancel it or wait until it has finished"
 	case errors.Is(err, store.ErrExecutionFinished):
 		status, code, msg = http.StatusConflict, "execution_finished", "the execution is not running"
-	case errors.Is(err, store.ErrNotPublished), errors.Is(err, runner.ErrInvalidInput), errors.Is(err, runner.ErrTrigger),
+	case errors.Is(err, store.ErrNotPublished), errors.Is(err, runner.ErrInvalidInput), errors.Is(err, runner.ErrTrigger), errors.Is(err, runner.ErrRetryNode),
 		errors.Is(err, credential.ErrUnknownType), errors.Is(err, credential.ErrInvalidData):
 		status, code, msg = http.StatusBadRequest, "invalid", err.Error()
 	case errors.Is(err, credential.ErrNoMasterKey):

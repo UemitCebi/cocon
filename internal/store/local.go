@@ -67,6 +67,8 @@ type NodeRunSummary struct {
 	StartedAt  *time.Time      `json:"startedAt,omitempty"`
 	FinishedAt *time.Time      `json:"finishedAt,omitempty"`
 	ItemCounts map[string]int  `json:"itemCounts"`
+	// Reused marks a run carried over from an earlier execution by a retry.
+	Reused bool `json:"reused,omitempty"`
 }
 
 // NodeRuns lists the runs of an execution in creation order.
@@ -82,7 +84,7 @@ func (s *Store) NodeRuns(ctx context.Context, tenantID, executionID uuid.UUID) (
 	out := make([]NodeRunSummary, len(rows))
 	for i, r := range rows {
 		n := NodeRunSummary{NodeID: r.NodeID, Scope: r.Scope, Iteration: int(r.Iteration), Status: r.Status,
-			Attempt: int(r.Attempt), Error: r.Error, ItemCounts: map[string]int{}}
+			Attempt: int(r.Attempt), Error: r.Error, ItemCounts: map[string]int{}, Reused: r.Reused}
 		if r.StartedAt.Valid {
 			n.StartedAt = &r.StartedAt.Time
 		}
