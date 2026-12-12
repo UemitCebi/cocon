@@ -12,9 +12,9 @@ node.
 
 > **Status: experimental, early work in progress.** `cocon` is a working name.
 > This is a solo project in **slice 1 (engine MVP)**. The execution engine runs
-> workflows end to end on workers, but the HTTP API for creating and starting
-> workflows, expressions, the Code node and integration nodes are still being
-> built. Nothing here is ready for production yet, and APIs and formats will change.
+> workflows end to end on workers, with expressions and branching. The HTTP API
+> for creating and starting workflows, the Code node and integration nodes are
+> still being built. Nothing here is ready for production yet, and APIs and formats will change.
 
 ---
 
@@ -47,10 +47,11 @@ node.
 | Postgres queue on `node_runs`: `SKIP LOCKED` claim, lease fencing, `LISTEN/NOTIFY` | ✅ |
 | Workers with timeout, heartbeat, retry and `onError` handling, plus a crash sweeper | ✅ |
 | Tenant-scoped transactions with RLS, migrations | ✅ |
-| Core nodes: Manual Trigger, No-Op, Set, Merge, Split Out, Aggregate, Loop, Stop and Error, Wait | ✅ |
+| Expressions ([expr-lang/expr](https://github.com/expr-lang/expr)) in node parameters | ✅ |
+| Core nodes: Manual Trigger, No-Op, Set, If, Filter, Switch, Merge, Split Out, Aggregate, Loop, Stop and Error, Wait | ✅ |
 | Public node SDK (`pkg/sdk`) with test doubles | ✅ |
 | HTTP API (currently only `/healthz`, `/readyz`, `/v1/version`) | 🚧 |
-| Expressions, Code node (QuickJS), HTTP/IF/Postgres nodes, credentials, auth/RBAC | 🚧 |
+| Code node (QuickJS), HTTP Request and Postgres nodes, credentials, auth/RBAC | 🚧 |
 | Webhooks, schedules, UI, AI agent, plugins | 🗺️ [roadmap](#roadmap) |
 
 ## Quick start
