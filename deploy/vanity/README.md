@@ -9,9 +9,22 @@ code lives.
 1. Create a site from this repository with **root/publish directory**
    `deploy/vanity`, no build command.
 2. Add the custom domain `cocon.xebi.io` (DNS: CNAME to the provider's host).
-3. Check: `curl -s 'https://cocon.xebi.io/pkg/sdk?go-get=1' | grep go-import`
-   must print the tag with HTTP status 200, and `GOPROXY=direct go list -m cocon.xebi.io@main`
-   must resolve.
+3. Run the checks below.
+
+## Hosting on nginx (e.g. Coolify)
+
+`_redirects` is ignored by nginx. Use [`nginx.conf`](nginx.conf) as the
+complete server configuration; in Coolify paste it into **Custom Nginx
+Configuration** (the field replaces `default.conf`, so a bare `location`
+block fails with `"location" directive is not allowed here`). Adjust `root`
+and `listen` if the platform serves the files elsewhere.
+
+## Check
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' 'https://cocon.xebi.io/pkg/sdk?go-get=1'   # 200
+GOPROXY=direct go list -m cocon.xebi.io@latest                                       # resolves
+```
 
 ## Moving the repository
 
