@@ -28,6 +28,7 @@ type Engine struct {
 	vault    CredentialResolver // nil: credentials unavailable
 	mu       sync.Mutex
 	graphs   map[graphKey]*graph.Graph
+	obs      Observer
 }
 
 // CredentialResolver decrypts credentials for a workflow's runs
@@ -44,7 +45,7 @@ type graphKey struct {
 // New creates an Engine.
 // vault may be nil; nodes that use credentials then fail.
 func New(st *store.Store, reg *registry.Registry, vault CredentialResolver) *Engine {
-	return &Engine{store: st, registry: reg, vault: vault, graphs: map[graphKey]*graph.Graph{}}
+	return &Engine{store: st, registry: reg, vault: vault, graphs: map[graphKey]*graph.Graph{}, obs: nopObserver{}}
 }
 
 // Graph returns the compiled graph of a version. Versions are immutable, so

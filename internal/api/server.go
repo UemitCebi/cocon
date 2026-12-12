@@ -32,6 +32,14 @@ type Deps struct {
 	Engine   *runner.Engine
 	Vault    *credential.Vault
 	Registry *registry.Registry
+	// HTTP receives a measurement per request (optional; internal/metrics).
+	HTTP HTTPObserver
+}
+
+// HTTPObserver records API requests. route is the matched ServeMux pattern
+// ("" when no route matched).
+type HTTPObserver interface {
+	ObserveHTTP(method, route string, status int, d time.Duration)
 }
 
 // NewHandler returns the root HTTP handler.
@@ -61,7 +69,7 @@ func NewHandler(log *slog.Logger, d Deps) http.Handler {
 			mux.Handle(r.method+" "+r.path, r.handler)
 		}
 	}
-	return recoverer(log, accessLog(log, mux))
+	return recoverer(log, accessLog(log, d.HTTP, mux))
 }
 
 // opsRoutes are the public operational routes registered above.
@@ -83,13 +91,19 @@ func (r *statusRecorder) WriteHeader(code int) {
 	r.ResponseWriter.WriteHeader(code)
 }
 
-func accessLog(log *slog.Logger, next http.Handler) http.Handler {
+// accessLog logs every request and reports it to obs (optional). The mux
+// sets r.Pattern on the same request, so the route is known afterwards.
+func accessLog(log *slog.Logger, obs HTTPObserver, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(rec, r)
+		d := time.Since(start)
 		log.InfoContext(r.Context(), "http request",
-			"method", r.Method, "path", r.URL.Path, "status", rec.status, "duration", time.Since(start))
+			"method", r.Method, "path", r.URL.Path, "route", r.Pattern, "status", rec.status, "duration", d)
+		if obs != nil {
+			obs.ObserveHTTP(r.Method, r.Pattern, rec.status, d)
+		}
 	})
 }
 
