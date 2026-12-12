@@ -14,6 +14,7 @@ host runs, copy `.env.example` to `.env`; Taskfile loads it.
 | `COCON_DATABASE_URL` | yes | — | Postgres URL for the application. Must use the `cocon_app` role (subject to RLS), never the owner or a superuser. |
 | `COCON_MIGRATION_DATABASE_URL` | no | `COCON_DATABASE_URL` | Postgres URL used by `cocon migrate`; must be the schema owner `cocon_owner` (not a superuser). |
 | `COCON_HTTP_ADDR` | no | `:8080` | Listen address of the API role. |
+| `COCON_METRICS_ADDR` | no | `127.0.0.1:9464` | Listen address of `GET /metrics` (Prometheus, [ADR 0020](../decisions/0020-observability.md)); `off` disables it. Unauthenticated and names tenant IDs: do not expose publicly. Each process on a host needs its own address; in containers use `0.0.0.0:9464`. |
 | `COCON_LOG_LEVEL` | no | `info` | `debug`, `info`, `warn`, `error`. |
 | `COCON_LOG_FORMAT` | no | `json` | `json` or `text`. |
 | `COCON_SHUTDOWN_TIMEOUT` | no | `30s` | Grace period for in-flight requests on shutdown (Go duration). |
