@@ -78,6 +78,7 @@ humans can use the map below.
 - [Engine benchmarks](reference/benchmarks.md) — How to run the engine benchmarks (node overhead, claim throughput with N workers) and the recorded baseline with its bottlenecks.
 - [Configuration reference](reference/configuration.md) — Every configuration option, its default, and its effect.
 - [Environment variables](reference/environment.md) — Environment variables the project reads, and what they do.
+- [One-way doors review (end of slice 1)](reference/one-way-doors-review.md) — Review of the four contracts that are expensive to change once users depend on them (definition format, expression language, item model, node SDK), with findings, decisions needed and fixes, before slice 2 starts.
 
 ### Meta — conventions and glossary
 
