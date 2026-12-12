@@ -20,7 +20,8 @@ func TestLoadDefaults(t *testing.T) {
 	if cfg.MigrationDatabaseURL != cfg.DatabaseURL {
 		t.Errorf("migration URL should default to database URL, got %q", cfg.MigrationDatabaseURL)
 	}
-	if cfg.HTTPAddr != ":8080" || cfg.MetricsAddr != "127.0.0.1:9464" || cfg.LogFormat != "json" || cfg.LogLevel != slog.LevelInfo || cfg.ShutdownTimeout != 30*time.Second || cfg.WorkerConcurrency != 16 {
+	if cfg.HTTPAddr != ":8080" || cfg.MetricsAddr != "127.0.0.1:9464" || cfg.LogFormat != "json" || cfg.LogLevel != slog.LevelInfo || cfg.ShutdownTimeout != 30*time.Second || cfg.WorkerConcurrency != 16 ||
+		cfg.WorkerLease != 30*time.Second || cfg.SweepInterval != 10*time.Second {
 		t.Errorf("unexpected defaults: %+v", cfg)
 	}
 }
@@ -64,5 +65,17 @@ func TestMetricsAddrOff(t *testing.T) {
 	cfg, err := Load(env(map[string]string{"COCON_DATABASE_URL": "postgres://app@db/cocon", "COCON_METRICS_ADDR": "off"}))
 	if err != nil || cfg.MetricsAddr != "" {
 		t.Fatalf("MetricsAddr %q, err %v", cfg.MetricsAddr, err)
+	}
+}
+
+func TestLeaseAndSweepInterval(t *testing.T) {
+	base := map[string]string{"COCON_DATABASE_URL": "postgres://app@db/cocon", "COCON_WORKER_LEASE": "2s", "COCON_SWEEP_INTERVAL": "500ms"}
+	cfg, err := Load(env(base))
+	if err != nil || cfg.WorkerLease != 2*time.Second || cfg.SweepInterval != 500*time.Millisecond {
+		t.Fatalf("%+v %v", cfg, err)
+	}
+	base["COCON_WORKER_LEASE"] = "10ms"
+	if _, err := Load(env(base)); err == nil {
+		t.Error("lease below the minimum must be rejected")
 	}
 }

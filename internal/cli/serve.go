@@ -101,14 +101,14 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 	}
 	if role == "worker" || role == "all" {
 		g.Go(func() error {
-			w := runner.NewWorker(engine, runner.WorkerConfig{ID: workerID(cfg), Concurrency: cfg.WorkerConcurrency}, log)
+			w := runner.NewWorker(engine, runner.WorkerConfig{ID: workerID(cfg), Concurrency: cfg.WorkerConcurrency, Lease: cfg.WorkerLease}, log)
 			log.Info("worker started", "id", workerID(cfg), "concurrency", cfg.WorkerConcurrency)
 			return w.Run(ctx)
 		})
 	}
 	if role == "scheduler" || role == "all" {
 		// The scheduler role runs the crash sweeper; cron and webhook triggers join it later.
-		g.Go(func() error { return runner.NewSweeper(engine, 0, log).Run(ctx) })
+		g.Go(func() error { return runner.NewSweeper(engine, cfg.SweepInterval, log).Run(ctx) })
 	}
 	err = g.Wait()
 	log.Info("cocon stopped")
