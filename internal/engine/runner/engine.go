@@ -104,9 +104,13 @@ func (e *Engine) Start(ctx context.Context, r StartRequest) (uuid.UUID, error) {
 	if r.Mode == "" {
 		r.Mode = "manual"
 	}
+	vars, err := json.Marshal(g.Settings.Vars)
+	if err != nil || g.Settings.Vars == nil {
+		vars = []byte(`{}`)
+	}
 	id := uuid.Must(uuid.NewV7())
 	err = e.store.StartExecution(ctx, store.StartParams{
-		ExecutionID: id, TenantID: r.TenantID, WorkflowID: r.WorkflowID, VersionID: r.VersionID, Mode: r.Mode,
+		ExecutionID: id, TenantID: r.TenantID, WorkflowID: r.WorkflowID, VersionID: r.VersionID, Mode: r.Mode, Vars: vars,
 		TriggerNodeID: trigger.ID, TriggerOutput: store.Output{Port: workflow.PortMain, Items: items, Count: count},
 	}, e.Plan)
 	if err != nil {

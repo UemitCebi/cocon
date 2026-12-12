@@ -3,6 +3,7 @@ module github.com/UemitCebi/cocon
 go 1.27.0
 
 require (
+	github.com/expr-lang/expr v1.18.2
 	github.com/google/uuid v1.6.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/pressly/goose/v3 v3.30.2

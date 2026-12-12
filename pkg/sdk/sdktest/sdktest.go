@@ -14,8 +14,11 @@ import (
 type Input struct {
 	Ports  map[string][]sdk.Item
 	Params map[string]any
-	Info   sdk.ExecutionInfo
-	Prev   json.RawMessage
+	// ParamFunc, if set, is consulted before Params; use it to simulate
+	// per-item expression results.
+	ParamFunc func(name string, i int) (any, bool, error)
+	Info      sdk.ExecutionInfo
+	Prev      json.RawMessage
 }
 
 func (in *Input) Items(port string) iter.Seq2[int, sdk.Item] {
@@ -30,7 +33,12 @@ func (in *Input) Items(port string) iter.Seq2[int, sdk.Item] {
 
 func (in *Input) Count(port string) int { return len(in.Ports[port]) }
 
-func (in *Input) Param(name string, _ int) (any, bool, error) {
+func (in *Input) Param(name string, i int) (any, bool, error) {
+	if in.ParamFunc != nil {
+		if v, ok, err := in.ParamFunc(name, i); ok || err != nil {
+			return v, ok, err
+		}
+	}
 	v, ok := in.Params[name]
 	return v, ok, nil
 }
@@ -44,7 +52,7 @@ func (in *Input) ParamInto(name string, i int, dst any) error {
 	if err != nil {
 		return err
 	}
-	return json.Unmarshal(b, dst)
+	return sdk.DecodeJSON(b, dst)
 }
 
 func (in *Input) Execution() sdk.ExecutionInfo { return in.Info }

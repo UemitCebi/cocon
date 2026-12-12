@@ -1,5 +1,5 @@
 ---
-title: 0016 AGPL-3.0 for the engine, Apache-2.0 for the node SDK
+title: 0017 AGPL-3.0 for the engine, Apache-2.0 for the node SDK
 status: current
 summary: The cocon engine is licensed AGPL-3.0; the public node SDK (pkg/sdk) is licensed Apache-2.0 so nodes and plugins can use any license.
 related_code:
@@ -7,7 +7,7 @@ related_code:
   - pkg/sdk/LICENSE
 ---
 
-# 0016. AGPL-3.0 for the engine, Apache-2.0 for the node SDK
+# 0017. AGPL-3.0 for the engine, Apache-2.0 for the node SDK
 
 - **Status:** accepted
 - **Date:** 2026-12-12

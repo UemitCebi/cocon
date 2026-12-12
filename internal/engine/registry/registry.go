@@ -39,6 +39,14 @@ func (r *Registry) Register(nodes ...sdk.Node) *Registry {
 			Ref: ref, Kind: kind(d.Kind), Inputs: portNames(d.Inputs), Outputs: portNames(d.Outputs),
 			RunAlways: d.RunAlways, Idempotent: d.Idempotent,
 		}
+		if dyn, ok := n.(sdk.DynamicOutputs); ok {
+			ti := r.infos[ref]
+			ti.OutputsFor = func(params map[string]any) ([]string, error) {
+				ports, err := dyn.OutputPorts(params)
+				return portNames(ports), err
+			}
+			r.infos[ref] = ti
+		}
 	}
 	return r
 }

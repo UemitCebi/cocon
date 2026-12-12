@@ -211,4 +211,4 @@ The node SDK in [`pkg/sdk`](pkg/sdk) is licensed under the
 [Apache License 2.0](pkg/sdk/LICENSE). Nodes and plugins built against it can
 use any license, including a proprietary one.
 
-The reasoning is in [ADR 0016](docs/decisions/0016-licensing.md).
+The reasoning is in [ADR 0017](docs/decisions/0017-licensing.md).

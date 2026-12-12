@@ -49,6 +49,9 @@ type Settings struct {
 	Timezone string `json:"timezone,omitempty"` // IANA name; default UTC
 	SaveData string `json:"saveData,omitempty"` // all | errorsOnly | none; default all
 	Timeout  string `json:"timeout,omitempty"`  // execution deadline, Go duration; default 1h
+	// Vars are execution variables, available as `vars` in expressions and
+	// immutable during an execution (ENGINE.md §6.3). Static values for now.
+	Vars map[string]any `json:"vars,omitempty"`
 }
 
 // NodeSettings control error handling and execution of a single node.
