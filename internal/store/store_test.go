@@ -81,3 +81,16 @@ func TestTenantIsolation(t *testing.T) {
 		}
 	})
 }
+
+// TestEveryTenantTableHasForcedRLS guards against a migration adding a
+// tenant-scoped table without row-level security (ADR 0004).
+func TestEveryTenantTableHasForcedRLS(t *testing.T) {
+	st := setup(t)
+	tables, err := st.UnprotectedTenantTables(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tables) > 0 {
+		t.Fatalf("tables with tenant_id but without ENABLE + FORCE ROW LEVEL SECURITY: %v", tables)
+	}
+}

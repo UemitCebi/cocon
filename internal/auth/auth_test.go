@@ -1,0 +1,132 @@
+package auth
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+var fast = Argon2Params{Memory: 1024, Time: 1, Threads: 1}
+
+func TestPasswordHashing(t *testing.T) {
+	h, err := HashPassword("correct horse battery", fast)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(h, "$argon2id$v=19$m=1024,t=1,p=1$") {
+		t.Fatalf("hash %s", h)
+	}
+	ok, rehash, err := VerifyPassword("correct horse battery", h, fast)
+	if err != nil || !ok || rehash {
+		t.Fatalf("verify: ok=%v rehash=%v err=%v", ok, rehash, err)
+	}
+	if ok, _, _ := VerifyPassword("wrong horse battery", h, fast); ok {
+		t.Fatal("wrong password accepted")
+	}
+	if _, rehash, _ := VerifyPassword("correct horse battery", h, DefaultArgon2); !rehash {
+		t.Error("weaker parameters must ask for a rehash")
+	}
+	h2, _ := HashPassword("correct horse battery", fast)
+	if h == h2 {
+		t.Error("salt must differ")
+	}
+	for _, bad := range []string{"", "plain", "$argon2i$v=19$m=1,t=1,p=1$AA$AA", "$argon2id$v=19$m=x$AA$AA"} {
+		if _, _, err := VerifyPassword("x", bad, fast); err == nil {
+			t.Errorf("malformed hash %q accepted", bad)
+		}
+	}
+}
+
+func TestPasswordPolicy(t *testing.T) {
+	for pw, ok := range map[string]bool{
+		"short":                  false,
+		"twelve chars":           true,
+		"ünïcödé-zwölf":          true,
+		strings.Repeat("a", 128): true,
+		strings.Repeat("a", 129): false,
+		strings.Repeat("ä", 12):  true,
+	} {
+		if err := ValidatePassword(pw); (err == nil) != ok {
+			t.Errorf("%q: err %v", pw, err)
+		}
+	}
+}
+
+func TestTokens(t *testing.T) {
+	s, h, err := NewToken(KindSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _, _ := NewToken(KindPersonal)
+	if !strings.HasPrefix(s, SessionPrefix) || !strings.HasPrefix(p, PersonalPrefix) {
+		t.Fatalf("prefixes %s %s", s, p)
+	}
+	if !LooksLikeToken(s) || !LooksLikeToken(p) || LooksLikeToken("cct_short") || LooksLikeToken("Bearer x") {
+		t.Error("LooksLikeToken")
+	}
+	if string(HashToken(s)) != string(h) || len(h) != 32 {
+		t.Error("hash mismatch")
+	}
+}
+
+func TestPermissions(t *testing.T) {
+	member := Principal{TenantRole: TenantMember}
+	admin := Principal{TenantRole: TenantAdmin}
+	owner := Principal{TenantRole: TenantOwner}
+	if member.Can(UserManage) || !admin.Can(UserManage) || admin.Can(TenantManage) || !owner.Can(TenantManage) {
+		t.Error("tenant permissions")
+	}
+	if !member.Can(ProjectCreate) {
+		t.Error("members create projects")
+	}
+	cases := []struct {
+		role ProjectRole
+		perm Permission
+		want bool
+	}{
+		{"", ProjectRead, false},
+		{ProjectViewer, WorkflowRead, true},
+		{ProjectViewer, WorkflowRun, false},
+		{ProjectViewer, CredentialUse, false},
+		{ProjectRunner, ExecutionCancel, true},
+		{ProjectRunner, WorkflowWrite, false},
+		{ProjectEditor, CredentialUse, true},
+		{ProjectEditor, ProjectManage, false},
+		{ProjectAdmin, ProjectManage, true},
+	}
+	for _, c := range cases {
+		if got := member.CanInProject(c.role, c.perm); got != c.want {
+			t.Errorf("member as %q: %s = %v", c.role, c.perm, got)
+		}
+	}
+	if !admin.CanInProject("", ProjectManage) {
+		t.Error("tenant admins act as project admin")
+	}
+}
+
+func TestLimiter(t *testing.T) {
+	now := time.Unix(0, 0)
+	l := NewLimiter(3, time.Minute)
+	l.now = func() time.Time { return now }
+	for range 3 {
+		if !l.Allowed("k") {
+			t.Fatal("blocked too early")
+		}
+		l.Fail("k")
+	}
+	if l.Allowed("k") {
+		t.Fatal("not blocked after 3 failures")
+	}
+	if !l.Allowed("other") {
+		t.Fatal("keys must be independent")
+	}
+	now = now.Add(time.Minute)
+	if !l.Allowed("k") {
+		t.Fatal("window did not expire")
+	}
+	l.Fail("k")
+	l.Reset("k")
+	if !l.Allowed("k") {
+		t.Fatal("reset")
+	}
+}

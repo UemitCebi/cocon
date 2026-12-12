@@ -6,6 +6,7 @@ This file indexes the project's documentation for AI agents and tools. Each link
 
 ## Architecture — how the system is built
 - [api module](docs/architecture/modules/api.md): HTTP API — handlers, middleware and the OpenAPI contract.
+- [auth module](docs/architecture/modules/auth.md): Authentication and authorization — argon2id passwords, opaque bearer tokens (sessions and personal API tokens), tenant/project roles as permission strings, and the service behind the user, token, project and membership endpoints.
 - [cli module](docs/architecture/modules/cli.md): The cocon binary — command tree, server roles, configuration loading and logging.
 - [credential module](docs/architecture/modules/credential.md): Credential vault — create/update/rename/delete/list encrypted credentials per project, lazy tenant keys, decryption for workflow runs with secrets for redaction.
 - [crypto module](docs/architecture/modules/crypto.md): Envelope encryption primitives — master key parsing, tenant key wrapping, AES-256-GCM sealing of credential data with associated data.
@@ -43,6 +44,7 @@ This file indexes the project's documentation for AI agents and tools. Each link
 - [0016 Expression syntax and evaluation semantics](docs/decisions/0016-expression-semantics.md): {{ … }} segments in string parameters; a lone segment keeps its type, mixed text renders a string; context json/item/vars/execution; JSON numbers become int or float64; strict boolean conditions; errors are permanent.
 - [0017 AGPL-3.0 for the engine, Apache-2.0 for the node SDK](docs/decisions/0017-licensing.md): The cocon engine is licensed AGPL-3.0; the public node SDK (pkg/sdk) is licensed Apache-2.0 so nodes and plugins can use any license.
 - [0018 Credential encryption and guarded outbound HTTP](docs/decisions/0018-credentials-and-outbound-http.md): Credentials use three-level envelope encryption (data key → tenant key → master key, AES-256-GCM, bound to tenant/credential/type), are project-scoped and redacted; all node HTTP goes through a client that blocks internal ranges at dial time.
+- [0019 Authentication, API tokens and authorization (slice 1)](docs/decisions/0019-authentication-and-authorization.md): Users belong to one tenant; passwords are argon2id; sessions and personal API tokens are opaque bearer tokens stored as SHA-256 hashes and resolved by a SECURITY DEFINER lookup; tenant and project roles map to permission strings checked in the API layer, RLS stays the tenant boundary.
 - [Architecture Decision Records](docs/decisions/README.md): Index of ADRs — the append-only log of why the system is the way it is.
 
 ## Guides — how to work on it

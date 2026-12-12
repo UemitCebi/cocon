@@ -22,7 +22,8 @@ the embedded goose migrations and the sqlc-generated query layer. It does
 Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store/sqlcgen`.
 
 
-- `store.go` — `Open`, `Store.InTenant` (sets `app.tenant_id` for the transaction), `Store.Admin` (no tenant, for installation-level tables), `CheckSchema` (fails with `ErrSchemaOutdated` when the newest required function is missing; update `requiredFunctions` when a migration changes a signature).
+- `store.go` — `Open`, `Store.InTenant` (sets `app.tenant_id` for the transaction), `Store.Admin` (no tenant, for installation-level tables), `CheckSchema` (fails with `ErrSchemaOutdated` when a required function is missing; update `requiredFunctions` when a migration adds or changes one), `UnprotectedTenantTables` (tables with `tenant_id` lacking forced RLS; a test requires it to be empty).
+- `auth.go` — `AuthenticateToken` (calls `authenticate_token`, hand-written like the queue functions).
 - `workflows.go` — `CreateWorkflow`, `SaveVersion` (content-addressed, idempotent), `LoadDefinition`, `SetTenantCap`, read helpers.
 - `local.go` — `EnsureTenant`, `EnsureProject`, `EnsureWorkflow` (used by `cocon run`), `NodeRuns` (per-run summary with item counts).
 - `executions.go` — execution lifecycle and queue: `StartExecution`, `ClaimNodeRuns` (optional tenant filter), `Heartbeat`, `CompleteNodeRun`, `RetryNodeRun`, `SweepExpired`, `CancelExecution`, `Replan`.
@@ -30,6 +31,8 @@ Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store
 - `storetest/` — test helpers: `Setup` starts Postgres 18 in a container, creates the roles, migrates as `cocon_owner` and connects as `cocon_app`; `Tenant`, `Project`, `WithUser`.
 - `migrate.go` — `Migrator` over embedded `migrations/*.sql` (goose provider API).
 - Migration `00003_credentials.sql` — `tenant_keys` (one per tenant, wrapped by the master key) and `credentials` (sealed data, unique name per project), both with forced RLS ([ADR 0018](../../decisions/0018-credentials-and-outbound-http.md)).
+- Migration `00005_auth.sql` — `users` (per tenant, unique lower-case email), `api_tokens` (SHA-256 hashes, kind, expiry, revocation), `project_members`, all with forced RLS; `authenticate_token(bytea)` owned by `cocon_auth` ([ADR 0019](../../decisions/0019-authentication-and-authorization.md)). Fails early with instructions if the role is missing.
+- `queries/auth.sql` — users, tokens, memberships, projects by member.
 - Migration `00004_claim_tenant_filter.sql` — `claim_node_runs` gains `p_tenant uuid` (NULL: all tenants).
 - `queries/credentials.sql` — tenant keys and sealed credentials (used by [credential](credential.md)); `GetCredentialForWorkflow` enforces the project boundary.
 - `migrations/` — SQL migrations, numbered `NNNNN_name.sql`, with `-- +goose Up/Down`.
@@ -41,6 +44,7 @@ Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store
 - Three database roles (`deploy/postgres/init/01-roles.sql`):
   - **`cocon_owner`** owns the schema and runs migrations. Not a superuser, so `FORCE ROW LEVEL SECURITY` binds it too.
   - **`cocon_app`** is the application (`NOBYPASSRLS`).
+  - **`cocon_auth`** (`NOLOGIN`, `BYPASSRLS`) owns only `authenticate_token`, which resolves a token hash before a tenant context exists.
   - **`cocon_queue`** (`NOLOGIN`, `BYPASSRLS`) owns only the `SECURITY DEFINER` functions `claim_node_runs` and `sweep_expired_node_runs`, which must see all tenants. `cocon_app` may only execute them. Role attributes are not inherited, so membership of `cocon_owner` in `cocon_queue` does not give the owner `BYPASSRLS`.
 - **Every state change of an execution** (complete, cancel, replan) locks the execution row first and plans inside the same transaction. Without the lock, two branches finishing together can both miss the Merge (verified by a mutation test).
 - **Fencing:** completing, retrying or heartbeating requires the current `lease_token`; otherwise `ErrLeaseLost`.

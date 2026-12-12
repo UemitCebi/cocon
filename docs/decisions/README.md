@@ -18,6 +18,7 @@ Copy [`_template.md`](_template.md) to `NNNN-short-title.md` (next number).
 
 Newest first.
 
+- [0019 Authentication, API tokens and authorization (slice 1)](0019-authentication-and-authorization.md) — accepted
 - [0018 Credential encryption and guarded outbound HTTP](0018-credentials-and-outbound-http.md) — accepted
 - [0017 AGPL-3.0 for the engine, Apache-2.0 for the node SDK](0017-licensing.md) — accepted
 - [0016 Expression syntax and evaluation semantics](0016-expression-semantics.md) — accepted

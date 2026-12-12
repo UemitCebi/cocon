@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"cocon.xebi.io/internal/api"
+	"cocon.xebi.io/internal/auth"
 	"cocon.xebi.io/internal/config"
 	"cocon.xebi.io/internal/credential"
 	"cocon.xebi.io/internal/crypto"
@@ -94,7 +95,7 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 func runHTTP(ctx context.Context, cfg config.Config, log *slog.Logger, st *store.Store) error {
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           api.NewHandler(log, st),
+		Handler:           api.NewHandler(log, api.Deps{DB: st, Auth: auth.NewService(st)}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	errCh := make(chan error, 1)

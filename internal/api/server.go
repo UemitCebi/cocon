@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"time"
 
+	"cocon.xebi.io/internal/auth"
 	"cocon.xebi.io/internal/version"
 )
 
@@ -17,9 +18,18 @@ type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
+// Deps are the services the handlers use. Auth may be nil (operational
+// endpoints only, e.g. in tests).
+type Deps struct {
+	DB   Pinger
+	Auth *auth.Service
+}
+
 // NewHandler returns the root HTTP handler.
-func NewHandler(log *slog.Logger, db Pinger) http.Handler {
+func NewHandler(log *slog.Logger, d Deps) http.Handler {
+	db := d.DB
 	mux := http.NewServeMux()
+	// Operational endpoints (public, listed in opsRoutes for the contract test).
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
@@ -36,8 +46,17 @@ func NewHandler(log *slog.Logger, db Pinger) http.Handler {
 	mux.HandleFunc("GET /v1/version", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"version": version.Version, "commit": version.Commit})
 	})
+	if d.Auth != nil {
+		h := &handlers{auth: d.Auth, log: log}
+		for _, r := range h.routes() {
+			mux.Handle(r.method+" "+r.path, r.handler)
+		}
+	}
 	return recoverer(log, accessLog(log, mux))
 }
+
+// opsRoutes are the public operational routes registered above.
+var opsRoutes = []string{"GET /healthz", "GET /readyz", "GET /v1/version"}
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")

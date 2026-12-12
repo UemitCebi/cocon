@@ -52,7 +52,8 @@ node.
 | Public node SDK (`pkg/sdk`) with test doubles | ✅ |
 | Code node (QuickJS), HTTP Request and Postgres nodes, encrypted credentials | ✅ |
 | CLI: `cocon run workflow.json` runs a workflow file and prints the result | ✅ |
-| HTTP API (currently only `/healthz`, `/readyz`, `/v1/version`), auth/RBAC | 🚧 |
+| Auth: users, login, personal API tokens, projects, roles (`/v1/auth`, `/v1/me`, `/v1/users`, `/v1/projects`) | ✅ |
+| HTTP API for workflows, executions and credentials | 🚧 |
 | Webhooks, schedules, UI, AI agent, plugins | 🗺️ [roadmap](#roadmap) |
 
 ## Quick start
@@ -106,6 +107,7 @@ A single binary runs every role, chosen at start:
 cocon serve --role=api|worker|scheduler|all
 cocon migrate up|down|status
 cocon run workflow.json [-i input.json] [-o json|text]
+cocon admin bootstrap --tenant <slug> --email <email>
 cocon version
 ```
 
