@@ -22,6 +22,7 @@ import (
 	"cocon.xebi.io/internal/engine/registry"
 	"cocon.xebi.io/internal/engine/runner"
 	"cocon.xebi.io/internal/netguard"
+	"cocon.xebi.io/internal/nodes/codenode"
 	"cocon.xebi.io/internal/nodes/core"
 	"cocon.xebi.io/internal/nodes/httpnode"
 	"cocon.xebi.io/internal/store"
@@ -94,7 +95,7 @@ func newEnv(t *testing.T, st *store.Store, workers int, cfg runner.WorkerConfig)
 	t.Helper()
 	fl := &flaky{}
 	loopback := netguard.NewClient(netguard.Policy{Allowed: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}, netguard.Options{})
-	reg := registry.New().Register(core.All()...).Register(fl, failing{}, block{}, panicking{}, httpnode.New(loopback)).
+	reg := registry.New().Register(core.All()...).Register(fl, failing{}, block{}, panicking{}, httpnode.New(loopback), codenode.New()).
 		RegisterCredentialTypes(httpnode.CredentialTypes()...)
 	master, err := crypto.ParseMasterKey("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
 	if err != nil {
@@ -350,6 +351,24 @@ func TestEndToEnd(t *testing.T) {
 			if out := e.output(id, node, "main"); len(out) != 1 || out[0]["name"] != want {
 				t.Errorf("%s got %v, want %s", node, out, want)
 			}
+		}
+	})
+
+	t.Run("code node sees items, vars and execution; user errors fail the node", func(t *testing.T) {
+		def := `{"schemaVersion":1,"name":"code","settings":{"vars":{"rate":0.19}},"nodes":[` +
+			strings.Join([]string{trigger,
+				node("calc", "core.code@1", `{"code":"console.log('items', items.length);\nreturn items.map(i => ({ json: { gross: Math.round(i.json.net * (1 + $vars.rate) * 100) / 100, mode: $execution.mode } }));"}`, ""),
+				node("bad", "core.code@1", `{"mode":"perItem","code":"\nreturn { json: { x: item.json.missing.deep } };"}`, "")}, ",") +
+			`],"connections":[` + conn("t", "main", "calc", "main") + "," + conn("calc", "main", "bad", "main") + `]}`
+		w, v := e.deploy(def)
+		id := e.start(w, v, `[{"net":100},{"net":10}]`)
+		ex := e.wait(id)
+		calc := e.output(id, "calc", "main")
+		if len(calc) != 2 || calc[0]["gross"].(json.Number).String() != "119" || calc[1]["gross"].(json.Number).String() != "11.9" || calc[0]["mode"] != "manual" {
+			t.Errorf("calc = %v", calc)
+		}
+		if nr := e.nodeRun(id, "bad"); ex.Status != "failed" || !strings.Contains(string(nr.Error), "line 2: TypeError") {
+			t.Fatalf("status %s error %s", ex.Status, nr.Error)
 		}
 	})
 
