@@ -11,6 +11,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Credential struct {
+	ID          uuid.UUID `json:"id"`
+	TenantID    uuid.UUID `json:"tenant_id"`
+	ProjectID   uuid.UUID `json:"project_id"`
+	Name        string    `json:"name"`
+	Type        string    `json:"type"`
+	TenantKeyID uuid.UUID `json:"tenant_key_id"`
+	Ciphertext  []byte    `json:"ciphertext"`
+	WrappedKey  []byte    `json:"wrapped_key"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
 type Execution struct {
 	ID                uuid.UUID          `json:"id"`
 	TenantID          uuid.UUID          `json:"tenant_id"`
@@ -74,6 +87,14 @@ type Tenant struct {
 	Name               string      `json:"name"`
 	CreatedAt          time.Time   `json:"created_at"`
 	MaxRunningNodeRuns pgtype.Int4 `json:"max_running_node_runs"`
+}
+
+type TenantKey struct {
+	ID          uuid.UUID `json:"id"`
+	TenantID    uuid.UUID `json:"tenant_id"`
+	WrappedKey  []byte    `json:"wrapped_key"`
+	MasterKeyID string    `json:"master_key_id"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 type Workflow struct {
