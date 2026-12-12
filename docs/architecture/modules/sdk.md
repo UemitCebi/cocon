@@ -14,6 +14,8 @@ The contract between the engine and node implementations ([engine design §7](..
 Built-in nodes use it today; declarative nodes and WASM plugins will map onto
 the same interface later (ADR 0010). It is the only public package: keep it
 small and stable, and do not import `internal/` from it.
+It is licensed Apache-2.0 (`pkg/sdk/LICENSE`) while the rest of the repo
+is AGPL-3.0 (ADR 0017), so that boundary also keeps AGPL code out of nodes.
 
 ## Key files
 

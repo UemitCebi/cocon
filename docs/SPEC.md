@@ -460,7 +460,7 @@ Significant decisions are recorded as ADRs in [`decisions/`](decisions/README.md
 | # | Decision | Record |
 |---|---|---|
 | D1 | Working name `cocon` | — |
-| D2 | License/business model open; keep dependencies permissive (MIT/BSD/Apache) | §3 |
+| D2 | AGPL-3.0 for the engine, Apache-2.0 for the node SDK; business model open; keep dependencies permissive (MIT/BSD/Apache) | [ADR 0017](decisions/0017-licensing.md) |
 | D3 | No SSO in slice 1, OIDC later | §9.5 |
 | D4 | Multi-tenant, shared schema + RLS | [ADR 0004](decisions/0004-multi-tenancy-rls.md) |
 | D5 | Durable execution via per-node checkpoints | [ADR 0005](decisions/0005-durable-execution-checkpoints.md) |

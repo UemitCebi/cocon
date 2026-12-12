@@ -1,0 +1,215 @@
+# cocon
+
+[![ci](https://github.com/UemitCebi/cocon/actions/workflows/ci.yml/badge.svg)](https://github.com/UemitCebi/cocon/actions/workflows/ci.yml)
+
+**A multi-tenant workflow automation engine in Go, built on Postgres.**
+
+cocon is in the spirit of n8n: you build workflows out of nodes, and data
+flows through them as lists of items. It runs as one Go binary with Postgres
+as its only stateful dependency. Every node run is checkpointed, so if a
+worker dies partway through, another worker picks up from the last completed
+node.
+
+> **Status: experimental, early work in progress.** `cocon` is a working name.
+> This is a solo project in **slice 1 (engine MVP)**. The execution engine runs
+> workflows end to end on workers, with expressions and branching. The HTTP API
+> for creating and starting workflows, the Code node and integration nodes are
+> still being built. Nothing here is ready for production yet, and APIs and formats will change.
+
+---
+
+## Why
+
+- **Durable by default.** Each completed node run and its outputs are
+  committed in the same transaction that schedules the next nodes. Crashed
+  work resumes from the last checkpoint instead of starting over.
+- **Boring infrastructure.** One static binary plus Postgres. Postgres holds
+  state, versions and the job queue. Other components (Valkey, NATS, object
+  storage) get added only when a specific feature needs them.
+- **Multi-tenant from day one.** All tenants share one schema, and Postgres
+  row-level security isolates them inside the database.
+- **Typed items.** Nodes exchange items made of JSON, binary refs and
+  lineage that the engine tracks. Each port carries a JSON Schema, which
+  enables field pickers and validation at design time.
+- **Low floor, high ceiling.** Most nodes are configured through forms.
+  Power users get expressions ([expr-lang/expr](https://github.com/expr-lang/expr)),
+  a sandboxed JavaScript Code node and workflows-as-code.
+- **Fair by design.** Collaboration features such as projects, groups, roles,
+  versioning and publishing belong in the base product, not behind a paywall.
+
+## What works today
+
+| Area | State |
+|---|---|
+| Workflow definition format: strict parsing, canonical encoding, content-addressed versions | ✅ |
+| Graph compiler: topological order, fan-in, loop bodies and scopes, validation | ✅ |
+| Pure planner: decides what to enqueue, what to skip and when an execution finishes | ✅ |
+| Postgres queue on `node_runs`: `SKIP LOCKED` claim, lease fencing, `LISTEN/NOTIFY` | ✅ |
+| Workers with timeout, heartbeat, retry and `onError` handling, plus a crash sweeper | ✅ |
+| Tenant-scoped transactions with RLS, migrations | ✅ |
+| Expressions ([expr-lang/expr](https://github.com/expr-lang/expr)) in node parameters | ✅ |
+| Core nodes: Manual Trigger, No-Op, Set, If, Filter, Switch, Merge, Split Out, Aggregate, Loop, Stop and Error, Wait | ✅ |
+| Public node SDK (`pkg/sdk`) with test doubles | ✅ |
+| HTTP API (currently only `/healthz`, `/readyz`, `/v1/version`) | 🚧 |
+| Code node (QuickJS), HTTP Request and Postgres nodes, credentials, auth/RBAC | 🚧 |
+| Webhooks, schedules, UI, AI agent, plugins | 🗺️ [roadmap](#roadmap) |
+
+## Quick start
+
+You need Docker with Compose v2 and [Task](https://taskfile.dev)
+(`brew install go-task`).
+
+```bash
+git clone https://github.com/UemitCebi/cocon.git
+cd cocon
+task up                         # Postgres 18 + migrations + cocon on :8080
+curl localhost:8080/readyz
+```
+
+`task` with no arguments lists every task. `task down` stops the stack and
+`task reset` deletes its data as well.
+
+For a faster edit loop, run cocon on the host and keep Postgres in Docker:
+
+```bash
+cp .env.example .env
+docker compose up -d postgres
+task migrate
+task run                        # cocon serve --role=all
+```
+
+## Architecture
+
+```
+                 ┌───────────────────────────┐
+  UI, CLI, Agent▶│ API  (REST/OpenAPI)       │
+                 └─────────────┬─────────────┘
+                               ▼
+                 ┌───────────────────────────┐      ┌──────────────────────┐
+                 │ Postgres                  │◀────▶│ Workers (N replicas) │
+                 │ state · queue · RLS ·     │ jobs │ engine · nodes ·     │
+                 │ versions                  │      │ sandbox              │
+                 └───────────────────────────┘      └──────────────────────┘
+```
+
+A single binary runs every role, chosen at start:
+
+```bash
+cocon serve --role=api|worker|scheduler|all
+cocon migrate up|down|status
+cocon version
+```
+
+How a manual run flows: an execution and its trigger node run are inserted.
+A worker claims the node run and executes the node. A commit transaction
+stores the outputs, and the pure planner enqueues the nodes that are now
+ready. This repeats until the execution reaches a terminal state.
+
+### Repository layout
+
+```
+cmd/cocon/          binary entry point
+internal/cli/       command tree, server roles, config, logging
+internal/api/       HTTP handlers and middleware
+internal/workflow/  definition format, parsing, version IDs
+internal/engine/    graph · planner · registry · runner (workers, sweeper)
+internal/nodes/     built-in nodes
+internal/store/     pgx + sqlc, migrations, RLS, node-run queue
+pkg/sdk/            public node SDK
+api/openapi.yaml    API contract
+docs/               spec, engine design, ADRs, guides
+spikes/             time-boxed experiments (queue, sandbox)
+```
+
+## Writing a node
+
+Every node implements one small interface from `pkg/sdk`:
+
+```go
+type Node interface {
+    Describe() Description
+    Execute(ctx context.Context, in Input, out Output) error
+}
+```
+
+Most nodes process one item at a time, and `sdk.PerItem` does the looping,
+lineage and per-item error handling for you. Here is a trimmed version of the
+built-in Set node:
+
+```go
+func (Set) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
+    return sdk.PerItem(ctx, in, out, func(_ context.Context, in sdk.Input, i int, it sdk.Item) ([]sdk.Item, error) {
+        var fields map[string]any
+        if err := in.ParamInto("fields", i, &fields); err != nil {
+            return nil, sdk.Permanent(err) // not retried
+        }
+        res := map[string]any{}
+        maps.Copy(res, it.JSON)
+        maps.Copy(res, fields)
+        return []sdk.Item{{JSON: res}}, nil
+    })
+}
+```
+
+Errors are classified with `sdk.Retryable` or `sdk.Permanent`. Retries follow
+the node's `settings.retry`. See the [SDK docs](docs/architecture/modules/sdk.md)
+for details.
+
+## Documentation
+
+The docs are written as code and live in [`docs/`](docs/). They are versioned
+with the source and checked in CI with [Ma'at](docs/meta/maintenance.md).
+
+- [Product spec](docs/SPEC.md): vision, scope, data model, access model, roadmap, decision log
+- [Engine design](docs/ENGINE.md): persistence, graph semantics, worker runtime, durability
+- [Architecture overview](docs/architecture/overview.md) and module pages
+- [Architecture Decision Records](docs/decisions/README.md): the record of why things are built this way
+- [Development](docs/guides/development.md) · [Testing](docs/guides/testing.md) · [Configuration](docs/reference/configuration.md) · [Environment](docs/reference/environment.md)
+
+AI coding agents should start from [`AGENTS.md`](AGENTS.md) and [`docs/llms.txt`](docs/llms.txt).
+
+## Development
+
+```bash
+task test         # all tests, with -race (integration tests use testcontainers and need Docker)
+task test:unit    # unit tests only
+task lint         # go vet + golangci-lint
+task generate     # regenerate sqlc code
+task docs         # maat sync && maat check
+```
+
+Every change goes through a typed branch (`feature/`, `fix/`, `docs/`,
+`chore/`, `refactor/`, `spike/`) and a pull request into `main`. Commits follow
+[Conventional Commits](https://www.conventionalcommits.org/). Docs are updated
+in the same change as the code. The
+[development guide](docs/guides/development.md) has the full workflow.
+
+## Roadmap
+
+| Slice | Content |
+|---|---|
+| **0: Foundations** ✅ | Repo, CI, Compose, migrations, RLS skeleton, CLI, queue and sandbox spikes |
+| **1: Pilot** 🚧 | Engine, typed items, expressions, Code node, ~15 nodes, versions with draft/publish/rollback, tenants/projects/RBAC basics, credentials |
+| **2: Production triggers** | Webhooks, schedules, durable waits and approvals, sub-workflows, LLM node (bring your own key), declarative nodes |
+| **3: UI** | SvelteKit editor, schema-driven forms, execution viewer, version diff |
+| **4: Teams & governance** | Fork/reference across projects, Git sync, audit log, SSO (OIDC), the cocon Agent |
+| **5: Ecosystem & scale** | WASM plugins, MCP server, NATS, chunked streaming, real-time co-editing |
+
+## Contributing
+
+This is currently a solo, experimental project, and the design moves quickly.
+Issues with feedback, questions and ideas are very welcome. Before you open a
+larger pull request, please open an issue first so we can discuss it.
+
+## License
+
+cocon is licensed under the [GNU Affero General Public License v3.0](LICENSE)
+(AGPL-3.0). You can self-host and modify it freely. If you offer a modified
+version to users over a network, you must publish your changes under the same
+license.
+
+The node SDK in [`pkg/sdk`](pkg/sdk) is licensed under the
+[Apache License 2.0](pkg/sdk/LICENSE). Nodes and plugins built against it can
+use any license, including a proprietary one.
+
+The reasoning is in [ADR 0017](docs/decisions/0017-licensing.md).
