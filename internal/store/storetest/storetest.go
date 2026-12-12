@@ -20,7 +20,7 @@ import (
 
 // Setup starts Postgres 18 and returns a migrated Store. It skips the test
 // under -short or when Docker is unavailable.
-func Setup(t *testing.T, opts ...store.Option) *store.Store {
+func Setup(t testing.TB, opts ...store.Option) *store.Store {
 	t.Helper()
 	st, _ := SetupURL(t, opts...)
 	return st
@@ -28,12 +28,14 @@ func Setup(t *testing.T, opts ...store.Option) *store.Store {
 
 // SetupURL is Setup that also returns the cocon_app connection URL, for
 // tests that start cocon processes against the database.
-func SetupURL(t *testing.T, opts ...store.Option) (*store.Store, string) {
+func SetupURL(t testing.TB, opts ...store.Option) (*store.Store, string) {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("integration test (needs Docker)")
 	}
-	testcontainers.SkipIfProviderIsNotHealthy(t)
+	if tt, ok := t.(*testing.T); ok {
+		testcontainers.SkipIfProviderIsNotHealthy(tt)
+	}
 	ctx := context.Background()
 
 	_, file, _, _ := runtime.Caller(0)
@@ -73,7 +75,7 @@ func SetupURL(t *testing.T, opts ...store.Option) (*store.Store, string) {
 }
 
 // WithUser swaps the credentials in a connection URL (password = role name in tests).
-func WithUser(t *testing.T, raw, role string) string {
+func WithUser(t testing.TB, raw, role string) string {
 	t.Helper()
 	u, err := url.Parse(raw)
 	if err != nil {
@@ -84,7 +86,7 @@ func WithUser(t *testing.T, raw, role string) string {
 }
 
 // Tenant creates a tenant and returns its ID.
-func Tenant(t *testing.T, st *store.Store, slug string) uuid.UUID {
+func Tenant(t testing.TB, st *store.Store, slug string) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
 	ctx := context.Background()
@@ -100,7 +102,7 @@ func Tenant(t *testing.T, st *store.Store, slug string) uuid.UUID {
 }
 
 // Project creates a project in a tenant and returns its ID.
-func Project(t *testing.T, st *store.Store, tenant uuid.UUID, name string) uuid.UUID {
+func Project(t testing.TB, st *store.Store, tenant uuid.UUID, name string) uuid.UUID {
 	t.Helper()
 	ctx := context.Background()
 	id := uuid.Must(uuid.NewV7())
