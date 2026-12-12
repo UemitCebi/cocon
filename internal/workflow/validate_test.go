@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/UemitCebi/cocon/internal/workflow"
-	"github.com/UemitCebi/cocon/internal/workflow/workflowtest"
+	"cocon.xebi.io/internal/workflow"
+	"cocon.xebi.io/internal/workflow/workflowtest"
 )
 
 func TestValidateValid(t *testing.T) {

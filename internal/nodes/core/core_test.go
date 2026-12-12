@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/UemitCebi/cocon/internal/engine/registry"
-	"github.com/UemitCebi/cocon/internal/nodes/core"
-	"github.com/UemitCebi/cocon/pkg/sdk"
-	"github.com/UemitCebi/cocon/pkg/sdk/sdktest"
+	"cocon.xebi.io/internal/engine/registry"
+	"cocon.xebi.io/internal/nodes/core"
+	"cocon.xebi.io/pkg/sdk"
+	"cocon.xebi.io/pkg/sdk/sdktest"
 )
 
 type obj = map[string]any

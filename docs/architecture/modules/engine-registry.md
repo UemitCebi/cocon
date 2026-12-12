@@ -16,6 +16,8 @@ so lookups need no locking.
 
 ## Key files
 
+Package `cocon.xebi.io/internal/engine/registry`.
+
 - `registry.go` — `New`, `Register`, `Lookup`, `Node`, `Descriptions`.
 
 ## Interfaces / contracts

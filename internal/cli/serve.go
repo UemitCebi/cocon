@@ -13,17 +13,17 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/UemitCebi/cocon/internal/api"
-	"github.com/UemitCebi/cocon/internal/config"
-	"github.com/UemitCebi/cocon/internal/credential"
-	"github.com/UemitCebi/cocon/internal/crypto"
-	"github.com/UemitCebi/cocon/internal/engine/registry"
-	"github.com/UemitCebi/cocon/internal/engine/runner"
-	"github.com/UemitCebi/cocon/internal/netguard"
-	"github.com/UemitCebi/cocon/internal/nodes/core"
-	"github.com/UemitCebi/cocon/internal/nodes/httpnode"
-	"github.com/UemitCebi/cocon/internal/store"
-	"github.com/UemitCebi/cocon/internal/version"
+	"cocon.xebi.io/internal/api"
+	"cocon.xebi.io/internal/config"
+	"cocon.xebi.io/internal/credential"
+	"cocon.xebi.io/internal/crypto"
+	"cocon.xebi.io/internal/engine/registry"
+	"cocon.xebi.io/internal/engine/runner"
+	"cocon.xebi.io/internal/netguard"
+	"cocon.xebi.io/internal/nodes/core"
+	"cocon.xebi.io/internal/nodes/httpnode"
+	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/version"
 )
 
 var roles = []string{"api", "worker", "scheduler", "all"}

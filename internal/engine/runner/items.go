@@ -3,7 +3,7 @@ package runner
 import (
 	"encoding/json"
 
-	"github.com/UemitCebi/cocon/pkg/sdk"
+	"cocon.xebi.io/pkg/sdk"
 )
 
 // decodeItems decodes persisted items keeping numbers exact (json.Number), so

@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/UemitCebi/cocon/pkg/sdk"
+	"cocon.xebi.io/pkg/sdk"
 )
 
 func TestDecodeJSONKeepsLargeIntegers(t *testing.T) {

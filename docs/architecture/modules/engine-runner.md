@@ -17,6 +17,8 @@ role and the sweeper in the `scheduler` role (`all` runs both).
 
 ## Key files
 
+Package `cocon.xebi.io/internal/engine/runner`.
+
 - `engine.go` — `Engine` (`New`, `Graph` cache, `Plan`, `Start`, `Cancel`), trigger selection and input → items.
 - `worker.go` — `Worker`, `WorkerConfig`, heartbeat, retry/backoff, `onError`, `Sweeper`, the `sdk.Input`/`sdk.Output` adapters.
 - `items.go` — item decoding with exact numbers.

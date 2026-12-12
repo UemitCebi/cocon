@@ -18,8 +18,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/UemitCebi/cocon/internal/netguard"
-	"github.com/UemitCebi/cocon/pkg/sdk"
+	"cocon.xebi.io/internal/netguard"
+	"cocon.xebi.io/pkg/sdk"
 )
 
 // MaxResponseBytes caps a response body (same as the per-port output cap).

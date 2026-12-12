@@ -197,7 +197,7 @@ func TestQJSHostExposureWithoutHardening(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("unhardened qjs read host file go.mod: %q", res.Items[0].JSON["head"])
-	if res.Items[0].JSON["head"] != "module github" {
+	if res.Items[0].JSON["head"] != "module cocon." {
 		t.Fatalf("expected host file to be readable without hardening, got %v", res.Items[0].JSON["head"])
 	}
 }
@@ -220,13 +220,13 @@ func TestQJSDynamicImport(t *testing.T) {
 	}
 	withWD := probe(wd)
 	t.Logf("hardened, working dir mounted: import(\"qjs:std\") read go.mod -> %q", withWD)
-	if withWD != "module github" {
+	if withWD != "module cocon." {
 		t.Errorf("expected dynamic import to bypass global hardening, got %q", withWD)
 	}
 	empty := t.TempDir()
 	withEmpty := probe(empty)
 	t.Logf("hardened, empty root: %q", withEmpty)
-	if withEmpty == "module github" {
+	if withEmpty == "module cocon." {
 		t.Errorf("host file readable with empty root")
 	}
 }

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/UemitCebi/cocon/internal/workflow"
-	"github.com/UemitCebi/cocon/pkg/sdk"
+	"cocon.xebi.io/internal/workflow"
+	"cocon.xebi.io/pkg/sdk"
 )
 
 // Registry maps node type references to implementations. Build it at startup;

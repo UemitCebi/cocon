@@ -18,7 +18,7 @@ HTTP. Graph-level rules (cycles, loops, reachability) live in
 
 ## Key files
 
-Package `github.com/UemitCebi/cocon/internal/workflow`.
+Package `cocon.xebi.io/internal/workflow`.
 
 - `definition.go` — `Definition`, `Node`, `Connection`, settings; `Parse`, `Canonical`, `VersionID`.
 - `types.go` — `TypeRef` (`http.request@1`), `TypeInfo` (kind, port names, `OutputsFor` for parameter-dependent outputs, `RunAlways` run policy, `Idempotent`), `TypeResolver`, `StaticTypes`; well-known port names.

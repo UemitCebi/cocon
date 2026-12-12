@@ -18,7 +18,7 @@ resuming after a crash is just calling it again on the persisted runs.
 
 ## Key files
 
-Package `github.com/UemitCebi/cocon/internal/engine/planner`.
+Package `cocon.xebi.io/internal/engine/planner`.
 
 - `planner.go` — `Plan`, run statuses, `State`, actions (`Enqueue`, `Skip`, `Finish`).
 - `scope.go` — iteration scopes (`IterScope`, ordering).

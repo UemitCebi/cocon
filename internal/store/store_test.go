@@ -6,9 +6,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/UemitCebi/cocon/internal/store"
-	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
-	"github.com/UemitCebi/cocon/internal/store/storetest"
+	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/store/sqlcgen"
+	"cocon.xebi.io/internal/store/storetest"
 )
 
 func setup(t *testing.T) *store.Store { return storetest.Setup(t) }

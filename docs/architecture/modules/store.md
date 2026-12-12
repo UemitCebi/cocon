@@ -19,7 +19,7 @@ the embedded goose migrations and the sqlc-generated query layer. It does
 
 ## Key files
 
-Package `github.com/UemitCebi/cocon/internal/store`; generated queries in `…/internal/store/sqlcgen`.
+Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store/sqlcgen`.
 
 
 - `store.go` — `Open`, `Store.InTenant` (sets `app.tenant_id` for the transaction), `Store.Admin` (no tenant, for installation-level tables).

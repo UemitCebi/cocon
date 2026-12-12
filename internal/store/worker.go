@@ -11,8 +11,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
-	"github.com/UemitCebi/cocon/internal/engine/planner"
-	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
+	"cocon.xebi.io/internal/engine/planner"
+	"cocon.xebi.io/internal/store/sqlcgen"
 )
 
 // RunContext is everything a worker needs to execute a claimed run.

@@ -8,7 +8,7 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/UemitCebi/cocon/internal/cli"
+	"cocon.xebi.io/internal/cli"
 )
 
 func main() {

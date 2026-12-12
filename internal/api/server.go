@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/UemitCebi/cocon/internal/version"
+	"cocon.xebi.io/internal/version"
 )
 
 // Pinger reports whether a dependency is reachable.

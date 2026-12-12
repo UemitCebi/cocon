@@ -5,7 +5,7 @@ package workflowtest
 import (
 	"strings"
 
-	"github.com/UemitCebi/cocon/internal/workflow"
+	"cocon.xebi.io/internal/workflow"
 )
 
 // Types returns a resolver with a representative set of core node types.

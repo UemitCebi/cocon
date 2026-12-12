@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/UemitCebi/cocon/internal/engine/graph"
-	"github.com/UemitCebi/cocon/internal/workflow"
-	"github.com/UemitCebi/cocon/internal/workflow/workflowtest"
+	"cocon.xebi.io/internal/engine/graph"
+	"cocon.xebi.io/internal/workflow"
+	"cocon.xebi.io/internal/workflow/workflowtest"
 )
 
 func compile(t *testing.T, nodes []string, edges ...string) *graph.Graph {

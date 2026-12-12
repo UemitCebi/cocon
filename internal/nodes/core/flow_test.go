@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/UemitCebi/cocon/internal/nodes/core"
-	"github.com/UemitCebi/cocon/pkg/sdk"
-	"github.com/UemitCebi/cocon/pkg/sdk/sdktest"
+	"cocon.xebi.io/internal/nodes/core"
+	"cocon.xebi.io/pkg/sdk"
+	"cocon.xebi.io/pkg/sdk/sdktest"
 )
 
 // byAge simulates the expression {{ json.age >= 18 }} per item.

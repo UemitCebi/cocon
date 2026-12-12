@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"slices"
 
-	"github.com/UemitCebi/cocon/pkg/sdk"
+	"cocon.xebi.io/pkg/sdk"
 )
 
 // condition evaluates the boolean parameter name for item i. Conditions are

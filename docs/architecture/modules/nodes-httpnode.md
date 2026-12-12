@@ -16,6 +16,8 @@ production passes the [netguard](netguard.md) client.
 
 ## Key files
 
+Package `cocon.xebi.io/internal/nodes/httpnode`.
+
 - `httpnode.go` — `Request` node, `CredentialTypes`, request building, auth, response decoding.
 - `httpnode_test.go` — against an `httptest` server.
 

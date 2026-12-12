@@ -1,4 +1,4 @@
-module github.com/UemitCebi/cocon
+module cocon.xebi.io
 
 go 1.27.0
 

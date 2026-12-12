@@ -7,8 +7,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
-	"github.com/UemitCebi/cocon/internal/workflow"
+	"cocon.xebi.io/internal/store/sqlcgen"
+	"cocon.xebi.io/internal/workflow"
 )
 
 // CreateWorkflow creates an empty workflow in a project.

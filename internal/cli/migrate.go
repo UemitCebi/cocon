@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/UemitCebi/cocon/internal/store"
+	"cocon.xebi.io/internal/store"
 )
 
 func newMigrateCmd() *cobra.Command {

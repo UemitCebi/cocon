@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/UemitCebi/cocon/internal/expression"
+	"cocon.xebi.io/internal/expression"
 )
 
 // Severity of a validation issue. Errors block publishing and running;

@@ -8,9 +8,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/UemitCebi/cocon/internal/config"
-	"github.com/UemitCebi/cocon/internal/logging"
-	"github.com/UemitCebi/cocon/internal/version"
+	"cocon.xebi.io/internal/config"
+	"cocon.xebi.io/internal/logging"
+	"cocon.xebi.io/internal/version"
 )
 
 // NewRootCmd builds the command tree.
