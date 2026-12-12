@@ -40,6 +40,7 @@ Package `cocon.xebi.io/pkg/sdk`.
 - **Errors:** explicit `Retryable`/`Permanent` wins; unclassified network timeouts are retryable, everything else permanent. Retries follow the node's `settings.retry`.
 - `PerItem` loops over `main`, sets lineage, and applies `onError` per item (`continue` → error item on `main`, `errorOutput` → error item on port `error`, `stop` → the whole run fails).
 - `ExecutionInfo.IdempotencyKey()` is `{execution}:{node}:{scope}`, stable across attempts.
+- `ExecutionInfo` also carries `WorkflowID`, `Mode` and the workflow's `Vars` (read-only; the Code node passes them to user code).
 
 ## Gotchas
 

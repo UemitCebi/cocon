@@ -288,17 +288,19 @@ func (w *Worker) buildInput(ctx context.Context, c store.Claim, rc store.RunCont
 			return nil, fmt.Errorf("runner: decode vars: %w", err)
 		}
 	}
+	nvars, _ := expression.Normalize(vars).(map[string]any)
 	in := &input{ports: map[string][]sdk.Item{}, params: node.Params, state: rc.PrevState, log: log,
 		itemPort: firstInput(impl),
 		tenantID: c.TenantID, workflowID: rc.Execution.WorkflowID, creds: node.Def.Credentials,
 		slots: impl.Describe().Credentials, vault: w.engine.vault,
-		vars: expression.Normalize(vars).(map[string]any),
+		vars: nvars,
 		execution: map[string]any{
 			"id": c.ExecutionID.String(), "mode": rc.Execution.Mode, "startedAt": rc.Execution.CreatedAt,
 			"workflowId": rc.Execution.WorkflowID.String(), "versionId": rc.Execution.VersionID,
 		},
 		info: sdk.ExecutionInfo{
-			ExecutionID: c.ExecutionID.String(), NodeID: node.ID, NodeName: node.Name, Scope: rc.Run.Scope,
+			ExecutionID: c.ExecutionID.String(), WorkflowID: rc.Execution.WorkflowID.String(), Mode: rc.Execution.Mode,
+			Vars: nvars, NodeID: node.ID, NodeName: node.Name, Scope: rc.Run.Scope,
 			Iteration: int(rc.Run.Iteration), Attempt: int(rc.Run.Attempt), OnError: node.Def.Settings.OnError,
 		}}
 	for _, ref := range rc.Inputs {

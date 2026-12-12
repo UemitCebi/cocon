@@ -1,0 +1,41 @@
+---
+title: nodes/codenode module
+status: current
+summary: Code node (core.code@1) — user JavaScript in a fresh modernc QuickJS VM per invocation, with memory/time/stack limits, no host access and user errors as data.
+related_code:
+  - internal/nodes/codenode
+---
+
+# nodes/codenode
+
+## Responsibility
+
+The `core.code@1` node ([engine design §7.2](../../ENGINE.md)): runs user
+JavaScript over the items in a sandbox ([ADR 0015](../../decisions/0015-code-node-modernc-quickjs.md)).
+
+## Key files
+
+Package `cocon.xebi.io/internal/nodes/codenode`.
+
+- `sandbox.go` — `Sandbox` interface, `QuickJS` implementation, `Limits`/`DefaultLimits`, `CodeError`, `ErrTimeout`, `ErrMemoryLimit`; the JS prelude, harness and finalizer.
+- `codenode.go` — `Code` node (`New()`, `NewWith(sandbox, limits)`), `ValidateParams`.
+- `codenode_test.go` — transforms, return shapes, error lines, limits (time, memory, stack), host access, VM isolation, node behaviour, save-time rejection through `graph.Compile`.
+
+## Interfaces / contracts
+
+- Params: `code` (string, required), `mode` (`batch` default, or `perItem`).
+- `batch`: the code runs once as the body of `function (items, $vars, $execution)`; `items` is `[{ json }, …]`. It must return an array of `{ json: object }`.
+- `perItem`: the code runs once per item as `function (item, $vars, $execution)` in its own VM. It returns an item, an array of items, or `null`/`undefined` (drops the item). Lineage and `onError` per item come from `sdk.PerItem`.
+- `$vars` are the workflow's `settings.vars`; `$execution` is `{ id, workflowId, mode, nodeName, attempt }` (from `sdk.ExecutionInfo`).
+- Output numbers are decoded exactly (`sdk.DecodeJSON`), like every other node.
+- `console.log/info/warn/error/debug` go to the node run's logger (`source=console`), capped at 1,000 lines of 4 KB.
+- Limits per invocation: 64 MB heap, 5 s, 5,000 JS call frames. User errors (`*CodeError` with the line in the user's code), timeouts and memory errors are permanent. If the run's own context ends (cancel, node timeout), the context error is returned so the engine decides.
+- **Saved definitions are checked** (`sdk.ParamValidator`): `code` must be non-empty and must not contain `{{` (it would be compiled as an expression); `mode` must be `batch` or `perItem`.
+- No host functions: no network, filesystem, timers, `require` or module loading (dynamic `import()` cannot load `std`/`os`). Idempotent: the same input gives the same output apart from `Math.random`/`Date`.
+
+## Gotchas
+
+- **Stack limit is in call frames, not bytes.** `VM.SetMaxStackSize` counts libc.TLS slots (~one per JS frame). The spike's `1<<20` let deep recursion overflow the goroutine stack, a fatal error that kills the whole process. The node keeps the library default (5,000), which throws a catchable `InternalError: stack overflow`. `TestUserErrors` covers recursion, deep `JSON.stringify` and deep `JSON.parse`.
+- Inside the VM, numbers are IEEE doubles: integers above 2^53 lose precision when the code reads them. Pass large IDs as strings if code must touch them.
+- Line numbers: the body of `new Function` starts at line 3 of its source in QuickJS; the harness subtracts 2.
+- Errors QuickJS cannot allocate under memory pressure surface as a bare `null` exception and are reported as `ErrMemoryLimit`.

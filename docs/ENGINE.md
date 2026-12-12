@@ -365,6 +365,7 @@ return items.map(i => ({ json: { ...i.json, total: i.json.price * i.json.qty } }
 - Mode `Batch` by default (whole list in, list out), `perItem` mode optional (`item` instead of `items`).
 - Sandbox interface `Sandbox.Run(ctx, code, input, Limits{MemoryMB: 64, Timeout: 5s}) (output, logs, error)`, implemented with `modernc.org/quickjs`, one fresh VM per invocation ([ADR 0015](decisions/0015-code-node-modernc-quickjs.md)). User code is compiled via `new Function("items", "$vars", code)`; user errors return as data with line numbers. Reference implementation: `spikes/sandbox/`.
 - No network or filesystem in slice 1. `console.log` goes to node run logs (size-capped).
+- *Implemented in slice 1* ([module](architecture/modules/nodes-codenode.md)): user code also gets `$execution`; perItem code gets `item` and returns an item, an array or `null`; a stack limit of 5,000 JS frames keeps deep recursion from crashing the worker; `{{` in code is refused at save time.
 
 ---
 
@@ -383,7 +384,7 @@ return items.map(i => ({ json: { ...i.json, total: i.json.price * i.json.qty } }
 | `core.loop@1` | Batch | Always | ✓ | §4.5. |
 | `core.splitOut@1` | PerItem | AnyItems | ✓ | Array field → items. |
 | `core.aggregate@1` | Batch | Always | ✓ | Items → one item (collect fields / all data). |
-| `core.code@1` | Batch/PerItem | AnyItems | ✓ (pure) | §7.2. |
+| `core.code@1` | Batch/PerItem | AnyItems | ✓ (pure) | §7.2. *Implemented* ([module](architecture/modules/nodes-codenode.md)). |
 | `core.wait@1` | Batch | AnyItems | ✓ | In-process up to 60 s in slice 1; durable in slice 2. |
 | `core.noop@1` | Batch | AnyItems | ✓ | |
 | `core.stopAndError@1` | Batch | AnyItems | ✓ | Fails execution with a configured message. |
@@ -431,7 +432,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 6. Expressions. *(done, without `nodes["Name"]` and `env`; IF, Switch, Filter added)*
 7. HTTP node + credentials + SSRF client. *(done; OAuth2 client credentials, concurrency, pagination and binary responses later)*
 8. Postgres node. *(done; batch mode, transactions across items and output schemas later)*
-9. Code node (after the sandbox spike).
+9. Code node. *(done; `require`/`fetch` host functions and binary data later)*
 10. API + CLI, retry-from-node, cancellation.
 11. Observability, benchmarks, chaos tests.
 
