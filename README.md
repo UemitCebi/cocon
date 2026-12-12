@@ -202,6 +202,13 @@ larger pull request, please open an issue first so we can discuss it.
 
 ## License
 
-No license has been chosen yet. Until a `LICENSE` file is added, all rights
-are reserved. The project only uses permissively licensed dependencies
-(MIT/BSD/Apache) so that every licensing option stays open.
+cocon is licensed under the [GNU Affero General Public License v3.0](LICENSE)
+(AGPL-3.0). You can self-host and modify it freely. If you offer a modified
+version to users over a network, you must publish your changes under the same
+license.
+
+The node SDK in [`pkg/sdk`](pkg/sdk) is licensed under the
+[Apache License 2.0](pkg/sdk/LICENSE). Nodes and plugins built against it can
+use any license, including a proprietary one.
+
+The reasoning is in [ADR 0016](docs/decisions/0016-licensing.md).

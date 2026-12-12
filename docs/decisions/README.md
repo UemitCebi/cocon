@@ -18,6 +18,7 @@ Copy [`_template.md`](_template.md) to `NNNN-short-title.md` (next number).
 
 Newest first.
 
+- [0016 AGPL-3.0 for the engine, Apache-2.0 for the node SDK](0016-licensing.md) — accepted
 - [0015 Code node runs on modernc.org/quickjs](0015-code-node-modernc-quickjs.md) — accepted
 - [0014 Job queue on the node_runs table](0014-job-queue-implementation.md) — accepted
 - [0013 Graph execution semantics](0013-graph-execution-semantics.md) — accepted
