@@ -10,7 +10,7 @@ related_code:
 
 ## Responsibility
 
-Pure encryption helpers for credentials ([ADR 0017](../../decisions/0017-credentials-and-outbound-http.md)).
+Pure encryption helpers for credentials ([ADR 0018](../../decisions/0018-credentials-and-outbound-http.md)).
 No storage, no configuration loading.
 
 ## Key files

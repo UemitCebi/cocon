@@ -1,5 +1,5 @@
 // Package credential stores and resolves encrypted credentials (SPEC §11,
-// ADR 0017). Secrets are sealed per credential, bound to tenant, credential
+// ADR 0018). Secrets are sealed per credential, bound to tenant, credential
 // ID and type, and only ever decrypted for a node run of the same project.
 package credential
 

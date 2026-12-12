@@ -1,5 +1,5 @@
 -- +goose Up
--- Envelope encryption (ADR 0017): one active tenant key per tenant, wrapped
+-- Envelope encryption (ADR 0018): one active tenant key per tenant, wrapped
 -- by the installation master key; credentials sealed with a per-credential
 -- data key wrapped by the tenant key. No plaintext secrets in the database.
 CREATE TABLE tenant_keys (

@@ -11,7 +11,7 @@ related_code:
 ## Responsibility
 
 The only HTTP client nodes may use for outbound requests
-([ADR 0017](../../decisions/0017-credentials-and-outbound-http.md)).
+([ADR 0018](../../decisions/0018-credentials-and-outbound-http.md)).
 
 ## Key files
 

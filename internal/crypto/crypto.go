@@ -1,5 +1,5 @@
 // Package crypto implements envelope encryption for credentials (SPEC §11,
-// ADR 0017): data is sealed with a random data key, the data key with the
+// ADR 0018): data is sealed with a random data key, the data key with the
 // tenant key, the tenant key with the installation's master key. All layers
 // use AES-256-GCM with associated data that binds a ciphertext to its owner,
 // so a row copied to another tenant or credential does not decrypt.

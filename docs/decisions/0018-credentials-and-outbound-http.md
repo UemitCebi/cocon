@@ -1,10 +1,10 @@
 ---
-title: 0017 Credential encryption and guarded outbound HTTP
+title: 0018 Credential encryption and guarded outbound HTTP
 status: current
 summary: Credentials use three-level envelope encryption (data key → tenant key → master key, AES-256-GCM, bound to tenant/credential/type), are project-scoped and redacted; all node HTTP goes through a client that blocks internal ranges at dial time.
 ---
 
-# 0017. Credential encryption and guarded outbound HTTP
+# 0018. Credential encryption and guarded outbound HTTP
 
 - **Status:** accepted
 - **Date:** 2026-12-12

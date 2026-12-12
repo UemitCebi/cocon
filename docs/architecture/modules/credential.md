@@ -10,7 +10,7 @@ related_code:
 
 ## Responsibility
 
-Stores and resolves credentials ([ADR 0017](../../decisions/0017-credentials-and-outbound-http.md)).
+Stores and resolves credentials ([ADR 0018](../../decisions/0018-credentials-and-outbound-http.md)).
 Uses `store` for persistence (tables `tenant_keys`, `credentials`, RLS) and
 `crypto` for sealing. The API (step 10) will call it; workers call
 `ForWorkflow` through `runner.CredentialResolver`.

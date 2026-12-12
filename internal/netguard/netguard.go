@@ -1,5 +1,5 @@
 // Package netguard provides the HTTP client for all outbound requests made by
-// nodes (SPEC §11, ADR 0017). It refuses connections to internal and special
+// nodes (SPEC §11, ADR 0018). It refuses connections to internal and special
 // address ranges unless an installation explicitly allows them. The check runs
 // on the IP actually being dialed (after DNS resolution, for every redirect),
 // so DNS rebinding and redirects to internal hosts are covered.
