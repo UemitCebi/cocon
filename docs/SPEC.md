@@ -482,6 +482,7 @@ Significant decisions are recorded as ADRs in [`decisions/`](decisions/README.md
 | D23 | Job queue on `node_runs` (own implementation) | [ADR 0014](decisions/0014-job-queue-implementation.md) |
 | D24 | Expression syntax and semantics (`{{ }}`, typed lone segments, strict conditions) | [ADR 0016](decisions/0016-expression-semantics.md) |
 | D25 | Credential envelope encryption, project-scoped credentials, dial-time SSRF guard | [ADR 0018](decisions/0018-credentials-and-outbound-http.md) |
+| D26 | Per-tenant users, argon2id, opaque hashed bearer tokens, permission strings checked in the API | [ADR 0019](decisions/0019-authentication-and-authorization.md) (proposed) |
 
 ---
 
