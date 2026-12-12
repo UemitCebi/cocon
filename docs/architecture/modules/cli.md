@@ -21,9 +21,11 @@ and starts the requested server roles with graceful shutdown on SIGINT/SIGTERM.
 ## Key files
 
 - `cmd/cocon/main.go` — signal-aware context, runs the root command.
-- `internal/cli/root.go` — command tree (`serve`, `migrate`, `version`).
+- `internal/cli/root.go` — command tree (`serve`, `migrate`, `run`, `version`).
 - `internal/cli/serve.go` — role selection; runs roles concurrently in an errgroup.
 - `internal/cli/migrate.go` — `migrate up|down|status`.
+- `internal/cli/run.go` — `cocon run`: store the file as a draft snapshot, start, execute with an in-process worker, print the result.
+- `internal/cli/run_test.go` — against a Postgres container: success with exact numbers, workflow reuse, failure output, timeout cancel, invalid file, tenant isolation.
 - `internal/config` — environment configuration ([reference](../../reference/environment.md)).
 - `internal/logging` — slog JSON/text logger.
 - `internal/version` — version/commit injected via `-ldflags -X cocon.xebi.io/internal/version.Version=…` (Dockerfile, Taskfile).
@@ -32,9 +34,18 @@ and starts the requested server roles with graceful shutdown on SIGINT/SIGTERM.
 
 - `cocon serve --role=api|worker|scheduler|all` (default `all`). `worker` runs an engine worker (registry with `core.All()`), `scheduler` runs the crash sweeper; `all` runs api, worker and scheduler in one process. The registry holds the core nodes, the HTTP node (netguard client), the Postgres node (netguard dialer), the Code node and their credential types; the engine gets a credential vault (warning if `COCON_MASTER_KEY` is missing). The connection pool is sized to worker concurrency + 8 unless `COCON_DATABASE_MAX_CONNS` is set.
 - `cocon migrate up|down|status` connects via `COCON_MIGRATION_DATABASE_URL`.
+- `cocon run <file|-> [-i JSON|@file|-] [--trigger id] [--tenant local] [--project local] [--timeout 10m] [-o json|text] [--items=true]`:
+  - Validates and compiles the file first; nothing is stored for an invalid workflow.
+  - Ensures the tenant (by slug) and project (by name), then a workflow whose ID is derived from tenant, project and workflow `name` (UUIDv5), so repeated runs share one workflow and its versions. The file is saved as a `draft_snapshot` version.
+  - Runs an in-process worker restricted to that tenant (`WorkerConfig.TenantID`) with a 3 s lease, so cancellation takes effect within about a second. No sweeper runs.
+  - Prints JSON (`RunResult`: execution, workflow, version, status, error, node runs with item counts and, unless `--items=false`, their output items with exact numbers) or a text table.
+  - Exit code 0 only if the execution succeeded. Ctrl-C or `--timeout` cancels the execution and waits up to 30 s for it to settle.
+- `serve` and `run` call `store.CheckSchema` at startup and fail with "run `cocon migrate up`" when migrations are missing.
 - Exit code 1 on any error; errors are printed once to stderr.
 
 ## Gotchas
 
 - `serve` requires a reachable database at startup (fails fast).
+- `cocon run` needs credentials created in its tenant to run nodes with credential slots; there is no CLI/API for creating them yet (step 10c).
+- A `cocon serve` worker on the same database may also claim `cocon run`'s node runs (server workers claim all tenants); the result is the same.
 - Command output goes to `cmd.OutOrStdout()` via `fmt.Fprint*`; golangci-lint's errcheck ignores these writes on purpose (`.golangci.yml`).

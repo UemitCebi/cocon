@@ -22,13 +22,15 @@ the embedded goose migrations and the sqlc-generated query layer. It does
 Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store/sqlcgen`.
 
 
-- `store.go` — `Open`, `Store.InTenant` (sets `app.tenant_id` for the transaction), `Store.Admin` (no tenant, for installation-level tables).
+- `store.go` — `Open`, `Store.InTenant` (sets `app.tenant_id` for the transaction), `Store.Admin` (no tenant, for installation-level tables), `CheckSchema` (fails with `ErrSchemaOutdated` when the newest required function is missing; update `requiredFunctions` when a migration changes a signature).
 - `workflows.go` — `CreateWorkflow`, `SaveVersion` (content-addressed, idempotent), `LoadDefinition`, `SetTenantCap`, read helpers.
-- `executions.go` — execution lifecycle and queue: `StartExecution`, `ClaimNodeRuns`, `Heartbeat`, `CompleteNodeRun`, `RetryNodeRun`, `SweepExpired`, `CancelExecution`, `Replan`.
+- `local.go` — `EnsureTenant`, `EnsureProject`, `EnsureWorkflow` (used by `cocon run`), `NodeRuns` (per-run summary with item counts).
+- `executions.go` — execution lifecycle and queue: `StartExecution`, `ClaimNodeRuns` (optional tenant filter), `Heartbeat`, `CompleteNodeRun`, `RetryNodeRun`, `SweepExpired`, `CancelExecution`, `Replan`.
 - `worker.go` — what a worker needs per claim: `LoadRunContext` (run, execution, input refs, previous loop iteration's state), `LoadOutputItems` (follows `output_source`), `ListenNodeRuns` (reconnecting `LISTEN cocon_node_runs`, coalesced wake-ups).
 - `storetest/` — test helpers: `Setup` starts Postgres 18 in a container, creates the roles, migrates as `cocon_owner` and connects as `cocon_app`; `Tenant`, `Project`, `WithUser`.
 - `migrate.go` — `Migrator` over embedded `migrations/*.sql` (goose provider API).
 - Migration `00003_credentials.sql` — `tenant_keys` (one per tenant, wrapped by the master key) and `credentials` (sealed data, unique name per project), both with forced RLS ([ADR 0018](../../decisions/0018-credentials-and-outbound-http.md)).
+- Migration `00004_claim_tenant_filter.sql` — `claim_node_runs` gains `p_tenant uuid` (NULL: all tenants).
 - `queries/credentials.sql` — tenant keys and sealed credentials (used by [credential](credential.md)); `GetCredentialForWorkflow` enforces the project boundary.
 - `migrations/` — SQL migrations, numbered `NNNNN_name.sql`, with `-- +goose Up/Down`.
 - `queries/` — SQL for sqlc; `sqlcgen/` is generated (`task generate`), never edit it.

@@ -28,8 +28,9 @@ Package `cocon.xebi.io/internal/engine/runner`.
 
 - **Start:** `settings.vars` are stored on the execution. The only `core.manualTrigger` is used unless a trigger node is named. Input object → 1 item, array of objects → n items, anything else `ErrInvalidInput`.
 - **Worker loop:** claims up to free slots whenever notified (`LISTEN cocon_node_runs`), a slot frees, or every `PollInterval`. Defaults: concurrency 16, lease 30s, poll 2s, tenant cap 32, node timeout 5m.
-- **Per run:** load run context → build input → execute with timeout (`settings.timeout` or default) → commit. A heartbeat every lease/3 renews the lease; it cancels the node when the execution is cancelled or the lease is lost (the result is then discarded).
+- **Per run:** load run context → build input → execute with timeout (`settings.timeout` or default) → commit. A heartbeat every lease/3 renews the lease; it cancels the node when the execution is cancelled or the lease is lost (the result is then discarded). Cancellation therefore reaches a running node within lease/3 (10 s with the default 30 s lease; `cocon run` uses 3 s).
 - **Errors:** retryable and attempts left (`settings.retry`) → requeued with backoff (exponential ±20% jitter, or `fixed`; capped by `maxDelay`, default 1m). Otherwise `onError`: `stop` fails the run, `continue`/`errorOutput` emit one error item on `main`/`error`. Timeouts are retryable; panics are recovered as permanent errors.
+- **Tenant filter:** `WorkerConfig.TenantID` restricts a worker to one tenant (used by `cocon run`); zero claims across all tenants.
 - **Execution info:** `Input.Execution()` carries execution, workflow, mode, node, scope, iteration, attempt, `onError` and the normalized workflow `vars`.
 - **Credentials:** `New(store, registry, vault)`; `Input.Credential` resolves via the vault (same project only), checks the slot's accepted types, caches per run and registers secret values. Persisted errors and outputs of that run are redacted (`[redacted]`).
 - **Shutdown:** claiming stops, in-flight runs finish and commit (their context ignores the shutdown signal); if the process is killed, leases expire and the sweeper recovers the runs.

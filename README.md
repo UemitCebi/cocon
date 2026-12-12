@@ -50,8 +50,9 @@ node.
 | Expressions ([expr-lang/expr](https://github.com/expr-lang/expr)) in node parameters | ✅ |
 | Core nodes: Manual Trigger, No-Op, Set, If, Filter, Switch, Merge, Split Out, Aggregate, Loop, Stop and Error, Wait | ✅ |
 | Public node SDK (`pkg/sdk`) with test doubles | ✅ |
-| HTTP API (currently only `/healthz`, `/readyz`, `/v1/version`) | 🚧 |
-| Code node (QuickJS), HTTP Request and Postgres nodes, credentials, auth/RBAC | 🚧 |
+| Code node (QuickJS), HTTP Request and Postgres nodes, encrypted credentials | ✅ |
+| CLI: `cocon run workflow.json` runs a workflow file and prints the result | ✅ |
+| HTTP API (currently only `/healthz`, `/readyz`, `/v1/version`), auth/RBAC | 🚧 |
 | Webhooks, schedules, UI, AI agent, plugins | 🗺️ [roadmap](#roadmap) |
 
 ## Quick start
@@ -78,6 +79,13 @@ task migrate
 task run                        # cocon serve --role=all
 ```
 
+Run a workflow file directly (an in-process worker executes it in a `local`
+tenant and prints every node's output):
+
+```bash
+go run ./cmd/cocon run examples/vat.json -i '[{"net":100},{"net":50}]' -o text
+```
+
 ## Architecture
 
 ```
@@ -97,6 +105,7 @@ A single binary runs every role, chosen at start:
 ```bash
 cocon serve --role=api|worker|scheduler|all
 cocon migrate up|down|status
+cocon run workflow.json [-i input.json] [-o json|text]
 cocon version
 ```
 

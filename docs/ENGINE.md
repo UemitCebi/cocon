@@ -433,7 +433,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 7. HTTP node + credentials + SSRF client. *(done; OAuth2 client credentials, concurrency, pagination and binary responses later)*
 8. Postgres node. *(done; batch mode, transactions across items and output schemas later)*
 9. Code node. *(done; `require`/`fetch` host functions and binary data later)*
-10. API + CLI, retry-from-node, cancellation.
+10. API + CLI, retry-from-node, cancellation. *(10a `cocon run` done; next: 10b auth/users/RBAC, 10c `/v1` resources, 10d retry-from-node)*
 11. Observability, benchmarks, chaos tests.
 
 ---
