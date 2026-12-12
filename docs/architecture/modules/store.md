@@ -60,6 +60,8 @@ Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store
 
 ## Gotchas
 
+- **RLS and join conditions:** under row-level security Postgres only uses join/filter conditions it can prove leakproof for index lookups; expressions such as `coalesce(a, b)` over columns are not, and silently turn lookups into full scans. Join `node_run_outputs` with `o.node_run_id = nr.id OR o.node_run_id = nr.output_source`; `TestOutputQueriesUseIndexes` (`plans_test.go`) plans these queries as `cocon_app` and fails without an index condition. Check `EXPLAIN` as `cocon_app`, not as a superuser (who bypasses RLS).
+
 - All three roles must exist **before** migrating (the init script creates them in Compose and tests). Local volumes created before this change need `task reset`.
 - `claim_node_runs` and `sweep_expired_node_runs` return `SETOF` rows that sqlc cannot type, so they are called with hand-written pgx queries.
 - `ListenNodeRuns` uses a dedicated connection outside the pool. `LISTEN` holds its connection forever; taking it from the pool starved claims and commits when several workers shared a small pool (pgx defaults to max(4, CPUs)) and deadlocked CI. Size the pool with `WithMaxConns`.

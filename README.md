@@ -55,7 +55,9 @@ node.
 | Auth: users, login, personal API tokens, projects, roles (`/v1/auth`, `/v1/me`, `/v1/users`, `/v1/projects`) | ✅ |
 | HTTP API for workflows (drafts, publish, rollback, versions), executions and credentials | ✅ |
 | Retry an execution from a node (`POST /v1/executions/{id}/retry`) | ✅ |
-| Inferred output schemas, observability | 🚧 |
+| Observability: Prometheus metrics, OpenTelemetry traces, structured logs | ✅ |
+| Chaos tests (real processes killed mid-run), golden workflow tests, benchmarks | ✅ |
+| Inferred output schemas | 🚧 |
 | Webhooks, schedules, UI, AI agent, plugins | 🗺️ [roadmap](#roadmap) |
 
 ## Quick start

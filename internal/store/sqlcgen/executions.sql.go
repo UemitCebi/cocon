@@ -270,7 +270,7 @@ func (q *Queries) GetNodeRunByKey(ctx context.Context, arg GetNodeRunByKeyParams
 
 const getNodeRunOutput = `-- name: GetNodeRunOutput :one
 SELECT o.node_run_id, o.port, o.tenant_id, o.item_count, o.size_bytes, o.items FROM node_runs nr
-JOIN node_run_outputs o ON o.node_run_id = coalesce(nr.output_source, nr.id)
+JOIN node_run_outputs o ON (o.node_run_id = nr.id OR o.node_run_id = nr.output_source)
 WHERE nr.execution_id = $1 AND nr.node_id = $2 AND nr.scope = $3 AND o.port = $4
 `
 
@@ -486,7 +486,7 @@ SELECT nr.node_id, nr.scope, nr.iteration, nr.status, nr.attempt, nr.error, nr.s
        (nr.output_source IS NOT NULL)::boolean AS reused, nr.metrics,
        coalesce(jsonb_object_agg(o.port, o.item_count) FILTER (WHERE o.port IS NOT NULL), '{}'::jsonb)::jsonb AS item_counts
 FROM node_runs nr
-LEFT JOIN node_run_outputs o ON o.node_run_id = coalesce(nr.output_source, nr.id)
+LEFT JOIN node_run_outputs o ON (o.node_run_id = nr.id OR o.node_run_id = nr.output_source)
 WHERE nr.execution_id = $1
 GROUP BY nr.id
 ORDER BY nr.created_at, nr.id
@@ -543,7 +543,7 @@ const loadRunStates = `-- name: LoadRunStates :many
 SELECT nr.node_id, nr.scope, nr.status, nr.loop_done,
        coalesce(jsonb_object_agg(o.port, o.item_count) FILTER (WHERE o.port IS NOT NULL), '{}'::jsonb)::jsonb AS item_counts
 FROM node_runs nr
-LEFT JOIN node_run_outputs o ON o.node_run_id = coalesce(nr.output_source, nr.id)
+LEFT JOIN node_run_outputs o ON (o.node_run_id = nr.id OR o.node_run_id = nr.output_source)
 WHERE nr.execution_id = $1
 GROUP BY nr.id
 `
@@ -556,6 +556,11 @@ type LoadRunStatesRow struct {
 	ItemCounts []byte `json:"item_counts"`
 }
 
+// Outputs are joined with "= nr.id OR = nr.output_source", not with
+// coalesce(): under RLS, Postgres only uses join conditions it can prove
+// leakproof for index scans, and coalesce() is not, which made every query a
+// sequential scan of node_run_outputs. Copied runs (retries) have no outputs of
+// their own, so both forms match the same rows.
 // Everything the planner needs: status and output item counts per run.
 func (q *Queries) LoadRunStates(ctx context.Context, executionID uuid.UUID) ([]LoadRunStatesRow, error) {
 	rows, err := q.db.Query(ctx, loadRunStates, executionID)
