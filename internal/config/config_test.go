@@ -2,6 +2,7 @@ package config
 
 import (
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -31,13 +32,30 @@ func TestLoadErrors(t *testing.T) {
 		"COCON_SHUTDOWN_TIMEOUT":   "soon",
 		"COCON_WORKER_CONCURRENCY": "0",
 		"COCON_DATABASE_MAX_CONNS": "x",
+		"COCON_MASTER_KEY":         "short",
+		"COCON_HTTP_ALLOWED_CIDRS": "10.0.0.0/99",
 	}))
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	for _, want := range []string{"COCON_DATABASE_URL", "COCON_LOG_LEVEL", "COCON_LOG_FORMAT", "COCON_SHUTDOWN_TIMEOUT", "COCON_WORKER_CONCURRENCY", "COCON_DATABASE_MAX_CONNS"} {
+	for _, want := range []string{"COCON_DATABASE_URL", "COCON_LOG_LEVEL", "COCON_LOG_FORMAT", "COCON_SHUTDOWN_TIMEOUT", "COCON_WORKER_CONCURRENCY", "COCON_DATABASE_MAX_CONNS", "COCON_MASTER_KEY", "COCON_HTTP_ALLOWED_CIDRS"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not mention %s", err, want)
 		}
+	}
+}
+
+func TestMasterKeyFile(t *testing.T) {
+	key := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	path := t.TempDir() + "/key"
+	if err := os.WriteFile(path, []byte(key+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(env(map[string]string{"COCON_DATABASE_URL": "x", "COCON_MASTER_KEY_FILE": path}))
+	if err != nil || cfg.MasterKey != key {
+		t.Fatalf("got %q %v", cfg.MasterKey, err)
+	}
+	if _, err := Load(env(map[string]string{"COCON_DATABASE_URL": "x", "COCON_MASTER_KEY_FILE": path, "COCON_MASTER_KEY": key})); err == nil {
+		t.Fatal("both accepted")
 	}
 }

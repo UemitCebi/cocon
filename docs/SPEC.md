@@ -362,10 +362,10 @@ Prerequisites already in the design: API-first, typed schemas, readable JSON for
 ---
 
 ## 11. Security
-- **Credentials:** envelope encryption: per-credential data key, wrapped by a per-tenant key, wrapped by the master key (env/file in slice 1; KMS/Vault later). Write-only via the API, redacted from logs and execution data.
+- **Credentials:** envelope encryption: per-credential data key, wrapped by a per-tenant key, wrapped by the master key (env/file in slice 1; KMS/Vault later). Write-only via the API, redacted from logs and execution data. Implemented as decided in [ADR 0018](decisions/0018-credentials-and-outbound-http.md).
 - **Tenant isolation:** RLS (§5.4), tenant-scoped blob paths, automated isolation tests in CI.
 - **Sandboxing:** Code node and plugins in WASM with memory/CPU/time limits and capability-based host functions (§6.5, §7).
-- **SSRF protection:** outbound HTTP from nodes goes through one client with a deny-list for internal ranges (configurable per installation), DNS rebinding protection.
+- **SSRF protection:** outbound HTTP from nodes goes through one client with a deny-list for internal ranges (configurable per installation), DNS rebinding protection ([ADR 0018](decisions/0018-credentials-and-outbound-http.md): check at dial time, allow-list `COCON_HTTP_ALLOWED_CIDRS`).
 - **Audit log:** append-only, tenant-scoped (who changed, published, ran, shared what).
 - Rate limiting per tenant and token.
 
@@ -481,6 +481,7 @@ Significant decisions are recorded as ADRs in [`decisions/`](decisions/README.md
 | D22 | Postgres as only stateful dependency | [ADR 0003](decisions/0003-postgres-only-infrastructure.md) |
 | D23 | Job queue on `node_runs` (own implementation) | [ADR 0014](decisions/0014-job-queue-implementation.md) |
 | D24 | Expression syntax and semantics (`{{ }}`, typed lone segments, strict conditions) | [ADR 0016](decisions/0016-expression-semantics.md) |
+| D25 | Credential envelope encryption, project-scoped credentials, dial-time SSRF guard | [ADR 0018](decisions/0018-credentials-and-outbound-http.md) |
 
 ---
 

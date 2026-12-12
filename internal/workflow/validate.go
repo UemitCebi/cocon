@@ -201,8 +201,8 @@ func (v *validator) nodes(nodes []Node) map[string]TypeInfo {
 			}
 		}
 
-		for slot, credID := range n.Credentials {
-			if strings.TrimSpace(credID) == "" {
+		for _, slot := range slices.Sorted(maps.Keys(n.Credentials)) {
+			if strings.TrimSpace(n.Credentials[slot]) == "" {
 				v.add(SeverityError, CodeRequired, fmt.Sprintf("%s.credentials.%s", p, slot), "credential id is required")
 			}
 		}
@@ -220,6 +220,7 @@ func (v *validator) nodes(nodes []Node) map[string]TypeInfo {
 		if info.Kind == KindTrigger {
 			triggers++
 		}
+		v.credentialSlots(p, n, info)
 		for _, name := range slices.Sorted(maps.Keys(n.Params)) {
 			if err := expression.Check(n.Params[name]); err != nil {
 				v.add(SeverityError, CodeExpression, fmt.Sprintf("%s.params.%s", p, name), "%v", err)
@@ -241,6 +242,23 @@ func (v *validator) nodes(nodes []Node) map[string]TypeInfo {
 		v.add(SeverityError, CodeNoTrigger, "nodes", "a workflow needs at least one trigger node")
 	}
 	return infos
+}
+
+// credentialSlots checks that credentials use the type's slots and that
+// required slots are filled. Whether the IDs exist is checked at run time.
+func (v *validator) credentialSlots(p string, n Node, info TypeInfo) {
+	slots := make(map[string]bool, len(info.CredentialSlots))
+	for _, s := range info.CredentialSlots {
+		slots[s.Name] = true
+		if _, ok := n.Credentials[s.Name]; s.Required && !ok {
+			v.add(SeverityError, CodeRequired, fmt.Sprintf("%s.credentials.%s", p, s.Name), "node type %s needs a credential in slot %q", info.Ref, s.Name)
+		}
+	}
+	for _, slot := range slices.Sorted(maps.Keys(n.Credentials)) {
+		if !slots[slot] {
+			v.add(SeverityError, CodeInvalidValue, fmt.Sprintf("%s.credentials.%s", p, slot), "node type %s has no credential slot %q", info.Ref, slot)
+		}
+	}
 }
 
 func (v *validator) nodeSettings(p string, s NodeSettings, info TypeInfo) {

@@ -35,6 +35,9 @@ services:
     environment:
       COCON_DATABASE_URL: postgres://cocon_app:cocon_app@postgres:5432/cocon?sslmode=disable
       COCON_LOG_FORMAT: text
+      # Development only: a fixed, public key. Production installations must
+      # generate their own (openssl rand -base64 32) and keep it secret.
+      COCON_MASTER_KEY: ZGV2LW9ubHktbWFzdGVyLWtleS1kby1ub3QtdXNlISE=
     ports:
       - "8080:8080"
     depends_on:

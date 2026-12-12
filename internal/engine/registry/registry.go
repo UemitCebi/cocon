@@ -15,11 +15,12 @@ import (
 type Registry struct {
 	nodes map[workflow.TypeRef]sdk.Node
 	infos map[workflow.TypeRef]workflow.TypeInfo
+	creds map[string]sdk.CredentialType
 }
 
 // New returns an empty registry.
 func New() *Registry {
-	return &Registry{nodes: map[workflow.TypeRef]sdk.Node{}, infos: map[workflow.TypeRef]workflow.TypeInfo{}}
+	return &Registry{creds: map[string]sdk.CredentialType{}, nodes: map[workflow.TypeRef]sdk.Node{}, infos: map[workflow.TypeRef]workflow.TypeInfo{}}
 }
 
 // Register adds node types. It panics on invalid or duplicate types, which
@@ -39,6 +40,11 @@ func (r *Registry) Register(nodes ...sdk.Node) *Registry {
 			Ref: ref, Kind: kind(d.Kind), Inputs: portNames(d.Inputs), Outputs: portNames(d.Outputs),
 			RunAlways: d.RunAlways, Idempotent: d.Idempotent,
 		}
+		for _, slot := range d.Credentials {
+			ti := r.infos[ref]
+			ti.CredentialSlots = append(ti.CredentialSlots, workflow.CredentialSlot{Name: slot.Name, Required: slot.Required})
+			r.infos[ref] = ti
+		}
 		if dyn, ok := n.(sdk.DynamicOutputs); ok {
 			ti := r.infos[ref]
 			ti.OutputsFor = func(params map[string]any) ([]string, error) {
@@ -49,6 +55,23 @@ func (r *Registry) Register(nodes ...sdk.Node) *Registry {
 		}
 	}
 	return r
+}
+
+// RegisterCredentialTypes adds credential types; it panics on duplicates.
+func (r *Registry) RegisterCredentialTypes(types ...sdk.CredentialType) *Registry {
+	for _, t := range types {
+		if _, dup := r.creds[t.Type]; dup || t.Type == "" {
+			panic("registry: duplicate or empty credential type " + t.Type)
+		}
+		r.creds[t.Type] = t
+	}
+	return r
+}
+
+// CredentialType implements credential.TypeResolver.
+func (r *Registry) CredentialType(name string) (sdk.CredentialType, bool) {
+	t, ok := r.creds[name]
+	return t, ok
 }
 
 // Lookup implements workflow.TypeResolver.

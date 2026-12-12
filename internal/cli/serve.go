@@ -15,9 +15,13 @@ import (
 
 	"github.com/UemitCebi/cocon/internal/api"
 	"github.com/UemitCebi/cocon/internal/config"
+	"github.com/UemitCebi/cocon/internal/credential"
+	"github.com/UemitCebi/cocon/internal/crypto"
 	"github.com/UemitCebi/cocon/internal/engine/registry"
 	"github.com/UemitCebi/cocon/internal/engine/runner"
+	"github.com/UemitCebi/cocon/internal/netguard"
 	"github.com/UemitCebi/cocon/internal/nodes/core"
+	"github.com/UemitCebi/cocon/internal/nodes/httpnode"
 	"github.com/UemitCebi/cocon/internal/store"
 	"github.com/UemitCebi/cocon/internal/version"
 )
@@ -60,7 +64,18 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 	}
 	defer st.Close()
 
-	engine := runner.New(st, registry.New().Register(core.All()...))
+	reg := registry.New().
+		Register(core.All()...).
+		RegisterCredentialTypes(httpnode.CredentialTypes()...)
+	allowed, _ := netguard.ParseCIDRs(cfg.HTTPAllowedCIDRs) // validated by config.Load
+	reg.Register(httpnode.New(netguard.NewClient(netguard.Policy{Allowed: allowed}, netguard.Options{})))
+	var master *crypto.MasterKey
+	if cfg.MasterKey != "" {
+		master, _ = crypto.ParseMasterKey(cfg.MasterKey) // validated by config.Load
+	} else {
+		log.Warn("COCON_MASTER_KEY is not set: nodes cannot use credentials")
+	}
+	engine := runner.New(st, reg, credential.NewVault(st, master, reg))
 
 	g, ctx := errgroup.WithContext(ctx)
 	if role == "api" || role == "all" {

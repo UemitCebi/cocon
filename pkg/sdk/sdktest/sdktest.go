@@ -18,7 +18,9 @@ type Input struct {
 	// per-item expression results.
 	ParamFunc func(name string, i int) (any, bool, error)
 	Info      sdk.ExecutionInfo
-	Prev      json.RawMessage
+	// Credentials by slot.
+	Credentials map[string]sdk.Credential
+	Prev        json.RawMessage
 }
 
 func (in *Input) Items(port string) iter.Seq2[int, sdk.Item] {
@@ -57,7 +59,15 @@ func (in *Input) ParamInto(name string, i int, dst any) error {
 
 func (in *Input) Execution() sdk.ExecutionInfo { return in.Info }
 func (in *Input) State() json.RawMessage       { return in.Prev }
-func (in *Input) Logger() *slog.Logger         { return slog.New(slog.DiscardHandler) }
+func (in *Input) Credential(slot string) (sdk.Credential, error) {
+	c, ok := in.Credentials[slot]
+	if !ok {
+		return sdk.Credential{}, sdk.ErrNoCredential
+	}
+	return c, nil
+}
+
+func (in *Input) Logger() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
 // Output records everything a node emits.
 type Output struct {

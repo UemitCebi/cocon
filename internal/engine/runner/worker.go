@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,8 @@ import (
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/google/uuid"
 
 	"github.com/UemitCebi/cocon/internal/engine/graph"
 	"github.com/UemitCebi/cocon/internal/expression"
@@ -160,6 +163,7 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger) e
 	}
 	runCtx, cancelRun := context.WithTimeoutCause(ctx, timeout, fmt.Errorf("node timed out after %s", timeout))
 	defer cancelRun()
+	in.ctx = runCtx
 	cancelled, leaseLost := w.heartbeat(runCtx, cancelRun, c)
 	start := time.Now()
 	execErr := safeExecute(runCtx, impl, in, out)
@@ -176,29 +180,29 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger) e
 			// The node exceeded its timeout: report the cause, allow retries.
 			execErr = sdk.Retryable(context.Cause(runCtx))
 		}
-		return w.handleError(ctx, c, node, int(rc.Run.Attempt), execErr)
+		return w.handleError(ctx, c, node, int(rc.Run.Attempt), execErr, &in.redact)
 	}
 
 	res := store.Result{LoopDone: out.loopDone, State: out.state}
 	for _, port := range slices.Sorted(maps.Keys(out.ports)) {
 		b, err := json.Marshal(out.ports[port])
 		if err != nil {
-			return w.handleError(ctx, c, node, int(rc.Run.Attempt), sdk.Permanent(fmt.Errorf("encode output: %w", err)))
+			return w.handleError(ctx, c, node, int(rc.Run.Attempt), sdk.Permanent(fmt.Errorf("encode output: %w", err)), &in.redact)
 		}
-		res.Outputs = append(res.Outputs, store.Output{Port: port, Items: b, Count: len(out.ports[port])})
+		res.Outputs = append(res.Outputs, store.Output{Port: port, Items: in.redact.bytes(b), Count: len(out.ports[port])})
 	}
 	err = w.engine.store.CompleteNodeRun(ctx, c, res, w.engine.Plan)
 	if errors.Is(err, store.ErrOutputTooLarge) {
-		return w.handleError(ctx, c, node, int(rc.Run.Attempt), sdk.Permanent(err))
+		return w.handleError(ctx, c, node, int(rc.Run.Attempt), sdk.Permanent(err), &in.redact)
 	}
 	return err
 }
 
 // handleError applies retry policy, then the node's onError setting for
 // errors that concern the whole run (per-item errors are handled by sdk.PerItem).
-func (w *Worker) handleError(ctx context.Context, c store.Claim, node *graph.Node, attempt int, execErr error) error {
+func (w *Worker) handleError(ctx context.Context, c store.Claim, node *graph.Node, attempt int, execErr error, red *redactor) error {
 	if r := node.Def.Settings.Retry; r != nil && sdk.IsRetryable(execErr) && attempt < r.MaxAttempts {
-		return w.engine.store.RetryNodeRun(ctx, c, time.Now().Add(backoff(r, attempt)), errorJSON(execErr))
+		return w.engine.store.RetryNodeRun(ctx, c, time.Now().Add(backoff(r, attempt)), red.bytes(errorJSON(execErr)))
 	}
 	item := sdk.ErrorItem(execErr, nil)
 	switch node.Def.Settings.OnError {
@@ -208,9 +212,9 @@ func (w *Worker) handleError(ctx context.Context, c store.Claim, node *graph.Nod
 			port = workflow.PortError
 		}
 		b, _ := json.Marshal([]sdk.Item{item})
-		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Outputs: []store.Output{{Port: port, Items: b, Count: 1}}}, w.engine.Plan)
+		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Outputs: []store.Output{{Port: port, Items: red.bytes(b), Count: 1}}}, w.engine.Plan)
 	default:
-		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Failed: true, Error: errorJSON(execErr)}, w.engine.Plan)
+		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Failed: true, Error: red.bytes(errorJSON(execErr))}, w.engine.Plan)
 	}
 }
 
@@ -286,7 +290,9 @@ func (w *Worker) buildInput(ctx context.Context, c store.Claim, rc store.RunCont
 	}
 	in := &input{ports: map[string][]sdk.Item{}, params: node.Params, state: rc.PrevState, log: log,
 		itemPort: firstInput(impl),
-		vars:     expression.Normalize(vars).(map[string]any),
+		tenantID: c.TenantID, workflowID: rc.Execution.WorkflowID, creds: node.Def.Credentials,
+		slots: impl.Describe().Credentials, vault: w.engine.vault,
+		vars: expression.Normalize(vars).(map[string]any),
 		execution: map[string]any{
 			"id": c.ExecutionID.String(), "mode": rc.Execution.Mode, "startedAt": rc.Execution.CreatedAt,
 			"workflowId": rc.Execution.WorkflowID.String(), "versionId": rc.Execution.VersionID,
@@ -330,16 +336,25 @@ func firstInput(n sdk.Node) string {
 
 // input implements sdk.Input for a run.
 type input struct {
-	ports     map[string][]sdk.Item
-	params    map[string]expression.Value
-	itemPort  string           // item indexes in Param refer to this input port
-	vars      map[string]any   // normalized execution variables
-	execution map[string]any   // execution context for expressions
-	itemMu    sync.Mutex       // Param may be called concurrently
-	itemJSON  []map[string]any // normalized item JSON per index, filled lazily
-	info      sdk.ExecutionInfo
-	state     json.RawMessage
-	log       *slog.Logger
+	ports      map[string][]sdk.Item
+	params     map[string]expression.Value
+	itemPort   string          // item indexes in Param refer to this input port
+	vars       map[string]any  // normalized execution variables
+	execution  map[string]any  // execution context for expressions
+	ctx        context.Context // the run's context (timeout, cancellation)
+	tenantID   uuid.UUID
+	workflowID uuid.UUID
+	creds      map[string]string    // slot -> credential id (from the definition)
+	slots      []sdk.CredentialSlot // accepted types per slot
+	vault      CredentialResolver
+	credMu     sync.Mutex
+	resolved   map[string]sdk.Credential
+	redact     redactor
+	itemMu     sync.Mutex       // Param may be called concurrently
+	itemJSON   []map[string]any // normalized item JSON per index, filled lazily
+	info       sdk.ExecutionInfo
+	state      json.RawMessage
+	log        *slog.Logger
 }
 
 func (in *input) Items(port string) iter.Seq2[int, sdk.Item] {
@@ -370,6 +385,46 @@ func (in *input) Param(name string, i int) (any, bool, error) {
 		return nil, true, sdk.Permanent(fmt.Errorf("parameter %s: %w", name, err))
 	}
 	return r, true, nil
+}
+
+// Credential resolves and decrypts the credential of a slot (cached per run)
+// and registers its secret values for redaction.
+func (in *input) Credential(slot string) (sdk.Credential, error) {
+	in.credMu.Lock()
+	defer in.credMu.Unlock()
+	if c, ok := in.resolved[slot]; ok {
+		return c, nil
+	}
+	idStr, ok := in.creds[slot]
+	if !ok {
+		return sdk.Credential{}, sdk.ErrNoCredential
+	}
+	var accepted []string
+	for _, s := range in.slots {
+		if s.Name == slot {
+			accepted = s.Types
+		}
+	}
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		return sdk.Credential{}, sdk.Permanent(fmt.Errorf("credential %s: invalid id %q", slot, idStr))
+	}
+	if in.vault == nil {
+		return sdk.Credential{}, sdk.Permanent(errors.New("credentials are not configured on this worker"))
+	}
+	res, err := in.vault.ForWorkflow(in.ctx, in.tenantID, in.workflowID, id)
+	if err != nil {
+		return sdk.Credential{}, sdk.Permanent(fmt.Errorf("credential %s: %w", slot, err))
+	}
+	if len(accepted) > 0 && !slices.Contains(accepted, res.Credential.Type) {
+		return sdk.Credential{}, sdk.Permanent(fmt.Errorf("credential %s has type %s, slot accepts %v", slot, res.Credential.Type, accepted))
+	}
+	in.redact.add(res.Secrets...)
+	if in.resolved == nil {
+		in.resolved = map[string]sdk.Credential{}
+	}
+	in.resolved[slot] = res.Credential
+	return res.Credential, nil
 }
 
 // item returns the normalized JSON of item i (empty if there is none).
@@ -462,4 +517,40 @@ func (s *Sweeper) Run(ctx context.Context) error {
 		case <-t.C:
 		}
 	}
+}
+
+// redactor replaces known secret values (raw and JSON-escaped) with
+// "[redacted]" in persisted errors and outputs (ENGINE.md §6.6).
+type redactor struct {
+	mu      sync.Mutex
+	secrets [][]byte
+}
+
+// minSecretLen avoids redacting trivially short values everywhere.
+const minSecretLen = 4
+
+func (r *redactor) add(secrets ...string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, s := range secrets {
+		if len(s) < minSecretLen {
+			continue
+		}
+		r.secrets = append(r.secrets, []byte(s))
+		if esc, _ := json.Marshal(s); len(esc) > 2 && string(esc[1:len(esc)-1]) != s {
+			r.secrets = append(r.secrets, esc[1:len(esc)-1])
+		}
+	}
+}
+
+func (r *redactor) bytes(b []byte) []byte {
+	if r == nil {
+		return b
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, s := range r.secrets {
+		b = bytes.ReplaceAll(b, s, []byte("[redacted]"))
+	}
+	return b
 }

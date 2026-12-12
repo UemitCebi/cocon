@@ -54,6 +54,8 @@ type TypeInfo struct {
 	// OutputsFor, if set, derives the output ports from a node's params
 	// (e.g. one port per Switch rule) and replaces Outputs for that node.
 	OutputsFor func(params map[string]any) ([]string, error)
+	// CredentialSlots the node type accepts (node.credentials keys).
+	CredentialSlots []CredentialSlot
 	// RunAlways selects run policy Always: the node runs even with zero input
 	// items (e.g. Merge, Aggregate). Default is AnyItems: skipped without items.
 	RunAlways bool
@@ -83,4 +85,10 @@ func (s StaticTypes) Register(ti TypeInfo) StaticTypes {
 	}
 	s[ti.Ref] = ti
 	return s
+}
+
+// CredentialSlot is a credential slot of a node type.
+type CredentialSlot struct {
+	Name     string
+	Required bool
 }

@@ -30,7 +30,7 @@ and starts the requested server roles with graceful shutdown on SIGINT/SIGTERM.
 
 ## Interfaces / contracts
 
-- `cocon serve --role=api|worker|scheduler|all` (default `all`). `worker` runs an engine worker (registry with `core.All()`), `scheduler` runs the crash sweeper; `all` runs api, worker and scheduler in one process. The connection pool is sized to worker concurrency + 8 unless `COCON_DATABASE_MAX_CONNS` is set.
+- `cocon serve --role=api|worker|scheduler|all` (default `all`). `worker` runs an engine worker (registry with `core.All()`), `scheduler` runs the crash sweeper; `all` runs api, worker and scheduler in one process. The registry holds the core nodes, the HTTP node (with the netguard client) and the HTTP credential types; the engine gets a credential vault (warning if `COCON_MASTER_KEY` is missing). The connection pool is sized to worker concurrency + 8 unless `COCON_DATABASE_MAX_CONNS` is set.
 - `cocon migrate up|down|status` connects via `COCON_MIGRATION_DATABASE_URL`.
 - Exit code 1 on any error; errors are printed once to stderr.
 
