@@ -207,9 +207,9 @@ func TestValidateParams(t *testing.T) {
 
 func TestExpressionInQueryRejectedOnSave(t *testing.T) {
 	reg := registry.New().Register(core.All()...).Register(node())
-	def, err := workflow.Parse([]byte(`{"schemaVersion":1,"name":"w","settings":{},"nodes":[
+	def, err := workflow.Parse([]byte(`{"schemaVersion":2,"name":"w","settings":{},"nodes":[
 		{"id":"t","name":"t","type":"core.manualTrigger@1","settings":{}},
-		{"id":"q","name":"q","type":"postgres.query@1","params":{"query":"SELECT * FROM t WHERE id = {{ json.id }}"},"credentials":{"db":"00000000-0000-0000-0000-000000000001"},"settings":{}}],
+		{"id":"q","name":"q","type":"postgres.query@1","params":{"query":"SELECT * FROM t WHERE id = {{ json.id }}"},"credentials":{"db":{"id":"00000000-0000-0000-0000-000000000001"}},"settings":{}}],
 		"connections":[{"from":"t","fromPort":"main","to":"q","toPort":"main"}]}`))
 	if err != nil {
 		t.Fatal(err)

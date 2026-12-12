@@ -21,7 +21,7 @@ import (
 	"cocon.xebi.io/internal/workflow"
 )
 
-const runWF = `{"schemaVersion":1,"name":"demo","settings":{"vars":{"rate":0.5}},"nodes":[
+const runWF = `{"schemaVersion":2,"name":"demo","settings":{"vars":{"rate":0.5}},"nodes":[
  {"id":"t","name":"Start","type":"core.manualTrigger@1","settings":{}},
  {"id":"calc","name":"Calc","type":"core.code@1","params":{"code":"return items.map(i => ({ json: { id: i.json.id, half: i.json.n * $vars.rate } }));"},"settings":{}},
  {"id":"tag","name":"Tag","type":"core.set@1","params":{"fields":{"tagged":true}},"settings":{}}],
@@ -115,7 +115,7 @@ func TestRunWorkflow(t *testing.T) {
 	})
 
 	t.Run("timeout cancels the execution", func(t *testing.T) {
-		slow := `{"schemaVersion":1,"name":"slow","settings":{},"nodes":[
+		slow := `{"schemaVersion":2,"name":"slow","settings":{},"nodes":[
  {"id":"t","name":"t","type":"core.manualTrigger@1","settings":{}},
  {"id":"w","name":"w","type":"core.wait@1","params":{"seconds":30},"settings":{}}],
  "connections":[{"from":"t","fromPort":"main","to":"w","toPort":"main"}]}`

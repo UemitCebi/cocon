@@ -1,7 +1,9 @@
 package store
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/google/uuid"
@@ -34,17 +36,13 @@ func (s *Store) SaveVersion(ctx context.Context, tenantID, workflowID uuid.UUID,
 
 // SaveVersionAs is SaveVersion with an author (uuid.Nil: none).
 func (s *Store) SaveVersionAs(ctx context.Context, tenantID, workflowID uuid.UUID, def *workflow.Definition, kind VersionKind, parentID, message string, author uuid.UUID) (string, error) {
-	id, err := def.VersionID()
-	if err != nil {
-		return "", err
-	}
-	canonical, err := def.Canonical()
+	id, content, canonical, err := versionBytes(def)
 	if err != nil {
 		return "", err
 	}
 	err = s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
 		return q.InsertWorkflowVersion(ctx, sqlcgen.InsertWorkflowVersionParams{
-			WorkflowID: workflowID, ID: id, TenantID: tenantID, Kind: string(kind), Definition: canonical,
+			WorkflowID: workflowID, ID: id, TenantID: tenantID, Kind: string(kind), Definition: canonical, Content: pgtype.Text{String: string(content), Valid: true},
 			ParentID: pgtype.Text{String: parentID, Valid: parentID != ""}, Message: pgtype.Text{String: message, Valid: message != ""},
 			AuthorID: optUUID(author),
 		})
@@ -55,7 +53,22 @@ func (s *Store) SaveVersionAs(ctx context.Context, tenantID, workflowID uuid.UUI
 	return id, nil
 }
 
-// LoadDefinition returns the definition of a version.
+// versionBytes returns a definition's version id, its content (the hashed
+// canonical bytes) and the canonical whole definition (ADR 0022).
+func versionBytes(def *workflow.Definition) (id string, content, canonical []byte, err error) {
+	if content, err = def.Content(); err != nil {
+		return "", nil, nil, err
+	}
+	if canonical, err = def.Canonical(); err != nil {
+		return "", nil, nil, err
+	}
+	return workflow.ContentID(content), content, canonical, nil
+}
+
+// LoadDefinition returns the definition of a version. The executable part
+// comes from the stored content bytes (exactly what the id hashes); the
+// workflow name and ui from the stored definition. Versions written before
+// content was stored load from the definition. The id is never recomputed.
 func (s *Store) LoadDefinition(ctx context.Context, tenantID, workflowID uuid.UUID, versionID string) (*workflow.Definition, error) {
 	var def *workflow.Definition
 	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
@@ -63,8 +76,24 @@ func (s *Store) LoadDefinition(ctx context.Context, tenantID, workflowID uuid.UU
 		if err != nil {
 			return fmt.Errorf("store: load version %s: %w", versionID, err)
 		}
-		def, err = workflow.Parse(v.Definition)
-		return err
+		if !v.Content.Valid {
+			def, err = workflow.Parse(v.Definition)
+			return err
+		}
+		if def, err = workflow.Parse([]byte(v.Content.String)); err != nil {
+			return err
+		}
+		var meta struct {
+			Name string         `json:"name"`
+			UI   map[string]any `json:"ui"`
+		}
+		dec := json.NewDecoder(bytes.NewReader(v.Definition))
+		dec.UseNumber()
+		if err := dec.Decode(&meta); err != nil {
+			return fmt.Errorf("store: load version %s: %w", versionID, err)
+		}
+		def.Name, def.UI = meta.Name, meta.UI
+		return nil
 	})
 	return def, err
 }

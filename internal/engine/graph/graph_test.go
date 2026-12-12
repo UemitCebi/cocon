@@ -48,8 +48,14 @@ func TestTopologicalOrderIsDeterministic(t *testing.T) {
 	// Definition order deliberately differs from data flow.
 	g := compile(t, []string{"m:merge", "b:set", "a:set", "i:if", "t:trigger"},
 		"t.main>i.main", "i.true>a.main", "i.false>b.main", "a.main>m.input1", "b.main>m.input2")
-	if got := ids(g.Nodes); got != "t,i,b,a,m" {
-		t.Errorf("order = %s, want t,i,b,a,m (ties by definition order)", got)
+	if got := ids(g.Nodes); got != "t,i,a,b,m" {
+		t.Errorf("order = %s, want t,i,a,b,m (ties by node id)", got)
+	}
+	// The order of the nodes array does not matter (ADR 0022).
+	g2 := compile(t, []string{"t:trigger", "a:set", "i:if", "m:merge", "b:set"},
+		"t.main>i.main", "i.true>a.main", "i.false>b.main", "a.main>m.input1", "b.main>m.input2")
+	if ids(g2.Nodes) != ids(g.Nodes) {
+		t.Errorf("order depends on the nodes array: %s vs %s", ids(g2.Nodes), ids(g.Nodes))
 	}
 	for i, n := range g.Nodes {
 		if n.Order != i {
@@ -61,9 +67,6 @@ func TestTopologicalOrderIsDeterministic(t *testing.T) {
 	}
 	if len(g.Warnings) != 0 {
 		t.Errorf("unexpected warnings %v", g.Warnings)
-	}
-	if !strings.HasPrefix(g.VersionID, "sha256:") {
-		t.Errorf("version id %q", g.VersionID)
 	}
 }
 
@@ -93,7 +96,7 @@ func TestLoop(t *testing.T) {
 	g := compile(t, []string{"t:trigger", "l:loop", "x:http", "y:set", "after:noop"},
 		"t.main>l.main", "l.loop>x.main", "x.main>y.main", "y.main>l.continue", "l.done>after.main")
 
-	if got := ids(g.Nodes); got != "t,l,x,y,after" {
+	if got := ids(g.Nodes); got != "t,l,after,x,y" {
 		t.Errorf("order = %s", got)
 	}
 	l, _ := g.Node("l")
@@ -131,7 +134,7 @@ func TestNestedLoops(t *testing.T) {
 	if !work.InBody(outer) || !work.InBody(inner) || sum.InBody(inner) {
 		t.Error("InBody wrong")
 	}
-	if ids(outer.Body) != "inner,work,sum" || ids(inner.Body) != "work" {
+	if ids(outer.Body) != "inner,sum,work" || ids(inner.Body) != "work" {
 		t.Errorf("bodies: outer=%s inner=%s", ids(outer.Body), ids(inner.Body))
 	}
 }

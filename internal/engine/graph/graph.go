@@ -16,10 +16,10 @@ import (
 
 // Graph is a compiled workflow version.
 type Graph struct {
-	VersionID string
-	Name      string
+	Name string
 	// Nodes in deterministic topological order (back-edges excluded); ties
-	// are broken by the order of nodes in the definition.
+	// are broken by node id, so the order of the nodes array does not change
+	// execution (ADR 0022).
 	Nodes    []*Node
 	Triggers []*Node
 	// Settings are the workflow settings (time zone, vars, …).
@@ -91,11 +91,7 @@ func Compile(def *workflow.Definition, types workflow.TypeResolver) (*Graph, err
 	if issues.HasErrors() {
 		return nil, issues.Err()
 	}
-	versionID, err := def.VersionID()
-	if err != nil {
-		return nil, err
-	}
-	c := &compiler{g: &Graph{VersionID: versionID, Name: def.Name, Settings: def.Settings, byID: make(map[string]*Node, len(def.Nodes))}}
+	c := &compiler{g: &Graph{Name: def.Name, Settings: def.Settings, byID: make(map[string]*Node, len(def.Nodes))}}
 	c.build(def, types)
 	c.sort()
 	if !c.issues.HasErrors() {
@@ -163,7 +159,7 @@ func (c *compiler) build(def *workflow.Definition, types workflow.TypeResolver) 
 }
 
 // sort orders nodes topologically over forward edges (Kahn), picking the
-// lowest definition index among ready nodes for determinism.
+// lowest node id among ready nodes for determinism.
 func (c *compiler) sort() {
 	indeg := make(map[*Node]int, len(c.nodes))
 	for _, e := range c.edges {
@@ -178,7 +174,7 @@ func (c *compiler) sort() {
 		}
 	}
 	for len(ready) > 0 {
-		slices.SortFunc(ready, func(a, b *Node) int { return a.DefIndex - b.DefIndex })
+		slices.SortFunc(ready, func(a, b *Node) int { return strings.Compare(a.ID, b.ID) })
 		n := ready[0]
 		ready = ready[1:]
 		n.Order = len(c.g.Nodes)

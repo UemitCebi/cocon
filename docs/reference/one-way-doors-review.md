@@ -56,5 +56,6 @@ decision are marked **decision**; the rest are fixes or notes.
 
 ## Outcome
 
-The decisions and the order of the fixes are recorded in an ADR once agreed.
-Until then this page is the list of open items.
+Decided in [ADR 0022](../decisions/0022-one-way-doors.md). Implementation:
+definition format (F1–F7) first, then expressions (E), then item model and
+SDK (S).

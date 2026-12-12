@@ -31,7 +31,7 @@ Package `cocon.xebi.io/internal/nodes/pgnode`.
 - Values: `bigint` stays exact; `numeric` → exact JSON number; `json`/`jsonb` decoded with exact numbers; timestamps → RFC 3339 in UTC; `uuid` → text; `bytea` → base64; intervals → ISO 8601 duration.
 - Parameters: integer JSON numbers are sent as `int64`, other numbers as text (Postgres parses them for `numeric`), objects/arrays as JSON text.
 - Errors: SQL errors (syntax, constraints, permissions, authentication) are permanent with SQLSTATE; serialization failures, deadlocks and connection failures retryable.
-- Credential `postgres`: `host`, `port` (5432), `database`, `user`, `password` (secret), `sslmode` (`prefer`).
+- Credential `postgres`: `host`, `port` (5432), `database`, `user`, `password` (secret), `sslmode` (`prefer`). In a workflow the slot is `db`: `"credentials": {"db": {"id": "<credential id>"}}` (ADR 0022).
 - One connection per node run, no transaction across items (each statement commits on its own). Not idempotent.
 
 ## Gotchas

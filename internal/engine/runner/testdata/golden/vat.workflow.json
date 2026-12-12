@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion":2,
   "name": "vat",
   "settings": {"vars": {"rate": 0.19, "limit": 100}},
   "nodes": [

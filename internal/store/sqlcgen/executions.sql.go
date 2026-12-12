@@ -303,7 +303,7 @@ func (q *Queries) GetNodeRunOutput(ctx context.Context, arg GetNodeRunOutputPara
 }
 
 const getWorkflowVersion = `-- name: GetWorkflowVersion :one
-SELECT workflow_id, id, tenant_id, parent_id, kind, definition, message, created_at, author_id FROM workflow_versions WHERE workflow_id = $1 AND id = $2
+SELECT workflow_id, id, tenant_id, parent_id, kind, definition, message, created_at, author_id, content FROM workflow_versions WHERE workflow_id = $1 AND id = $2
 `
 
 type GetWorkflowVersionParams struct {
@@ -324,6 +324,7 @@ func (q *Queries) GetWorkflowVersion(ctx context.Context, arg GetWorkflowVersion
 		&i.Message,
 		&i.CreatedAt,
 		&i.AuthorID,
+		&i.Content,
 	)
 	return i, err
 }
@@ -449,8 +450,8 @@ func (q *Queries) InsertRetryExecution(ctx context.Context, arg InsertRetryExecu
 }
 
 const insertWorkflowVersion = `-- name: InsertWorkflowVersion :exec
-INSERT INTO workflow_versions (workflow_id, id, tenant_id, parent_id, kind, definition, message, author_id)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+INSERT INTO workflow_versions (workflow_id, id, tenant_id, parent_id, kind, definition, message, author_id, content)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (workflow_id, id) DO UPDATE
 SET kind = 'published', parent_id = excluded.parent_id, message = excluded.message, author_id = excluded.author_id
 WHERE excluded.kind = 'published' AND workflow_versions.kind <> 'published'
@@ -465,6 +466,7 @@ type InsertWorkflowVersionParams struct {
 	Definition []byte      `json:"definition"`
 	Message    pgtype.Text `json:"message"`
 	AuthorID   pgtype.UUID `json:"author_id"`
+	Content    pgtype.Text `json:"content"`
 }
 
 // Content-addressed: saving identical content again is a no-op, except that
@@ -480,6 +482,7 @@ func (q *Queries) InsertWorkflowVersion(ctx context.Context, arg InsertWorkflowV
 		arg.Definition,
 		arg.Message,
 		arg.AuthorID,
+		arg.Content,
 	)
 	return err
 }

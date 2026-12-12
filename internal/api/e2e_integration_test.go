@@ -26,14 +26,14 @@ import (
 // e2eWorkflow is the slice 1 reference workflow (SPEC §4.2):
 // Manual Trigger → HTTP Request → IF → (Set | Code) → Merge → Postgres insert.
 // %s is the order service URL.
-const e2eWorkflow = `{"schemaVersion":1,"name":"order sync","settings":{"vars":{"fee":2.5}},"nodes":[
+const e2eWorkflow = `{"schemaVersion":2,"name":"order sync","settings":{"vars":{"fee":2.5}},"nodes":[
  {"id":"t","name":"Start","type":"core.manualTrigger@1","settings":{}},
  {"id":"fetch","name":"Fetch order","type":"http.request@1","params":{"method":"GET","url":"%s/orders/{{ json.id }}"},"settings":{"retry":{"maxAttempts":3,"backoff":"fixed","initialDelay":"10ms"}}},
  {"id":"paid","name":"Paid?","type":"core.if@1","params":{"condition":"{{ json.body.status == 'paid' }}"},"settings":{}},
  {"id":"done","name":"Mark done","type":"core.set@1","params":{"fields":{"orderId":"{{ json.body.id }}","total":"{{ json.body.total }}","state":"done"}},"settings":{}},
  {"id":"dun","name":"Add fee","type":"core.code@1","params":{"mode":"perItem","code":"return { json: { orderId: item.json.body.id, total: item.json.body.total + $vars.fee, state: 'dunning' } };"},"settings":{}},
  {"id":"all","name":"All","type":"core.merge@1","settings":{}},
- {"id":"save","name":"Save","type":"postgres.query@1","params":{"operation":"insert","table":"public.orders","columns":{"id":"{{ json.orderId }}","total":"{{ json.total }}","state":"{{ json.state }}"}},"credentials":{"db":"%s"},"settings":{}}],
+ {"id":"save","name":"Save","type":"postgres.query@1","params":{"operation":"insert","table":"public.orders","columns":{"id":"{{ json.orderId }}","total":"{{ json.total }}","state":"{{ json.state }}"}},"credentials":{"db":{"id":"%s"}},"settings":{}}],
  "connections":[
   {"from":"t","fromPort":"main","to":"fetch","toPort":"main"},
   {"from":"fetch","fromPort":"main","to":"paid","toPort":"main"},

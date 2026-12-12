@@ -20,15 +20,16 @@ HTTP. Graph-level rules (cycles, loops, reachability) live in
 
 Package `cocon.xebi.io/internal/workflow`.
 
-- `definition.go` — `Definition`, `Node`, `Connection`, settings; `Parse`, `Canonical`, `VersionID`.
+- `definition.go` — `Definition`, `Node`, `CredentialRef`, `Connection`, settings; `Parse` (with the upgrade chain), `Canonical`, `Content`, `VersionID`, `ContentID`.
+- `canonical.go` — `CanonicalJSON`: RFC 8785 with exact number normalization.
 - `types.go` — `TypeRef` (`http.request@1`), `TypeInfo` (kind, port names, `OutputsFor` for parameter-dependent outputs, `RunAlways` run policy, `Idempotent`), `TypeResolver`, `StaticTypes`; well-known port names.
 - `validate.go` — `Validate` → `Issues` (severity, code, path, message), `ValidationError`.
 - `workflowtest/` — node type fixtures and a compact `Def(nodes, edges...)` builder for tests.
 
 ## Interfaces / contracts
 
-- `Parse` rejects unknown fields, trailing data and any `schemaVersion` other than 1; numbers in `params` are kept as `json.Number` (no precision loss).
-- `VersionID` = `"sha256:" + hex(sha256(Canonical()))`; independent of whitespace and key order; includes the `ui` section.
+- `Parse` reads `schemaVersion` first and upgrades older documents in memory (`upgrades[v]`: raw JSON v → v+1; 1 → 2 turns bare credential ids into `{"id": …}`), then decodes strictly: unknown fields, trailing data and future versions are rejected; numbers in `params` are kept as `json.Number` (no precision loss). Defaults are frozen per `schemaVersion` ([ADR 0022](../../decisions/0022-one-way-doors.md)).
+- `Content` = canonical JSON of the executable part only: `schemaVersion`, nodes sorted by id, connections in order (fan-in order is meaningful), settings. `VersionID` = `"sha256:" + hex(sha256(Content()))`: independent of whitespace, key order, number literal form, node array order, the workflow name and `ui`. It is computed when a version is written, never on load. `TestVersionIDScope` pins a golden id.
 - Issue paths are JSON-path-like (`nodes[2].settings.retry.maxAttempts`) so a UI can highlight fields. Errors block publish/run; warnings do not.
 - Structural rules: required/unique node IDs (`[A-Za-z0-9_-]{1,64}`) and names (names are referenced from expressions), installed node types, at least one trigger, valid settings (`onError`, retry 1–10 attempts, durations ≤ 24h, IANA time zone, `saveData`), existing nodes/ports in connections, no duplicate connections or self-loops. The `error` output port exists only with `onError: errorOutput` (warning if unconnected).
 - Every expression in `params` is compiled ([internal/expression](expression.md)); syntax errors and unknown names are `expression` errors at `nodes[i].params.<name>`. `settings.vars` must be static (no `{{ }}`).

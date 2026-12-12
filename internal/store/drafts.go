@@ -96,11 +96,7 @@ func (s *Store) SaveDraft(ctx context.Context, tenantID, id uuid.UUID, def *work
 // changed since the caller compiled it. Publishing the version that is
 // already live changes nothing (changed=false).
 func (s *Store) Publish(ctx context.Context, tenantID, id uuid.UUID, revision int, def *workflow.Definition, message string, author uuid.UUID) (versionID string, changed bool, err error) {
-	versionID, err = def.VersionID()
-	if err != nil {
-		return "", false, err
-	}
-	canonical, err := def.Canonical()
+	versionID, content, canonical, err := versionBytes(def)
 	if err != nil {
 		return "", false, err
 	}
@@ -116,7 +112,7 @@ func (s *Store) Publish(ctx context.Context, tenantID, id uuid.UUID, revision in
 			return nil
 		}
 		if err := q.InsertWorkflowVersion(ctx, sqlcgen.InsertWorkflowVersionParams{WorkflowID: id, ID: versionID, TenantID: tenantID,
-			Kind: string(VersionPublished), Definition: canonical, ParentID: w.PublishedVersionID,
+			Kind: string(VersionPublished), Definition: canonical, Content: pgtype.Text{String: string(content), Valid: true}, ParentID: w.PublishedVersionID,
 			Message: pgtype.Text{String: message, Valid: message != ""}, AuthorID: optUUID(author)}); err != nil {
 			return err
 		}

@@ -193,7 +193,8 @@ func (v *validator) nodes(nodes []Node) map[string]TypeInfo {
 		case len(n.Name) > maxNameLength:
 			v.add(SeverityError, CodeInvalidValue, p+".name", "node name exceeds %d characters", maxNameLength)
 		default:
-			// Names are referenced from expressions (nodes["Name"]), so they must be unique.
+			// Names identify nodes for people (execution views, errors), so
+			// they must be unique; expressions reference nodes by id (ADR 0022).
 			if j, dup := names[n.Name]; dup {
 				v.add(SeverityError, CodeDuplicate, p+".name", "node name %q already used by nodes[%d]", n.Name, j)
 			} else {
@@ -202,8 +203,8 @@ func (v *validator) nodes(nodes []Node) map[string]TypeInfo {
 		}
 
 		for _, slot := range slices.Sorted(maps.Keys(n.Credentials)) {
-			if strings.TrimSpace(n.Credentials[slot]) == "" {
-				v.add(SeverityError, CodeRequired, fmt.Sprintf("%s.credentials.%s", p, slot), "credential id is required")
+			if strings.TrimSpace(n.Credentials[slot].ID) == "" {
+				v.add(SeverityError, CodeRequired, fmt.Sprintf("%s.credentials.%s.id", p, slot), "credential id is required")
 			}
 		}
 

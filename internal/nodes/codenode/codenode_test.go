@@ -270,7 +270,7 @@ func TestRegisters(t *testing.T) {
 
 func TestExpressionInCodeRejectedOnSave(t *testing.T) {
 	reg := registry.New().Register(core.All()...).Register(codenode.New())
-	def, err := workflow.Parse([]byte(`{"schemaVersion":1,"name":"w","settings":{},"nodes":[
+	def, err := workflow.Parse([]byte(`{"schemaVersion":2,"name":"w","settings":{},"nodes":[
 		{"id":"t","name":"t","type":"core.manualTrigger@1","settings":{}},
 		{"id":"c","name":"c","type":"core.code@1","params":{"code":"return [{ json: { a: {{ json.a }} } }];"},"settings":{}}],
 		"connections":[{"from":"t","fromPort":"main","to":"c","toPort":"main"}]}`))

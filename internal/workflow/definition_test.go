@@ -9,7 +9,7 @@ import (
 )
 
 const sample = `{
-  "schemaVersion": 1,
+  "schemaVersion":2,
   "name": "Sync leads",
   "nodes": [
     {"id": "t", "type": "core.manualTrigger@1", "name": "Start", "settings": {}},
@@ -37,12 +37,13 @@ func TestParse(t *testing.T) {
 
 func TestParseRejects(t *testing.T) {
 	tests := map[string]string{
-		"unknown field":   `{"schemaVersion":1,"name":"x","nodes":[],"connections":[],"settings":{},"bogus":1}`,
-		"wrong schema":    `{"schemaVersion":2,"name":"x","nodes":[],"connections":[],"settings":{}}`,
-		"trailing data":   `{"schemaVersion":1,"name":"x","nodes":[],"connections":[],"settings":{}} {}`,
+		"unknown field":   `{"schemaVersion":2,"name":"x","nodes":[],"connections":[],"settings":{},"bogus":1}`,
+		"future schema":   `{"schemaVersion":3,"name":"x","nodes":[],"connections":[],"settings":{}}`,
+		"trailing data":   `{"schemaVersion":2,"name":"x","nodes":[],"connections":[],"settings":{}} {}`,
 		"not json":        `nope`,
 		"wrong type":      `{"schemaVersion":"1"}`,
-		"unknown setting": `{"schemaVersion":1,"name":"x","nodes":[{"id":"a","type":"x.y@1","name":"a","settings":{"retries":1}}],"connections":[],"settings":{}}`,
+		"no schema":       `{"name":"x","nodes":[],"connections":[],"settings":{}}`,
+		"unknown setting": `{"schemaVersion":2,"name":"x","nodes":[{"id":"a","type":"x.y@1","name":"a","settings":{"retries":1}}],"connections":[],"settings":{}}`,
 	}
 	for name, in := range tests {
 		t.Run(name, func(t *testing.T) {

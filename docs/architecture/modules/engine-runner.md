@@ -19,7 +19,7 @@ role and the sweeper in the `scheduler` role (`all` runs both).
 
 Package `cocon.xebi.io/internal/engine/runner`.
 
-- `engine.go` — `Engine` (`New`, `Graph` cache, `Plan`, `Start`, `Cancel`, `Retry`), trigger selection and input → items, `Downstream` (a node and everything reachable from it, loop bodies included).
+- `engine.go` — `Engine` (`New`, `Graph` cache keyed by the stored version id, never a recomputed hash, `Plan`, `Start`, `Cancel`, `Retry`), trigger selection and input → items, `Downstream` (a node and everything reachable from it, loop bodies included).
 - `worker.go` — `Worker`, `WorkerConfig`, heartbeat, retry/backoff, `onError`, `Sweeper`, the `sdk.Input`/`sdk.Output` adapters.
 - `schemas.go` — `inferSchema`: JSON Schema of every stored output and of the trigger's input ([schema](schema.md)); failures only skip the schema.
 - `spans.go` — OpenTelemetry spans: `execution.start` (Start, Retry; its context is stored as the execution's traceparent) and one `node <type>` span per attempt, child of the stored context ([tracing](tracing.md)).
@@ -39,7 +39,7 @@ Package `cocon.xebi.io/internal/engine/runner`.
 - **Start errors:** `ErrInvalidInput` (payload not an object/array of objects), `ErrTrigger` (trigger missing or ambiguous), compile errors as `*workflow.ValidationError`.
 - **Tenant filter:** `WorkerConfig.TenantID` restricts a worker to one tenant (used by `cocon run`); zero claims across all tenants.
 - **Execution info:** `Input.Execution()` carries execution, workflow, mode, node, scope, iteration, attempt, `onError` and the normalized workflow `vars`.
-- **Credentials:** `New(store, registry, vault)`; `Input.Credential` resolves via the vault (same project only), checks the slot's accepted types, caches per run and registers secret values. Persisted errors and outputs of that run are redacted (`[redacted]`).
+- **Credentials:** `New(store, registry, vault)`; `Input.Credential` takes the slot's `workflow.CredentialRef` (`{"id": …}`, ADR 0022) and resolves it via the vault (same project only), checks the slot's accepted types, caches per run and registers secret values. Persisted errors and outputs of that run are redacted (`[redacted]`).
 - **Shutdown:** claiming stops, in-flight runs finish and commit (their context ignores the shutdown signal); if the process is killed, leases expire and the sweeper recovers the runs.
 - **Measurements:** each completed attempt stores `store.RunMetrics` (items in/out, output bytes, time in node code) and reports its outcome to the observer; worker logs carry `tenant_id`, `execution_id`, `node_id`, `node_run_id`.
 - **Sweeper:** every 10s, idempotent runs with an expired lease are requeued (max 3 crash attempts), others become `interrupted` and fail the execution.

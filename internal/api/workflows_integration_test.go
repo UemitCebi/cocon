@@ -10,7 +10,7 @@ import (
 	"cocon.xebi.io/internal/store/storetest"
 )
 
-const wfV1 = `{"schemaVersion":1,"name":"vat","settings":{"vars":{"rate":0.19}},"nodes":[
+const wfV1 = `{"schemaVersion":2,"name":"vat","settings":{"vars":{"rate":0.19}},"nodes":[
  {"id":"t","name":"Start","type":"core.manualTrigger@1","settings":{}},
  {"id":"calc","name":"Calc","type":"core.code@1","params":{"code":"return items.map(i => ({ json: { ...i.json, gross: Math.round(i.json.net * (1 + $vars.rate) * 100) / 100 } }));"},"settings":{}}],
  "connections":[{"from":"t","fromPort":"main","to":"calc","toPort":"main"}]}`
@@ -60,7 +60,7 @@ func TestWorkflowsExecutionsCredentials(t *testing.T) {
 	// Create.
 	c.want(c.do("POST", "/v1/projects/"+pid+"/workflows", viewer, map[string]any{"definition": def(t, wfV1)}), 403, "viewer cannot create")
 	c.want(c.do("POST", "/v1/projects/"+pid+"/workflows", outsider, map[string]any{"definition": def(t, wfV1)}), 404, "outsider")
-	c.want(c.do("POST", "/v1/projects/"+pid+"/workflows", editor, map[string]any{"definition": def(t, `{"schemaVersion":1,"nope":1}`)}), 400, "malformed definition")
+	c.want(c.do("POST", "/v1/projects/"+pid+"/workflows", editor, map[string]any{"definition": def(t, `{"schemaVersion":2,"nope":1}`)}), 400, "malformed definition")
 	wf := c.want(c.do("POST", "/v1/projects/"+pid+"/workflows", editor, map[string]any{"definition": def(t, wfV1)}), 201, "create")
 	wid := str(wf, "id")
 	if wf.body["draftRevision"] != 1.0 || wf.body["publishedVersionId"] != nil || str(wf, "name") != "vat" || wf.body["issues"] != nil {
@@ -216,7 +216,7 @@ func TestWorkflowsExecutionsCredentials(t *testing.T) {
 	c.want(c.do("GET", "/v1/workflows/"+wid+"/executions?status=weird", viewer, nil), 400, "bad status")
 
 	// Cancel.
-	slow := `{"schemaVersion":1,"name":"slow","settings":{},"nodes":[{"id":"t","name":"t","type":"core.manualTrigger@1","settings":{}},{"id":"w","name":"w","type":"core.wait@1","params":{"seconds":30},"settings":{}}],"connections":[{"from":"t","fromPort":"main","to":"w","toPort":"main"}]}`
+	slow := `{"schemaVersion":2,"name":"slow","settings":{},"nodes":[{"id":"t","name":"t","type":"core.manualTrigger@1","settings":{}},{"id":"w","name":"w","type":"core.wait@1","params":{"seconds":30},"settings":{}}],"connections":[{"from":"t","fromPort":"main","to":"w","toPort":"main"}]}`
 	sid := str(c.want(c.do("POST", "/v1/projects/"+pid+"/workflows", editor, map[string]any{"definition": def(t, slow)}), 201, "slow"), "id")
 	sx := str(c.want(c.do("POST", "/v1/workflows/"+sid+"/executions", runnerTok, map[string]any{"version": "draft"}), 202, "start slow"), "executionId")
 	c.want(c.do("POST", "/v1/executions/"+sx+"/cancel", viewer, nil), 403, "viewer cannot cancel")

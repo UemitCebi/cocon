@@ -943,10 +943,10 @@ components:
         status: { type: string, enum: [ok, unavailable] }
     Definition:
       type: object
-      description: Workflow definition (docs/architecture/modules/workflow.md); unknown fields are rejected.
+      description: "Workflow definition (docs/architecture/modules/workflow.md); unknown fields are rejected. Node credentials are objects, e.g. {\"auth\": {\"id\": \"<credential id>\"}}. The version id hashes only schemaVersion, nodes, connections and settings (ADR 0022)."
       required: [schemaVersion, name, nodes, connections]
       properties:
-        schemaVersion: { type: integer, enum: [1] }
+        schemaVersion: { type: integer, enum: [1, 2], description: "2 is current; 1 is accepted and upgraded (credential references as bare ids)" }
         name: { type: string }
         settings: { type: object }
         nodes: { type: array, items: { type: object } }

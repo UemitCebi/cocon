@@ -397,8 +397,8 @@ type input struct {
 	ctx        context.Context // the run's context (timeout, cancellation)
 	tenantID   uuid.UUID
 	workflowID uuid.UUID
-	creds      map[string]string    // slot -> credential id (from the definition)
-	slots      []sdk.CredentialSlot // accepted types per slot
+	creds      map[string]workflow.CredentialRef // slot -> credential (from the definition)
+	slots      []sdk.CredentialSlot              // accepted types per slot
 	vault      CredentialResolver
 	credMu     sync.Mutex
 	resolved   map[string]sdk.Credential
@@ -448,7 +448,8 @@ func (in *input) Credential(slot string) (sdk.Credential, error) {
 	if c, ok := in.resolved[slot]; ok {
 		return c, nil
 	}
-	idStr, ok := in.creds[slot]
+	ref, ok := in.creds[slot]
+	idStr := ref.ID
 	if !ok {
 		return sdk.Credential{}, sdk.ErrNoCredential
 	}

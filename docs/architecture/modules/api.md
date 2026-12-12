@@ -46,7 +46,7 @@ Package `cocon.xebi.io/internal/api`.
 | `GET`/`POST /v1/users`, `PATCH /v1/users/{id}` | user management (`user:manage`) |
 | `GET`/`POST /v1/projects` | readable projects with the caller's role; create (creator becomes admin) |
 | `GET /v1/projects/{id}/members`, `PUT`/`DELETE /v1/projects/{id}/members/{userId}` | memberships (`project:read` / `project:manage`) |
-| `GET`/`POST /v1/projects/{id}/workflows` | list (without drafts) / create from a definition (`workflow:read` / `workflow:write`) |
+| `GET`/`POST /v1/projects/{id}/workflows` | list (without drafts) / create from a definition (`workflow:read` / `workflow:write`); `schemaVersion` 1 definitions are accepted and upgraded |
 | `GET /v1/workflows/{id}` | workflow with draft, `draftRevision` and the draft's validation `issues` |
 | `PUT /v1/workflows/{id}/draft` | replace the draft; `baseRevision` required, 409 `revision_conflict` when stale |
 | `POST /v1/workflows/{id}/publish`, `POST …/rollback` | move the live version (`workflow:publish`); 201 new, 200 unchanged, 422 `invalid_workflow` with issues |
