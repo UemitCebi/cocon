@@ -21,6 +21,8 @@ host runs, copy `.env.example` to `.env`; Taskfile loads it.
 | `COCON_SHUTDOWN_TIMEOUT` | no | `30s` | Grace period for in-flight requests on shutdown (Go duration). |
 | `COCON_WORKER_ID` | no | `<hostname>-<pid>` | Identifies the worker in leases and logs; must be unique per process. |
 | `COCON_WORKER_CONCURRENCY` | no | `16` | Node runs a worker executes in parallel (1–1024). |
+| `COCON_WORKER_LEASE` | no | `30s` | Lease of a claimed node run (300ms–1h). Heartbeats renew it every lease/3, which is also how fast a cancel reaches a running node; a crashed worker's runs are recovered once it expires. |
+| `COCON_SWEEP_INTERVAL` | no | `10s` | How often the scheduler role recovers runs with expired leases (100ms–1h). |
 | `COCON_DATABASE_MAX_CONNS` | no | worker concurrency + 8 | Size of the Postgres connection pool (2–10000). The worker's `LISTEN` uses one extra dedicated connection. |
 | `COCON_MASTER_KEY` | no | — | Base64 32-byte key that wraps tenant keys for credentials ([ADR 0018](../decisions/0018-credentials-and-outbound-http.md)). Without it nodes cannot use credentials. Generate with `openssl rand -base64 32`; losing it loses all credentials. The Compose value is a public development key. |
 | `COCON_MASTER_KEY_FILE` | no | — | Path of a file containing the master key (alternative to `COCON_MASTER_KEY`, e.g. a Docker/Kubernetes secret). |

@@ -24,13 +24,14 @@ Package `cocon.xebi.io/internal/engine/runner`.
 - `spans.go` — OpenTelemetry spans: `execution.start` (Start, Retry; its context is stored as the execution's traceparent) and one `node <type>` span per attempt, child of the stored context ([tracing](tracing.md)).
 - `observer.go` — `Observer` (`Claimed`, `NodeRun`, `LeaseExpired`), the `Outcome*` constants, `Engine.SetObserver` (no-op by default; `internal/metrics` implements it).
 - `items.go` — item decoding with exact numbers.
-- `runner_test.go` — end-to-end tests against Postgres (testcontainers): loop/split/aggregate, retry, permanent errors, `errorOutput`, timeout, panic, cancel, crash recovery, 30 concurrent executions on 4 workers sharing a 4-connection pool (regression test for listener starvation).
+- `runner_test.go` — end-to-end tests against Postgres (testcontainers): loop/split/aggregate, retry, permanent errors, `errorOutput`, timeout, panic, cancel, crash recovery, 30 concurrent executions on 4 workers sharing a 4-connection pool (regression test for listener starvation), retry from a node, run metrics and observer outcomes, tracing.
+- `golden_test.go` — golden workflow tests over `testdata/golden` (`-update` regenerates). Process-level crash tests live in `test/chaos`.
 
 ## Interfaces / contracts
 
 - **Start:** `settings.vars` are stored on the execution. The only `core.manualTrigger` is used unless a trigger node is named. Input object → 1 item, array of objects → n items, anything else `ErrInvalidInput`.
 - **Worker loop:** claims up to free slots whenever notified (`LISTEN cocon_node_runs`), a slot frees, or every `PollInterval`. Defaults: concurrency 16, lease 30s, poll 2s, tenant cap 32, node timeout 5m.
-- **Per run:** load run context → build input → execute with timeout (`settings.timeout` or default) → commit. A heartbeat every lease/3 renews the lease; it cancels the node when the execution is cancelled or the lease is lost (the result is then discarded). Cancellation therefore reaches a running node within lease/3 (10 s with the default 30 s lease; `cocon run` uses 3 s).
+- **Per run:** load run context → build input → execute with timeout (`settings.timeout` or default) → commit. A heartbeat every lease/3 renews the lease; it cancels the node when the execution is cancelled or the lease is lost (the result is then discarded). Cancellation therefore reaches a running node within lease/3 (10 s with the default 30 s lease, `COCON_WORKER_LEASE`; `cocon run` uses 3 s).
 - **Errors:** retryable and attempts left (`settings.retry`) → requeued with backoff (exponential ±20% jitter, or `fixed`; capped by `maxDelay`, default 1m). Otherwise `onError`: `stop` fails the run, `continue`/`errorOutput` emit one error item on `main`/`error`. Timeouts are retryable; panics are recovered as permanent errors.
 - **Retry** (ENGINE.md §5.8): `Retry(tenant, execution, fromNode)` keeps every node not in `Downstream(x)` and lets `store.RetryExecution` carry over their succeeded/skipped runs; `ErrRetryNode` for triggers, nodes inside a loop body and unknown nodes.
 - **Start errors:** `ErrInvalidInput` (payload not an object/array of objects), `ErrTrigger` (trigger missing or ambiguous), compile errors as `*workflow.ValidationError`.

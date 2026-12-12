@@ -67,5 +67,6 @@ Package `cocon.xebi.io/internal/api`.
 
 - Executions are listed per workflow (`/v1/workflows/{id}/executions`) rather than `GET /v1/executions?workflowId=` as sketched in ENGINE.md §9: the workflow carries the project for authorization.
 
+- Token and session expiry is checked by Postgres (`authenticate_token`, database clock). Tests of expiry poll instead of sleeping an exact time: container clocks drift from the host's.
 - OpenAPI 3.0.3, not 3.1, until code generation is chosen (oapi-codegen's 3.1 support is partial).
 - Handler tests build requests with `httptest.NewRequestWithContext(t.Context(), …)`; the `noctx` linter rejects context-less requests.

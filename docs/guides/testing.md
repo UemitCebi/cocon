@@ -11,13 +11,15 @@ summary: How to run and write tests, and what the CI expects to be green.
 ```bash
 task test                 # all tests incl. integration (needs Docker), with -race
 task test:unit            # unit tests only (-short)
+task test:chaos           # chaos tests: real processes killed/paused mid-run (needs Docker)
+task test:golden:update   # regenerate golden workflow results, then review the diff
 go test ./internal/store -run TestTenantIsolation -v   # a single test
 ```
 
 ## What CI enforces
 
 `.github/workflows/ci.yml` on every PR: `go vet`, `go test -race` (incl.
-integration tests), `go build`, golangci-lint, `sqlc diff` (generated code is
+integration tests), `go build`, the chaos tests (separate job), golangci-lint, `sqlc diff` (generated code is
 current), Docker build. `.github/workflows/maat.yml` runs `maat check`.
 
 ## Writing tests
@@ -26,6 +28,17 @@ current), Docker build. `.github/workflows/maat.yml` runs `maat check`.
 - **Integration tests** use [testcontainers-go](https://golang.testcontainers.org)
   with `postgres:18-alpine`, apply the real migrations and connect as
   `cocon_app`, exactly like production. They skip under `-short` or without Docker.
+- **Golden workflow tests** (`internal/engine/runner/golden_test.go`): each
+  `testdata/golden/<name>.workflow.json` runs with `<name>.input.json` on real
+  workers; status, errors and outputs of every node run must equal
+  `<name>.golden.json`. Add a case for every engine or node behaviour worth
+  pinning; regenerate with `task test:golden:update` and review the diff.
+- **Chaos tests** (`test/chaos`, build tag `chaos`): build the binary, run
+  `cocon serve --role=worker|scheduler` processes with a 1.5 s lease against a
+  test database and SIGKILL/SIGSTOP them mid-run — an idempotent node is
+  finished by another worker, a non-idempotent one becomes `interrupted` and is
+  retried by the user, a paused worker's late result is fenced off, and Merge
+  runs exactly once under concurrent commits and crashes.
 - **Tenant isolation is tested, not assumed:** every new tenant-scoped table
   gets a cross-tenant test like `internal/store/store_test.go`
   ([ADR 0004](../decisions/0004-multi-tenancy-rls.md)).

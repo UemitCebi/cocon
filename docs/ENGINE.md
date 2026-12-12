@@ -421,8 +421,8 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 
 ## 11. Testing Strategy
 - **Planner unit tests** (pure): table-driven graphs + states → expected actions; property tests (no node runs twice per scope, determinism, termination).
-- **Golden workflow tests:** `testdata/*.workflow.json` + input → expected outputs per node; run against real Postgres via testcontainers-go.
-- **Chaos tests:** kill a worker mid-node (idempotent and non-idempotent), lease expiry, concurrent commits on Merge.
+- **Golden workflow tests:** `testdata/*.workflow.json` + input → expected outputs per node; run against real Postgres via testcontainers-go. *Implemented in `internal/engine/runner/testdata/golden`.*
+- **Chaos tests:** kill a worker mid-node (idempotent and non-idempotent), lease expiry, concurrent commits on Merge. *Implemented in `test/chaos` (real processes, SIGKILL/SIGSTOP; `task test:chaos`, own CI job).*
 - **RLS tests:** every repository query run as tenant A against tenant B data must return nothing.
 - **Sandbox tests:** memory bomb, infinite loop, prototype tricks → bounded failure.
 - **Benchmarks:** engine overhead per node, claim throughput with N workers.
@@ -440,7 +440,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 8. Postgres node. *(done; batch mode, transactions across items and output schemas later)*
 9. Code node. *(done; `require`/`fetch` host functions and binary data later)*
 10. API + CLI, retry-from-node, cancellation. *(done: 10a `cocon run`, 10b auth/users/tokens/projects/members ([ADR 0019](decisions/0019-authentication-and-authorization.md)), 10c workflows/drafts/publish/rollback, executions and credentials API, 10d retry-from-node)*
-11. Observability, benchmarks, chaos tests. *(11a logs and metrics, 11b traces done; next: 11c chaos and golden tests, 11d benchmarks)*
+11. Observability, benchmarks, chaos tests. *(11a logs and metrics, 11b traces, 11c chaos and golden tests done; next: 11d benchmarks)*
 
 ---
 
