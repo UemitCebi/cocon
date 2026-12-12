@@ -11,6 +11,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/UemitCebi/cocon/internal/credential"
 	"github.com/UemitCebi/cocon/internal/engine/graph"
 	"github.com/UemitCebi/cocon/internal/engine/planner"
 	"github.com/UemitCebi/cocon/internal/engine/registry"
@@ -24,8 +25,15 @@ import (
 type Engine struct {
 	store    *store.Store
 	registry *registry.Registry
+	vault    CredentialResolver // nil: credentials unavailable
 	mu       sync.Mutex
 	graphs   map[graphKey]*graph.Graph
+}
+
+// CredentialResolver decrypts credentials for a workflow's runs
+// (implemented by credential.Vault).
+type CredentialResolver interface {
+	ForWorkflow(ctx context.Context, tenantID, workflowID, id uuid.UUID) (credential.Resolved, error)
 }
 
 type graphKey struct {
@@ -34,8 +42,9 @@ type graphKey struct {
 }
 
 // New creates an Engine.
-func New(st *store.Store, reg *registry.Registry) *Engine {
-	return &Engine{store: st, registry: reg, graphs: map[graphKey]*graph.Graph{}}
+// vault may be nil; nodes that use credentials then fail.
+func New(st *store.Store, reg *registry.Registry, vault CredentialResolver) *Engine {
+	return &Engine{store: st, registry: reg, vault: vault, graphs: map[graphKey]*graph.Graph{}}
 }
 
 // Graph returns the compiled graph of a version. Versions are immutable, so

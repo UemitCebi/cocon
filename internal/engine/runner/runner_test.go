@@ -7,6 +7,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -14,9 +17,13 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/UemitCebi/cocon/internal/credential"
+	"github.com/UemitCebi/cocon/internal/crypto"
 	"github.com/UemitCebi/cocon/internal/engine/registry"
 	"github.com/UemitCebi/cocon/internal/engine/runner"
+	"github.com/UemitCebi/cocon/internal/netguard"
 	"github.com/UemitCebi/cocon/internal/nodes/core"
+	"github.com/UemitCebi/cocon/internal/nodes/httpnode"
 	"github.com/UemitCebi/cocon/internal/store"
 	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
 	"github.com/UemitCebi/cocon/internal/store/storetest"
@@ -80,13 +87,21 @@ type env struct {
 	tenant  uuid.UUID
 	project uuid.UUID
 	flaky   *flaky
+	vault   *credential.Vault
 }
 
 func newEnv(t *testing.T, st *store.Store, workers int, cfg runner.WorkerConfig) *env {
 	t.Helper()
 	fl := &flaky{}
-	reg := registry.New().Register(core.All()...).Register(fl, failing{}, block{}, panicking{})
-	e := &env{t: t, st: st, engine: runner.New(st, reg), flaky: fl}
+	loopback := netguard.NewClient(netguard.Policy{Allowed: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}, netguard.Options{})
+	reg := registry.New().Register(core.All()...).Register(fl, failing{}, block{}, panicking{}, httpnode.New(loopback)).
+		RegisterCredentialTypes(httpnode.CredentialTypes()...)
+	master, err := crypto.ParseMasterKey("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vault := credential.NewVault(st, master, reg)
+	e := &env{t: t, st: st, engine: runner.New(st, reg, vault), flaky: fl, vault: vault}
 	e.tenant = storetest.Tenant(t, st, fmt.Sprintf("t-%d", time.Now().UnixNano()%1e9))
 	e.project = storetest.Project(t, st, e.tenant, "p")
 
@@ -343,6 +358,57 @@ func TestEndToEnd(t *testing.T) {
 		id := e.start(w, v, `{"a":1,"b":"zero"}`)
 		ex := e.wait(id)
 		if nr := e.nodeRun(id, "x"); ex.Status != "failed" || !strings.Contains(string(nr.Error), "parameter fields: r:") {
+			t.Fatalf("status %s error %s", ex.Status, nr.Error)
+		}
+	})
+
+	t.Run("http request with credential; secrets are redacted", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/leak" { // a server echoing the token in an error
+				w.WriteHeader(400)
+				_, _ = fmt.Fprintf(w, "bad token %s", r.Header.Get("Authorization"))
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = fmt.Fprintf(w, `{"user":%q,"auth":%t}`, r.URL.Query().Get("user"), r.Header.Get("Authorization") == "Bearer tok-123456")
+		}))
+		defer srv.Close()
+		cred, err := e.vault.Create(context.Background(), e.tenant, e.project, "api-"+uuid.NewString()[:8], "httpBearer", map[string]any{"token": "tok-123456"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		httpNode := func(path string) string {
+			return fmt.Sprintf(`{"id":"h","name":"h","type":"http.request@1","params":{"url":"%s%s?user={{ json.name }}"},"credentials":{"auth":%q},"settings":{}}`, srv.URL, path, cred.ID)
+		}
+		w, v := e.deploy(wf(trigger+","+httpNode("/ok"), conn("t", "main", "h", "main")))
+		id := e.start(w, v, `[{"name":"ada"},{"name":"bob"}]`)
+		if ex := e.wait(id); ex.Status != "succeeded" {
+			t.Fatalf("status %s %s", ex.Status, e.nodeRun(id, "h").Error)
+		}
+		out := e.output(id, "h", "main")
+		if len(out) != 2 || out[1]["body"].(map[string]any)["user"] != "bob" || out[1]["body"].(map[string]any)["auth"] != true {
+			t.Fatalf("got %v", out)
+		}
+
+		w, v = e.deploy(wf(trigger+","+httpNode("/leak"), conn("t", "main", "h", "main")))
+		id = e.start(w, v, `{"name":"ada"}`)
+		ex := e.wait(id)
+		nr := e.nodeRun(id, "h")
+		if ex.Status != "failed" || strings.Contains(string(nr.Error), "tok-123456") || !strings.Contains(string(nr.Error), "[redacted]") {
+			t.Fatalf("status %s error %s", ex.Status, nr.Error)
+		}
+	})
+
+	t.Run("credential of another project is not usable", func(t *testing.T) {
+		other := storetest.Project(t, e.st, e.tenant, "other-"+uuid.NewString()[:8])
+		cred, err := e.vault.Create(context.Background(), e.tenant, other, "foreign", "httpBearer", map[string]any{"token": "zzzzzz"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, v := e.deploy(wf(trigger+fmt.Sprintf(`,{"id":"h","name":"h","type":"http.request@1","params":{"url":"http://127.0.0.1:1/"},"credentials":{"auth":%q},"settings":{}}`, cred.ID), conn("t", "main", "h", "main")))
+		id := e.start(w, v, `{}`)
+		ex := e.wait(id)
+		if nr := e.nodeRun(id, "h"); ex.Status != "failed" || !strings.Contains(string(nr.Error), "not found") {
 			t.Fatalf("status %s error %s", ex.Status, nr.Error)
 		}
 	})

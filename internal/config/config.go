@@ -5,9 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/UemitCebi/cocon/internal/crypto"
+	"github.com/UemitCebi/cocon/internal/netguard"
 )
 
 // Config is the complete runtime configuration of a cocon process.
@@ -24,6 +28,12 @@ type Config struct {
 	ShutdownTimeout      time.Duration
 	// DatabaseMaxConns is the pool size; 0 means worker concurrency + 8.
 	DatabaseMaxConns int
+	// MasterKey (base64, 32 bytes) wraps the tenant keys that encrypt
+	// credentials. Empty: credentials cannot be used.
+	MasterKey string
+	// HTTPAllowedCIDRs are destinations nodes may reach although they are
+	// internal ranges (comma-separated CIDRs or IPs).
+	HTTPAllowedCIDRs string
 	// WorkerID identifies this process in leases and logs (default hostname-pid).
 	WorkerID string
 	// WorkerConcurrency is the number of node runs a worker executes in parallel.
@@ -39,6 +49,8 @@ func Load(getenv func(string) string) (Config, error) {
 		LogFormat:            strings.ToLower(orDefault(getenv("COCON_LOG_FORMAT"), "json")),
 		ShutdownTimeout:      30 * time.Second,
 		WorkerID:             getenv("COCON_WORKER_ID"),
+		MasterKey:            getenv("COCON_MASTER_KEY"),
+		HTTPAllowedCIDRs:     getenv("COCON_HTTP_ALLOWED_CIDRS"),
 		WorkerConcurrency:    16,
 	}
 	var errs []error
@@ -63,6 +75,24 @@ func Load(getenv func(string) string) (Config, error) {
 			cfg.ShutdownTimeout = d
 		}
 	}
+	if path := getenv("COCON_MASTER_KEY_FILE"); path != "" {
+		switch b, err := readFile(path); {
+		case cfg.MasterKey != "":
+			errs = append(errs, errors.New("set either COCON_MASTER_KEY or COCON_MASTER_KEY_FILE, not both"))
+		case err != nil:
+			errs = append(errs, fmt.Errorf("COCON_MASTER_KEY_FILE: %w", err))
+		default:
+			cfg.MasterKey = strings.TrimSpace(string(b))
+		}
+	}
+	if cfg.MasterKey != "" {
+		if _, err := crypto.ParseMasterKey(cfg.MasterKey); err != nil {
+			errs = append(errs, fmt.Errorf("COCON_MASTER_KEY: %w", err))
+		}
+	}
+	if _, err := netguard.ParseCIDRs(cfg.HTTPAllowedCIDRs); err != nil {
+		errs = append(errs, fmt.Errorf("COCON_HTTP_ALLOWED_CIDRS: %w", err))
+	}
 	if v := getenv("COCON_DATABASE_MAX_CONNS"); v != "" {
 		n, err := strconv.Atoi(v)
 		if err != nil || n < 2 || n > 10000 {
@@ -81,6 +111,9 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	return cfg, errors.Join(errs...)
 }
+
+// readFile is a variable so tests can stub it.
+var readFile = os.ReadFile
 
 func orDefault(v, def string) string {
 	if v == "" {

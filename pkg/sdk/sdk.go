@@ -59,6 +59,8 @@ type Description struct {
 	RunAlways bool `json:"runAlways,omitempty"`
 	// Idempotent: safe to re-run after a worker crash.
 	Idempotent bool `json:"idempotent"`
+	// Credentials lists the credential slots the node accepts.
+	Credentials []CredentialSlot `json:"credentials,omitempty"`
 }
 
 // Node is a node type implementation.
@@ -80,8 +82,8 @@ type Input interface {
 	Items(port string) iter.Seq2[int, Item]
 	// Count returns the number of items on an input port.
 	Count(port string) int
-	// Param returns a parameter value for an item (expressions are evaluated
-	// per item once they exist). ok is false when the parameter is not set.
+	// Param returns a parameter value for an item, with expressions
+	// evaluated for that item. ok is false when the parameter is not set.
 	Param(name string, itemIndex int) (value any, ok bool, err error)
 	// ParamInto decodes a parameter into dst (via JSON); a missing parameter leaves dst unchanged.
 	ParamInto(name string, itemIndex int, dst any) error
@@ -90,6 +92,9 @@ type Input interface {
 	// State is the node-private state saved by the previous run of this node
 	// in the same loop instance (Loop nodes), or nil.
 	State() json.RawMessage
+	// Credential returns the decrypted credential assigned to a slot.
+	// ErrNoCredential if the node has none for that slot.
+	Credential(slot string) (Credential, error)
 	Logger() *slog.Logger
 }
 
