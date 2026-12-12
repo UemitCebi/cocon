@@ -48,6 +48,9 @@ func (s *Store) SetActive(ctx context.Context, tenantID, id uuid.UUID, active bo
 			return err
 		}
 		if !active {
+			if err := q.DeleteSchedules(ctx, id); err != nil {
+				return err
+			}
 			return q.DeactivateWebhooks(ctx, id)
 		}
 		return syncTriggers(ctx, q, tenantID, id, regs)
@@ -72,6 +75,20 @@ func syncTriggers(ctx context.Context, q *sqlcgen.Queries, tenantID, id uuid.UUI
 		}
 		if err != nil {
 			return fmt.Errorf("store: register webhook %s: %w", wh.NodeID, err)
+		}
+	}
+	keep = keep[:0]
+	for _, sc := range regs.Schedules {
+		keep = append(keep, sc.NodeID)
+	}
+	if err := q.DeleteStaleSchedules(ctx, sqlcgen.DeleteStaleSchedulesParams{WorkflowID: id, Keep: keep}); err != nil {
+		return err
+	}
+	now := time.Now()
+	for _, sc := range regs.Schedules {
+		if err := q.UpsertSchedule(ctx, sqlcgen.UpsertScheduleParams{TenantID: tenantID, WorkflowID: id, NodeID: sc.NodeID,
+			Spec: sc.Spec.String(), Timezone: sc.Timezone, Overlap: sc.Overlap, NextRunAt: sc.Spec.First(now)}); err != nil {
+			return fmt.Errorf("store: register schedule %s: %w", sc.NodeID, err)
 		}
 	}
 	return nil

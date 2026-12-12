@@ -128,7 +128,7 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 - [x] Webhook authentication (header, basic, HMAC plain and Stripe-style) rejects wrong requests with 401 before anything is stored. *`TestAuthenticate` (`internal/nodes/webhook`), `TestWebhooks`.*
 - [x] Response modes: `immediately` (202), `lastNode` and `responseNode` return the workflow's answer; a timeout falls back to 202. *`TestWebhooks`, `TestRespond`.*
 - [x] Body limit (413), rate limit (429) and deduplication (same execution id, nothing started) work. *`TestWebhooks`, `TestRateLimiter`.*
-- [ ] A schedule fires in the workflow's time zone, once after downtime, never twice with two schedulers, and skips while the previous execution runs.
+- [x] A schedule fires in the workflow's time zone, once after downtime, never twice with two schedulers, and skips while the previous execution runs. *`TestSchedules` (`internal/engine/runner`), `TestCronInTimeZone`, `TestCatchUpOnce` (`internal/trigger`).*
 - [ ] A Wait of hours holds no worker: the run is `waiting`, the execution `waiting`, and a worker restart in between does not matter.
 - [ ] An approval waits until resumed through the API or the resume URL; approve and reject take the matching port; timeouts go to `rejected`.
 - [ ] Cancelling a waiting execution cancels it; tenants cannot resume or trigger each other's executions.

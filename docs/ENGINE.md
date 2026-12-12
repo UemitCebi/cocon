@@ -216,9 +216,10 @@ Worker
  │    ├─ run node: ctx with node timeout + cancellation
  │    └─ commit transaction (§5.3)
  └─ shutdown: stop claiming → wait for in-flight (grace period) → leases expire otherwise
-Sweeper (role=scheduler, or leader-elected in role=all)
+Sweeper (role=scheduler; several may run)
  ├─ expired leases → requeue (idempotent) or mark interrupted (non-idempotent)
  ├─ execution deadlines → cancel
+ ├─ [slice 2a] schedule triggers (due rows claimed with SKIP LOCKED, no leader election)
  └─ [slice 2] durable timers (wake waiting executions)
 ```
 
@@ -390,6 +391,7 @@ return items.map(i => ({ json: { ...i.json, total: i.json.price * i.json.qty } }
 | `core.aggregate@1` | Batch | Always | ✓ | Items → one item (collect fields / all data). |
 | `core.code@1` | Batch/PerItem | AnyItems | ✓ (pure) | §7.2. *Implemented* ([module](architecture/modules/nodes-codenode.md)). |
 | `core.wait@1` | Batch | AnyItems | ✓ | In-process up to 60 s in slice 1; durable in slice 2. |
+| `core.scheduleTrigger@1` | — | — | ✓ | Slice 2a. Cron or interval in the workflow time zone, fired by the scheduler role (`FOR UPDATE SKIP LOCKED`, catch-up once, overlap skip/allow). |
 | `core.webhookTrigger@1` | — | — | ✓ | Slice 2a. Started by the API (`/v1/hooks/{tenant}/{path}`), never executed; emits the request as one item ([ADR 0023](decisions/0023-triggers-and-durable-waits.md), [module](architecture/modules/nodes-webhook.md)). |
 | `core.respondToWebhook@1` | Batch | AnyItems | ✓ | Slice 2a. Answers the request of a `webhook` execution once; items pass through. |
 | `core.noop@1` | Batch | AnyItems | ✓ | |

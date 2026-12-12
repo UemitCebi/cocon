@@ -114,8 +114,9 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 		})
 	}
 	if role == "scheduler" || role == "all" {
-		// The scheduler role runs the crash sweeper and housekeeping.
+		// The scheduler role runs the crash sweeper, schedule triggers and housekeeping.
 		g.Go(func() error { return runner.NewSweeper(engine, cfg.SweepInterval, log).Run(ctx) })
+		g.Go(func() error { return runner.NewScheduler(engine, time.Second, log).Run(ctx) })
 		g.Go(func() error { return purgeDeliveries(ctx, st, log) })
 	}
 	err = g.Wait()

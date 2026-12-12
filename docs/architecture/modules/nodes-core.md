@@ -1,7 +1,7 @@
 ---
 title: nodes/core module
 status: current
-summary: Built-in core nodes — manual trigger, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
+summary: Built-in core nodes — manual and schedule trigger, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
 related_code:
   - internal/nodes/core
 ---
@@ -28,6 +28,7 @@ Package `cocon.xebi.io/internal/nodes/core`.
 | Type | Parameters | Notes |
 |---|---|---|
 | `core.manualTrigger@1` | — | Emits the start input (the engine writes the trigger run's output directly). |
+| `core.scheduleTrigger@1` | `cron` or `interval` (≥ 1m), `overlap` (`skip`) | Started by the scheduler role while the workflow is active, in `settings.timezone` ([trigger](trigger.md)); item `scheduledAt`, `firedAt`, `timezone`. Never executed. |
 | `core.noop@1` | — | Passes items through. |
 | `core.set@1` | `fields` (object, dot paths), `keepOtherFields` (default true) | Per item. |
 | `core.merge@1` | — | Ports `input1`, `input2`; appends. `RunAlways`. |

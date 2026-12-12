@@ -44,3 +44,34 @@ JOIN node_run_outputs o ON (o.node_run_id = nr.id OR o.node_run_id = nr.output_s
 WHERE nr.execution_id = $1 AND nr.status = 'succeeded' AND o.port = 'main'
 ORDER BY nr.finished_at DESC, nr.created_at DESC, nr.id DESC
 LIMIT 1;
+
+-- name: DeleteStaleSchedules :exec
+DELETE FROM schedules WHERE workflow_id = $1 AND NOT (node_id = ANY(sqlc.arg('keep')::text[]));
+
+-- name: DeleteSchedules :exec
+DELETE FROM schedules WHERE workflow_id = $1;
+
+-- name: UpsertSchedule :exec
+-- A changed spec or time zone takes the new next_run_at; otherwise the
+-- schedule keeps its rhythm.
+INSERT INTO schedules (tenant_id, workflow_id, node_id, spec, timezone, overlap, next_run_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (workflow_id, node_id) DO UPDATE
+SET spec = excluded.spec, timezone = excluded.timezone, overlap = excluded.overlap,
+    next_run_at = CASE WHEN schedules.spec = excluded.spec AND schedules.timezone = excluded.timezone
+                       THEN schedules.next_run_at ELSE excluded.next_run_at END;
+
+-- name: ListSchedules :many
+SELECT * FROM schedules WHERE workflow_id = $1 ORDER BY node_id;
+
+-- name: LockDueSchedule :one
+SELECT * FROM schedules
+WHERE workflow_id = $1 AND node_id = $2 AND next_run_at <= now()
+FOR UPDATE SKIP LOCKED;
+
+-- name: AdvanceSchedule :exec
+UPDATE schedules SET next_run_at = $3 WHERE workflow_id = $1 AND node_id = $2;
+
+-- name: ScheduleFired :exec
+UPDATE schedules SET next_run_at = $3, last_execution_id = $4, last_run_at = now()
+WHERE workflow_id = $1 AND node_id = $2;

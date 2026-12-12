@@ -19,7 +19,9 @@ role and the sweeper in the `scheduler` role (`all` runs both).
 
 Package `cocon.xebi.io/internal/engine/runner`.
 
-- `engine.go` — `Engine` (`New`, `Graph` cache keyed by the stored version id, never a recomputed hash, `Plan`, `Start` (`StartRequest.ExecutionID` presets the id so a caller can subscribe to its events first; `DedupKey` for webhooks), `Cancel`, `Retry`), trigger selection and input → items, `Downstream` (a node and everything reachable from it, loop bodies included).
+- `engine.go` — `Engine` (`New`, `Graph` cache keyed by the stored version id, never a recomputed hash, `Plan`, `Start` (validation and stored params in `startParams`, shared with `FireSchedule`; `StartRequest.ExecutionID` presets the id so a caller can subscribe to its events first; `DedupKey` for webhooks), `Cancel`, `Retry`), trigger selection and input → items, `Downstream` (a node and everything reachable from it, loop bodies included).
+- `scheduler.go` — `Scheduler` (`NewScheduler(engine, interval, log)`, `Run`, `Tick`): lists due schedules and fires each through `Engine.FireSchedule`; any number of schedulers may run. `Engine.FireSchedule` builds the execution (mode `schedule`, trigger item `scheduledAt`/`firedAt`/`timezone`) of the version that is published when it fires.
+- `schedules_test.go` — `TestSchedules`: two schedulers racing over a schedule due two hours ago fire it once; overlap skip and allow; republishing keeps or resets the next run time; tenant isolation; deactivation.
 - `worker.go` — `Worker`, `WorkerConfig`, heartbeat, retry/backoff, `onError`, `Sweeper`, the `sdk.Input`/`sdk.Output` adapters. The output implements `sdk.Responder`: the first response of a run is committed with it, only in `webhook` executions, with secrets redacted from the body.
 - `schemas.go` — `inferSchema`: JSON Schema of every stored output and of the trigger's input ([schema](schema.md)); failures only skip the schema.
 - `spans.go` — OpenTelemetry spans: `execution.start` (Start, Retry; its context is stored as the execution's traceparent) and one `node <type>` span per attempt, child of the stored context ([tracing](tracing.md)).

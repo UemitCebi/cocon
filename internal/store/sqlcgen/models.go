@@ -114,6 +114,18 @@ type ProjectMember struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type Schedule struct {
+	TenantID        uuid.UUID          `json:"tenant_id"`
+	WorkflowID      uuid.UUID          `json:"workflow_id"`
+	NodeID          string             `json:"node_id"`
+	Spec            string             `json:"spec"`
+	Timezone        string             `json:"timezone"`
+	Overlap         string             `json:"overlap"`
+	NextRunAt       time.Time          `json:"next_run_at"`
+	LastExecutionID pgtype.UUID        `json:"last_execution_id"`
+	LastRunAt       pgtype.Timestamptz `json:"last_run_at"`
+}
+
 type Tenant struct {
 	ID                 uuid.UUID   `json:"id"`
 	Slug               string      `json:"slug"`

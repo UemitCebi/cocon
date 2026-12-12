@@ -1,6 +1,6 @@
 // Package trigger reads trigger registrations from workflow definitions:
 // the webhooks and schedules an active workflow exposes (ADR 0023). It is
-// pure: no database, no clock except where a caller passes one.
+// pure: no database, and times are passed in by the caller.
 package trigger
 
 import (
@@ -49,7 +49,8 @@ type Webhook struct {
 
 // Set is every trigger registration of a definition.
 type Set struct {
-	Webhooks []Webhook
+	Webhooks  []Webhook
+	Schedules []Schedule
 }
 
 // Methods a webhook can accept.
@@ -81,18 +82,30 @@ func Collect(def *workflow.Definition) (Set, workflow.Issues) {
 	var issues workflow.Issues
 	routes := map[string]int{}
 	for i, n := range def.Nodes {
-		if !IsWebhook(n) {
-			continue
-		}
 		path := func(p string) string { return fmt.Sprintf("nodes[%d].%s", i, p) }
-		wh, err := ParseWebhook(n)
-		if err != nil {
+		paramIssue := func(err error) {
 			field := "params"
 			var pe *paramError
 			if errors.As(err, &pe) {
 				field = "params." + pe.name
 			}
 			issues = append(issues, workflow.Issue{Severity: workflow.SeverityError, Code: workflow.CodeInvalidValue, Path: path(field), Message: err.Error()})
+		}
+		if IsSchedule(n) {
+			sc, err := ParseSchedule(n, def.Settings.Timezone)
+			if err != nil {
+				paramIssue(err)
+				continue
+			}
+			set.Schedules = append(set.Schedules, sc)
+			continue
+		}
+		if !IsWebhook(n) {
+			continue
+		}
+		wh, err := ParseWebhook(n)
+		if err != nil {
+			paramIssue(err)
 			continue
 		}
 		if wh.Path != "" {

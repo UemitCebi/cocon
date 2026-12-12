@@ -14,7 +14,7 @@ import (
 
 // All returns every core node type.
 func All() []sdk.Node {
-	return []sdk.Node{ManualTrigger{}, NoOp{}, Set{}, Merge{}, Loop{}, SplitOut{}, Aggregate{}, StopAndError{}, Wait{}, If{}, Filter{}, Switch{}}
+	return []sdk.Node{ManualTrigger{}, ScheduleTrigger{}, NoOp{}, Set{}, Merge{}, Loop{}, SplitOut{}, Aggregate{}, StopAndError{}, Wait{}, If{}, Filter{}, Switch{}}
 }
 
 var (
@@ -37,6 +37,28 @@ func (ManualTrigger) Describe() sdk.Description {
 
 func (ManualTrigger) Execute(context.Context, sdk.Input, sdk.Output) error {
 	return sdk.Permanent(errors.New("manual trigger is started by the engine, not executed"))
+}
+
+// ScheduleTrigger starts an execution at times given by a cron expression
+// or a fixed interval, in the workflow's time zone, while the workflow is
+// active (ADR 0023). The scheduler role starts it; it never runs on a
+// worker. Its item has scheduledAt (the due run time, RFC 3339 UTC),
+// firedAt and timezone.
+type ScheduleTrigger struct{}
+
+func (ScheduleTrigger) Describe() sdk.Description {
+	return sdk.Description{Type: "core.scheduleTrigger", Version: 1, Mode: sdk.ModeBatch, DisplayName: "Schedule", Category: "trigger",
+		Description: "Starts the workflow on a cron schedule or at a fixed interval, in the workflow's time zone.",
+		Kind:        sdk.KindTrigger, Inputs: noPorts, Outputs: main, Idempotent: true,
+		Params: schema(`{"type":"object","properties":{
+			"cron":{"type":"string","description":"5 fields (minute hour day-of-month month day-of-week) or @hourly, @daily, @weekly, @monthly, @yearly"},
+			"interval":{"type":"string","description":"Go duration, at least 1m, e.g. 15m or 2h"},
+			"overlap":{"type":"string","enum":["skip","allow"],"default":"skip"}},
+			"additionalProperties":false}`)}
+}
+
+func (ScheduleTrigger) Execute(context.Context, sdk.Input, sdk.Output) error {
+	return sdk.Permanent(errors.New("the schedule trigger is started by the scheduler, not executed"))
 }
 
 // NoOp passes all items through.

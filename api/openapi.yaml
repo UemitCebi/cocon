@@ -1125,9 +1125,14 @@ components:
       required: [nodeId, type, active]
       properties:
         nodeId: { type: string }
-        type: { type: string, enum: [webhook] }
-        method: { type: string }
-        url: { type: string, example: "http://localhost:8080/v1/hooks/acme/orders" }
+        type: { type: string, enum: [webhook, schedule] }
+        method: { type: string, description: webhook }
+        url: { type: string, example: "http://localhost:8080/v1/hooks/acme/orders", description: webhook }
+        spec: { type: string, example: "cron:*/5 * * * *", description: "schedule: cron:<expr> or every:<duration>" }
+        timezone: { type: string, description: schedule }
+        overlap: { type: string, enum: [skip, allow], description: schedule }
+        nextRunAt: { type: string, format: date-time, description: schedule }
+        lastRunAt: { type: string, format: date-time, description: schedule }
         active: { type: boolean }
     PublishResult:
       type: object
