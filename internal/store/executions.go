@@ -42,6 +42,8 @@ type Output struct {
 	Port  string
 	Items json.RawMessage
 	Count int
+	// Schema is the inferred JSON Schema of the items (optional, ENGINE.md §6.5).
+	Schema json.RawMessage
 }
 
 // StartParams describe a new execution started by a trigger.
@@ -371,6 +373,7 @@ func insertOutputs(ctx context.Context, q *sqlcgen.Queries, tenantID, runID uuid
 		if err := q.InsertNodeRunOutput(ctx, sqlcgen.InsertNodeRunOutputParams{
 			NodeRunID: runID, Port: o.Port, TenantID: tenantID,
 			ItemCount: int32(o.Count), SizeBytes: int32(len(items)), Items: items, //nolint:gosec // bounded by MaxPortBytes
+			Schema: nullJSON(o.Schema),
 		}); err != nil {
 			return fmt.Errorf("store: insert output %q: %w", o.Port, err)
 		}

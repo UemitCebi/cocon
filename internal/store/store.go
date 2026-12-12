@@ -92,7 +92,7 @@ var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid
 
 // requiredColumns ("table.column") are the newest columns the queries use, for
 // migrations that add columns only.
-var requiredColumns = []string{"executions.traceparent"}
+var requiredColumns = []string{"executions.traceparent", "node_run_outputs.schema"}
 
 // CheckSchema returns ErrSchemaOutdated when migrations are missing, so
 // processes fail at startup instead of logging errors on every claim.

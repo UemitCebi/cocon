@@ -87,6 +87,7 @@ type NodeRunOutput struct {
 	ItemCount int32     `json:"item_count"`
 	SizeBytes int32     `json:"size_bytes"`
 	Items     []byte    `json:"items"`
+	Schema    []byte    `json:"schema"`
 }
 
 type Project struct {
