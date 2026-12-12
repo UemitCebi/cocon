@@ -28,7 +28,7 @@ func NewWith(sb Sandbox, lim Limits) *Code { return &Code{sandbox: sb, limits: l
 var mainPort = []sdk.Port{{Name: "main"}}
 
 func (*Code) Describe() sdk.Description {
-	return sdk.Description{Type: "core.code", Version: 1, DisplayName: "Code", Category: "transform",
+	return sdk.Description{Type: "core.code", Version: 1, Mode: sdk.ModeBatch, DisplayName: "Code", Category: "transform",
 		Description: "Runs JavaScript over the items: once for all items (batch) or once per item.",
 		Inputs:      mainPort, Outputs: mainPort,
 		Idempotent: true, // no host access: the same input gives the same output
@@ -59,11 +59,11 @@ func (*Code) ValidateParams(params map[string]any) error {
 func (c *Code) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
 	var code string
 	mode := string(ModeBatch)
-	if err := in.ParamInto("code", 0, &code); err != nil {
+	if err := in.NodeParamInto("code", &code); err != nil {
 		return sdk.Permanent(err)
 	}
-	if _, ok, _ := in.Param("mode", 0); ok {
-		if err := in.ParamInto("mode", 0, &mode); err != nil {
+	if _, ok, _ := in.NodeParam("mode"); ok {
+		if err := in.NodeParamInto("mode", &mode); err != nil {
 			return sdk.Permanent(err)
 		}
 	}
@@ -106,7 +106,13 @@ func (c *Code) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error 
 	if err != nil {
 		return err
 	}
-	for _, it := range toItems(res) {
+	// Same number of items in and out: assume 1:1 (the usual map), so
+	// downstream nodes can pair items. Otherwise no lineage.
+	oneToOne := len(res) == len(items)
+	for i, it := range toItems(res) {
+		if oneToOne {
+			it.Lineage = []sdk.ItemRef{{Port: "main", Index: i}}
+		}
 		out.Emit("main", it)
 	}
 	return nil

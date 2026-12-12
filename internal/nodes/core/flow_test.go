@@ -2,7 +2,6 @@ package core_test
 
 import (
 	"context"
-	"reflect"
 	"strings"
 	"testing"
 
@@ -17,7 +16,7 @@ func byAge(items []sdk.Item) func(string, int) (any, bool, error) {
 		if name != "condition" {
 			return nil, false, nil
 		}
-		age, ok := items[i].JSON["age"].(float64)
+		age, ok := items[i].JSON["age"].(float64) // the test's own literal values
 		if !ok {
 			return "not a number", true, nil
 		}
@@ -36,7 +35,7 @@ func TestIfAndFilter(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := jsons(out.Ports[c.yes]); !reflect.DeepEqual(got, []obj{{"age": 30.0}, {"age": 18.0}}) {
+		if got := jsons(out.Ports[c.yes]); !sameJSON(got, []obj{{"age": 30.0}, {"age": 18.0}}) {
 			t.Errorf("%T %s: %v", c.node, c.yes, got)
 		}
 		if got := out.Ports[c.no]; len(got) != 1 || got[0].Lineage[0].Index != 1 {

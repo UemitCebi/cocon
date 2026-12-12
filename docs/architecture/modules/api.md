@@ -56,7 +56,7 @@ Package `cocon.xebi.io/internal/api`.
 | `GET /v1/executions/{id}`, `GET …/node-runs/{nodeId}?scope=`, `POST …/cancel` | execution with node runs; node run with attempts, input references, output items and inferred schemas per port; cancel (`execution:cancel`, 409 when finished) |
 | `POST /v1/executions/{id}/retry` | `{fromNodeId}` → new execution (`mode` `retry`, `retryOf`), 202 + `Location` (`execution:retry`); 400 for triggers, loop body and unknown nodes, 409 `execution_running`. Reused runs are marked `reused` in node run lists |
 | `GET`/`POST /v1/projects/{id}/credentials`, `PATCH`/`DELETE /v1/credentials/{id}` | credentials (`credential:use` to list, `credential:write` to change); secrets are never returned |
-| `GET /v1/credential-types`, `GET /v1/node-types` | installed types |
+| `GET /v1/credential-types`, `GET /v1/node-types` | installed types (node types carry `kind` and `mode` as strings) |
 
 - Authentication: `Authorization: Bearer <ccs_…|cct_…>` ([auth](auth.md), [ADR 0019](../../decisions/0019-authentication-and-authorization.md)).
 - Errors: `{"code", "message"}` with `invalid` (400), `unauthenticated` / `invalid_login` (401, with `WWW-Authenticate`), `forbidden` (403), `not_found` (404, also for projects the caller cannot read and malformed IDs), `conflict` (409), `rate_limited` (429, `Retry-After`), `internal` (500, logged).

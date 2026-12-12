@@ -19,7 +19,7 @@ type loopState struct {
 }
 
 func (Loop) Describe() sdk.Description {
-	return sdk.Description{Type: "core.loop", Version: 1, DisplayName: "Loop Over Items", Category: "flow",
+	return sdk.Description{Type: "core.loop", Version: 1, Mode: sdk.ModeBatch, DisplayName: "Loop Over Items", Category: "flow",
 		Kind:      sdk.KindLoop,
 		Inputs:    []sdk.Port{{Name: "main"}, {Name: "continue"}},
 		Outputs:   []sdk.Port{{Name: "loop"}, {Name: "done"}},
@@ -29,10 +29,10 @@ func (Loop) Describe() sdk.Description {
 
 func (Loop) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
 	batch, maxIter := 1, 10000
-	if err := in.ParamInto("batchSize", 0, &batch); err != nil || batch < 1 {
+	if err := in.NodeParamInto("batchSize", &batch); err != nil || batch < 1 {
 		return sdk.Permanent(fmt.Errorf("batchSize must be a positive integer"))
 	}
-	if err := in.ParamInto("maxIterations", 0, &maxIter); err != nil || maxIter < 1 {
+	if err := in.NodeParamInto("maxIterations", &maxIter); err != nil || maxIter < 1 {
 		return sdk.Permanent(fmt.Errorf("maxIterations must be a positive integer"))
 	}
 	iteration := in.Execution().Iteration
@@ -41,16 +41,20 @@ func (Loop) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
 	}
 
 	var st loopState
+	// Lineage is valid only within the run that read the item: items from
+	// this run's inputs carry it, items restored from state do not.
 	if iteration <= 1 {
-		for _, it := range in.Items("main") {
-			st.Pending = append(st.Pending, sdk.Item{JSON: it.JSON})
+		for i, it := range in.Items("main") {
+			it.Lineage = []sdk.ItemRef{{Port: "main", Index: i}}
+			st.Pending = append(st.Pending, it)
 		}
 	} else {
 		if err := sdk.DecodeJSON(in.State(), &st); err != nil {
 			return sdk.Permanent(fmt.Errorf("loop state: %w", err))
 		}
-		for _, it := range in.Items("continue") {
-			st.Collected = append(st.Collected, sdk.Item{JSON: it.JSON})
+		for i, it := range in.Items("continue") {
+			it.Lineage = []sdk.ItemRef{{Port: "continue", Index: i}}
+			st.Collected = append(st.Collected, it)
 		}
 	}
 
@@ -66,6 +70,12 @@ func (Loop) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
 		out.Emit("loop", it)
 	}
 	st.Pending = st.Pending[n:]
+	for i := range st.Pending {
+		st.Pending[i].Lineage = nil
+	}
+	for i := range st.Collected {
+		st.Collected[i].Lineage = nil
+	}
 	b, err := json.Marshal(st)
 	if err != nil {
 		return err

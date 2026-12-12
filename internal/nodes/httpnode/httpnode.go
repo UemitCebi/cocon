@@ -61,7 +61,7 @@ func New(client *http.Client) *Request { return &Request{client: client} }
 var mainPort = []sdk.Port{{Name: "main"}}
 
 func (*Request) Describe() sdk.Description {
-	return sdk.Description{Type: "http.request", Version: 1, DisplayName: "HTTP Request", Category: "action",
+	return sdk.Description{Type: "http.request", Version: 1, Mode: sdk.ModePerItem, DisplayName: "HTTP Request", Category: "action",
 		Description: "Sends an HTTP request per item and returns status, headers and body.",
 		Inputs:      mainPort, Outputs: mainPort,
 		// Not idempotent in general (POST): after a crash the run is marked

@@ -68,6 +68,37 @@ func (failing) Execute(context.Context, sdk.Input, sdk.Output) error {
 	return sdk.Permanent(errors.New("boom"))
 }
 
+// probe reports the Go types a node sees for its parameters (ADR 0022 value
+// domain) and optionally emits an item with invalid lineage.
+type probe struct{}
+
+func (probe) Describe() sdk.Description {
+	return sdk.Description{Type: "test.probe", Version: 1, Inputs: mainPort, Outputs: mainPort, Idempotent: true}
+}
+func (probe) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
+	typeOf := func(v any, _ bool, err error) string {
+		if err != nil {
+			return err.Error()
+		}
+		return fmt.Sprintf("%T", v)
+	}
+	for i, it := range in.Items("main") {
+		nodeJSON, _, _ := in.NodeParam("nodeJSON")
+		out.Emit("main", sdk.Item{JSON: map[string]any{
+			"item":     typeOf(it.JSON["n"], true, nil),
+			"literal":  typeOf(in.Param("literal", i)),
+			"computed": typeOf(in.Param("computed", i)),
+			"date":     typeOf(in.Param("date", i)),
+			"node":     typeOf(in.NodeParam("literal")),
+			"nodeJSON": nodeJSON,
+		}, Lineage: []sdk.ItemRef{{Port: "main", Index: i}}})
+		if bad, _, _ := in.NodeParam("badLineage"); bad == true {
+			out.Emit("main", sdk.Item{JSON: map[string]any{}, Lineage: []sdk.ItemRef{{Port: "main", Index: 99}}})
+		}
+	}
+	return nil
+}
+
 // block waits until its context ends (timeouts, cancellation).
 type block struct{}
 
@@ -151,7 +182,7 @@ func newEnv(t testing.TB, st *store.Store, workers int, cfg runner.WorkerConfig)
 	fl := &flaky{}
 	open := &atomic.Bool{}
 	loopback := netguard.NewClient(netguard.Policy{Allowed: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}, netguard.Options{})
-	reg := registry.New().Register(core.All()...).Register(fl, failing{}, gate{open}, block{}, panicking{}, httpnode.New(loopback), codenode.New()).
+	reg := registry.New().Register(core.All()...).Register(fl, failing{}, gate{open}, block{}, panicking{}, probe{}, httpnode.New(loopback), codenode.New()).
 		RegisterCredentialTypes(httpnode.CredentialTypes()...)
 	master, err := crypto.ParseMasterKey("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
 	if err != nil {
@@ -478,6 +509,32 @@ func TestEndToEnd(t *testing.T) {
 			if out := e.output(id, node, "main"); len(out) != 1 || out[0]["name"] != want {
 				t.Errorf("%s got %v, want %s", node, out, want)
 			}
+		}
+	})
+
+	t.Run("nodes see one value domain; lineage is validated", func(t *testing.T) {
+		params := `{"literal":5,"computed":"{{ json.n * 2 }}","date":"{{ date(\"2026-01-01\") }}","nodeJSON":"{{ json.n }}"}`
+		w, v := e.deploy(wf(trigger+","+node("p", "test.probe@1", params, ""), conn("t", "main", "p", "main")))
+		id := e.start(w, v, `[{"n":2}]`)
+		if ex := e.wait(id); ex.Status != "succeeded" {
+			t.Fatalf("status %s %s", ex.Status, ex.Error)
+		}
+		got := e.output(id, "p", "main")
+		want := map[string]any{"item": "json.Number", "literal": "json.Number", "computed": "json.Number", "date": "string", "node": "json.Number"}
+		for k, w := range want {
+			if got[0][k] != w {
+				t.Errorf("%s: %v, want %s", k, got[0][k], w)
+			}
+		}
+		if got[0]["nodeJSON"] != nil {
+			t.Errorf("NodeParam must not see an item, got %v", got[0]["nodeJSON"])
+		}
+
+		w, v = e.deploy(wf(trigger+","+node("p", "test.probe@1", `{"badLineage":true}`, ""), conn("t", "main", "p", "main")))
+		id = e.start(w, v, `[{"n":1}]`)
+		ex := e.wait(id)
+		if nr := e.nodeRun(id, "p"); ex.Status != "failed" || !strings.Contains(string(nr.Error), "invalid lineage main[99]") {
+			t.Fatalf("status %s error %s", ex.Status, nr.Error)
 		}
 	})
 

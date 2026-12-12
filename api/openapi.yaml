@@ -1098,6 +1098,8 @@ components:
         version: { type: integer }
         displayName: { type: string }
         category: { type: string }
+        kind: { type: string, enum: [action, trigger, loop], description: "absent means action" }
+        mode: { type: string, enum: [perItem, batch], description: "absent means perItem" }
         inputs: { type: array, items: { type: object } }
         outputs: { type: array, items: { type: object } }
         params: { type: object, description: JSON Schema of the parameters }

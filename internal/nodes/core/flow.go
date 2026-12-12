@@ -31,7 +31,7 @@ func condition(in sdk.Input, name string, i int) (bool, error) {
 type If struct{}
 
 func (If) Describe() sdk.Description {
-	return sdk.Description{Type: "core.if", Version: 1, DisplayName: "If", Category: "flow",
+	return sdk.Description{Type: "core.if", Version: 1, Mode: sdk.ModePerItem, DisplayName: "If", Category: "flow",
 		Description: "Routes each item to true or false by a condition.",
 		Inputs:      main, Outputs: []sdk.Port{{Name: "true"}, {Name: "false"}}, Idempotent: true,
 		Params: schema(`{"type":"object","required":["condition"],"properties":{"condition":{"type":["boolean","string"]}}}`)}
@@ -54,7 +54,7 @@ func (If) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
 type Filter struct{}
 
 func (Filter) Describe() sdk.Description {
-	return sdk.Description{Type: "core.filter", Version: 1, DisplayName: "Filter", Category: "flow",
+	return sdk.Description{Type: "core.filter", Version: 1, Mode: sdk.ModePerItem, DisplayName: "Filter", Category: "flow",
 		Description: "Keeps items that match a condition.",
 		Inputs:      main, Outputs: []sdk.Port{{Name: "main"}, {Name: "discarded"}}, Idempotent: true,
 		Params: schema(`{"type":"object","required":["condition"],"properties":{"condition":{"type":["boolean","string"]}}}`)}
@@ -84,7 +84,7 @@ var switchPort = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]{0,63}$`)
 const maxSwitchRules = 32
 
 func (Switch) Describe() sdk.Description {
-	return sdk.Description{Type: "core.switch", Version: 1, DisplayName: "Switch", Category: "flow",
+	return sdk.Description{Type: "core.switch", Version: 1, Mode: sdk.ModePerItem, DisplayName: "Switch", Category: "flow",
 		Description: "Routes items to outputs by rules.",
 		Inputs:      main, Outputs: []sdk.Port{{Name: "fallback"}}, Idempotent: true,
 		Params: schema(`{"type":"object","required":["rules"],"properties":{
@@ -126,7 +126,7 @@ type switchRule struct {
 
 func (Switch) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
 	var all bool
-	if err := in.ParamInto("allMatching", 0, &all); err != nil {
+	if err := in.NodeParamInto("allMatching", &all); err != nil {
 		return sdk.Permanent(err)
 	}
 	return sdk.PerItemRoute(ctx, in, out, "fallback", func(_ context.Context, in sdk.Input, i int, _ sdk.Item) ([]string, error) {

@@ -2,7 +2,9 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"strconv"
 )
 
 // ItemFunc transforms one input item into zero or more output items on port "main".
@@ -37,7 +39,9 @@ func PerItemRoute(ctx context.Context, in Input, out Output, continuePort string
 		}
 		r := make([]routed, len(ports))
 		for j, p := range ports {
-			r[j] = routed{p, Item{JSON: item.JSON}}
+			it := item // the whole item (JSON and future binary); lineage is set below
+			it.Lineage = nil
+			r[j] = routed{p, it}
 		}
 		return r, nil
 	})
@@ -59,10 +63,10 @@ func perItem(ctx context.Context, in Input, out Output, continuePort string, fn 
 		if err != nil {
 			switch onError {
 			case "continue":
-				out.Emit(continuePort, ErrorItem(err, ref))
+				out.Emit(continuePort, ErrorItem(err, i, item))
 				continue
 			case "errorOutput":
-				out.Emit("error", ErrorItem(err, ref))
+				out.Emit("error", ErrorItem(err, i, item))
 				continue
 			default:
 				return fmt.Errorf("item %d: %w", i, err)
@@ -78,7 +82,21 @@ func perItem(ctx context.Context, in Input, out Output, continuePort string, fn 
 	return nil
 }
 
-// ErrorItem is the item emitted for a failed input item.
-func ErrorItem(err error, lineage []ItemRef) Item {
-	return Item{JSON: map[string]any{"error": map[string]any{"message": err.Error()}}, Lineage: lineage}
+// ErrorItem is the item emitted for a failed input item (onError "continue"
+// or "errorOutput"): {"error": {"message", "code", "retryable", "itemIndex"},
+// "json": <the input item's JSON>}, with lineage to that item on "main".
+func ErrorItem(err error, index int, item Item) Item {
+	return Item{JSON: map[string]any{
+		"error": map[string]any{"message": err.Error(), "code": ErrorCode(err), "retryable": IsRetryable(err), "itemIndex": json.Number(strconv.Itoa(index))},
+		"json":  item.JSON,
+	}, Lineage: []ItemRef{{Port: "main", Index: index}}}
+}
+
+// RunErrorItem is the item emitted when a whole run fails and the node's
+// onError is "continue" or "errorOutput": {"error": {"message", "code",
+// "retryable"}}.
+func RunErrorItem(err error) Item {
+	return Item{JSON: map[string]any{
+		"error": map[string]any{"message": err.Error(), "code": ErrorCode(err), "retryable": IsRetryable(err)},
+	}}
 }
