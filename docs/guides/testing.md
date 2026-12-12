@@ -29,6 +29,9 @@ current), Docker build. `.github/workflows/maat.yml` runs `maat check`.
 - **Integration tests** use [testcontainers-go](https://golang.testcontainers.org)
   with `postgres:18-alpine`, apply the real migrations and connect as
   `cocon_app`, exactly like production. They skip under `-short` or without Docker.
+- **API end-to-end test** (`internal/api/e2e_integration_test.go`): the slice 1
+  reference workflow over HTTP, with a real HTTP service and a target Postgres
+  database in the same container. Extend it when a slice adds a user-visible path.
 - **Golden workflow tests** (`internal/engine/runner/golden_test.go`): each
   `testdata/golden/<name>.workflow.json` runs with `<name>.input.json` on real
   workers; status, errors and outputs of every node run must equal

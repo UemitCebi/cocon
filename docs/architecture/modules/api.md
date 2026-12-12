@@ -27,6 +27,7 @@ Package `cocon.xebi.io/internal/api`.
 - `internal/api/executions.go` — execution listing, detail, node run detail, cancel, retry.
 - `internal/api/credentials.go` — credentials (write-only secrets), credential and node types.
 - `internal/api/workflows_integration_test.go` — workflows, executions and credentials over HTTP with real workers.
+- `internal/api/e2e_integration_test.go` — the slice 1 reference workflow (Manual Trigger → HTTP → IF → Set | Code → Merge → Postgres) created, published and run over HTTP against a real HTTP service and a target Postgres; also a failing item. `newServerWith` takes a registry with the HTTP and Postgres nodes allowed to reach loopback.
 - `internal/api/contract_test.go` — the served routes must equal the operations in `api/openapi.yaml`, and only the operational endpoints and login may be public.
 - `internal/api/auth_integration_test.go` — the whole auth flow over HTTP against Postgres.
 - `api/openapi.yaml` — OpenAPI 3.0.3 contract (global `bearer` security; public operations set `security: []`).

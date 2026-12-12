@@ -29,7 +29,7 @@ Package `cocon.xebi.io/internal/nodes/codenode`.
 - `$vars` are the workflow's `settings.vars`; `$execution` is `{ id, workflowId, mode, nodeName, attempt }` (from `sdk.ExecutionInfo`).
 - Output numbers are decoded exactly (`sdk.DecodeJSON`), like every other node.
 - `console.log/info/warn/error/debug` go to the node run's logger (`source=console`), capped at 1,000 lines of 4 KB.
-- Limits per invocation: 64 MB heap, 5 s, 5,000 JS call frames. User errors (`*CodeError` with the line in the user's code), timeouts and memory errors are permanent. If the run's own context ends (cancel, node timeout), the context error is returned so the engine decides.
+- Limits per invocation: 64 MB heap, 5 s, 5,000 JS call frames. CPU has no separate limit: the VM runs on one goroutine, so it uses at most one core for at most the time limit. User errors (`*CodeError` with the line in the user's code), timeouts and memory errors are permanent. If the run's own context ends (cancel, node timeout), the context error is returned so the engine decides.
 - **Saved definitions are checked** (`sdk.ParamValidator`): `code` must be non-empty and must not contain `{{` (it would be compiled as an expression); `mode` must be `batch` or `perItem`.
 - No host functions: no network, filesystem, timers, `require` or module loading (dynamic `import()` cannot load `std`/`os`). Idempotent: the same input gives the same output apart from `Math.random`/`Date`.
 
