@@ -246,7 +246,7 @@ It needs only item **counts** per port, never payloads, so loading state stays c
 *Implemented in slice 1* (`internal/engine/planner`, see its [module page](architecture/modules/engine-planner.md)). Actions are `Enqueue{Key, Inputs, Iteration}`, `Skip{Key, Inputs}` and `Finish{Status, Reason}`; skips cascade within one call; a stalled execution finishes as `failed` with a reason instead of succeeding.
 
 ### 5.5 Retries & errors
-*Implemented in slice 1* (`internal/engine/runner`): backoff is exponential with ±20% jitter (or `fixed`), capped by `maxDelay` (default 1 min); node timeouts count as retryable; panics in node code are recovered as permanent errors. Per-run errors with `continue`/`errorOutput` emit one error item.
+*Implemented in slice 1* (`internal/engine/runner`): backoff is exponential with ±20% jitter (or `fixed`), capped by `maxDelay` (default 1 min); node timeouts count as retryable; panics in node code are recovered as permanent errors. Per-run errors with `continue`/`errorOutput` emit one error item. Error items: per item `{"error": {"message", "code", "retryable", "itemIndex"}, "json": <input item>}`, per run `{"error": {"message", "code", "retryable"}}` ([ADR 0022](decisions/0022-one-way-doors.md)).
 
 - Node returns an error → classified by the SDK: `Retryable` (default for network errors, HTTP 429/5xx) or `Permanent`.
 - Retryable and attempts left → `queued`, `available_at = now() + backoff(attempt)` with jitter; the attempt is recorded in `attempts_log`.
@@ -274,7 +274,7 @@ It needs only item **counts** per port, never payloads, so loading state stays c
 ## 6. Data Handling
 
 ### 6.1 Item encoding
-- `Item.JSON` is `map[string]any` decoded with numbers preserved: integers that fit int64 → `int64`, others → `float64`, out of range → `json.Number`. This avoids silently corrupting large IDs (a classic JS/n8n issue).
+- `Item.JSON` is `map[string]any` decoded with numbers preserved, so large IDs are never corrupted (a classic JS/n8n issue). Nodes see one value domain: nil, bool, string, `json.Number`, `[]any`, `map[string]any` ([ADR 0022](decisions/0022-one-way-doors.md)).
 - *Implemented in slice 1:* all numbers decode as `json.Number` (`sdk.DecodeJSON`), which is exact and simpler; typed access goes through `ParamInto`. Node state is decoded the same way. Inside expressions numbers are `int` (fits int64) or `float64`; integers beyond int64 are strings ([ADR 0022](decisions/0022-one-way-doors.md)).
 - Evaluate `encoding/json/v2` (if stable in the Go version at project start) for speed and stricter semantics.
 - Canonical JSON for content hashes of definitions: RFC 8785 with exact number normalization, over the executable content only (no workflow name, no `ui`); the bytes are stored in `workflow_versions.content` ([ADR 0022](decisions/0022-one-way-doors.md)).

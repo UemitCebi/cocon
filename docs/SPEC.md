@@ -193,7 +193,7 @@ Durable primitives on top of this (slice 2):
 
 | Downside | Impact | Mitigation |
 |---|---|---|
-| **At-least-once side effects:** crash after the external call but before the checkpoint → node runs again (e.g. duplicate email) | Real, but the same with Temporal/any engine | Node types declare `idempotent: bool`. Non-idempotent nodes are not auto-resumed (marked "uncertain", user decides) or get an **idempotency key** (`executionId:nodeId:attempt`) passed to APIs that support it. |
+| **At-least-once side effects:** crash after the external call but before the checkpoint → node runs again (e.g. duplicate email) | Real, but the same with Temporal/any engine | Node types declare `idempotent: bool`. Non-idempotent nodes are not auto-resumed (marked "uncertain", user decides) or get an **idempotency key** (`executionId:nodeId:scope`, stable across attempts) passed to APIs that support it. |
 | **Write amplification:** every node output goes to Postgres | Negligible at the current scale (thousands of executions/month); relevant at millions | Payload offload to blob storage above a threshold, `saveData: errorsOnly`, retention policies, table partitioning by month. |
 | **Latency:** ~1–5 ms DB round trip per node | Irrelevant for business automation | Optional "fast mode" later: run a chain of pure, cheap nodes (Set, IF, Filter) in memory and checkpoint only at the chain's end. |
 | **State inside a node is not durable** (a node processing 10k items crashes at 9k → restarts) | Only for long batch nodes | Chunked processing with checkpoint per chunk (§5.1 streaming), Loop node checkpoints per iteration. |

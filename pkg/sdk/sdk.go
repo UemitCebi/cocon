@@ -1,6 +1,22 @@
 // Package sdk is the contract between the cocon engine and node
 // implementations (ENGINE.md §7, ADR 0010). Built-in nodes, declarative nodes
 // and (later) WASM plugins all implement Node.
+//
+// # Values
+//
+// Nodes see one value domain (ADR 0022) in item JSON, parameters (literal or
+// computed by an expression), node state and credentials: nil, bool, string,
+// json.Number, []any and map[string]any. Numbers are always json.Number,
+// exact; use Int64 and Float64 to convert. Nodes may emit any value that
+// encodes to JSON; downstream nodes see it decoded into this domain.
+//
+// # Stability
+//
+// The SDK is v0: it may still change, and changes are listed in the release
+// notes. Input and Output are implemented by the engine and by sdktest only;
+// they may gain methods, so test doubles should embed *sdktest.Input instead
+// of implementing Input from scratch. New optional behaviour is added as
+// optional interfaces on the node type (like DynamicOutputs).
 package sdk
 
 import (
@@ -27,13 +43,24 @@ type ItemRef struct {
 // NewItem builds an item from a JSON object.
 func NewItem(json map[string]any) Item { return Item{JSON: json} }
 
-// Kind classifies node types with special engine semantics.
-type Kind int
+// Kind classifies node types with special engine semantics. The zero value
+// means KindAction.
+type Kind string
 
 const (
-	KindAction Kind = iota
-	KindTrigger
-	KindLoop
+	KindAction  Kind = "action"
+	KindTrigger Kind = "trigger"
+	KindLoop    Kind = "loop"
+)
+
+// Mode tells editors how a node processes its input: ModePerItem nodes handle
+// one item at a time (and their parameters may differ per item), ModeBatch
+// nodes see all items at once. The zero value means ModePerItem.
+type Mode string
+
+const (
+	ModePerItem Mode = "perItem"
+	ModeBatch   Mode = "batch"
 )
 
 // Port describes an input or output port.
@@ -49,7 +76,8 @@ type Description struct {
 	DisplayName string `json:"displayName"`
 	Description string `json:"description,omitempty"`
 	Category    string `json:"category"` // trigger | action | transform | flow | util
-	Kind        Kind   `json:"kind"`
+	Kind        Kind   `json:"kind,omitempty"`
+	Mode        Mode   `json:"mode,omitempty"`
 	Inputs      []Port `json:"inputs"`
 	Outputs     []Port `json:"outputs"`
 	// Params is a JSON Schema (2020-12) for the node's parameters.
@@ -86,15 +114,25 @@ type ParamValidator interface {
 
 // Input gives a node its input items, parameters and context.
 type Input interface {
-	// Items iterates the items of an input port in order.
+	// Items iterates the items of an input port in order. It may be ranged
+	// more than once.
 	Items(port string) iter.Seq2[int, Item]
 	// Count returns the number of items on an input port.
 	Count(port string) int
-	// Param returns a parameter value for an item, with expressions
-	// evaluated for that item. ok is false when the parameter is not set.
+	// Param returns a parameter value for the item being processed, with
+	// expressions evaluated for that item. itemIndex must be the index of the
+	// item the node is handling now (as yielded by Items on the first input
+	// port); the engine may stream items later and keep only that one. ok is
+	// false when the parameter is not set.
 	Param(name string, itemIndex int) (value any, ok bool, err error)
-	// ParamInto decodes a parameter into dst (via JSON); a missing parameter leaves dst unchanged.
+	// ParamInto decodes Param into dst (via JSON); a missing parameter leaves dst unchanged.
 	ParamInto(name string, itemIndex int, dst any) error
+	// NodeParam returns a parameter that does not depend on an item (batch
+	// size, a field name, code). Expressions are evaluated without an item:
+	// json is empty, vars and execution are set.
+	NodeParam(name string) (value any, ok bool, err error)
+	// NodeParamInto decodes NodeParam into dst; a missing parameter leaves dst unchanged.
+	NodeParamInto(name string, dst any) error
 	// Execution describes the run.
 	Execution() ExecutionInfo
 	// State is the node-private state saved by the previous run of this node
@@ -108,6 +146,8 @@ type Input interface {
 
 // Output receives a node's results.
 type Output interface {
+	// Emit appends an item to an output port. Lineage must refer to items of
+	// this run's input ports; an invalid reference fails the run.
 	Emit(port string, item Item)
 	// SetState saves node-private state for the next run (Loop nodes).
 	SetState(state json.RawMessage)
@@ -117,18 +157,18 @@ type Output interface {
 
 // ExecutionInfo identifies the run.
 type ExecutionInfo struct {
-	ExecutionID string
-	WorkflowID  string
-	Mode        string // execution mode, e.g. "manual"
-	NodeID      string
-	NodeName    string
-	Scope       string
-	Iteration   int // Loop nodes: 1-based iteration, else 0
-	Attempt     int // 1-based retry attempt
-	OnError     string
+	ExecutionID string `json:"executionId"`
+	WorkflowID  string `json:"workflowId"`
+	Mode        string `json:"mode"` // execution mode, e.g. "manual"
+	NodeID      string `json:"nodeId"`
+	NodeName    string `json:"nodeName"`
+	Scope       string `json:"scope"`
+	Iteration   int    `json:"iteration"` // Loop nodes: 1-based iteration, else 0
+	Attempt     int    `json:"attempt"`   // 1-based retry attempt
+	OnError     string `json:"onError"`
 	// Vars are the workflow's static variables (settings.vars), the same
 	// values expressions see as vars. Treat as read-only.
-	Vars map[string]any
+	Vars map[string]any `json:"vars,omitempty"`
 }
 
 // IdempotencyKey is stable across attempts of the same run; pass it to APIs

@@ -1,4 +1,7 @@
 // Package sdktest provides an in-memory Input/Output for unit-testing nodes.
+// Like the engine, it hands nodes values in the SDK value domain: items,
+// parameters and ParamFunc results are converted with sdk.Value, so a test
+// that sets Params{"n": 5} sees json.Number("5"), as in production.
 package sdktest
 
 import (
@@ -15,7 +18,7 @@ type Input struct {
 	Ports  map[string][]sdk.Item
 	Params map[string]any
 	// ParamFunc, if set, is consulted before Params; use it to simulate
-	// per-item expression results.
+	// per-item expression results. NodeParam calls it with i = -1.
 	ParamFunc func(name string, i int) (any, bool, error)
 	Info      sdk.ExecutionInfo
 	// Credentials by slot.
@@ -26,6 +29,9 @@ type Input struct {
 func (in *Input) Items(port string) iter.Seq2[int, sdk.Item] {
 	return func(yield func(int, sdk.Item) bool) {
 		for i, it := range in.Ports[port] {
+			if v, err := sdk.Value(it.JSON); err == nil {
+				it.JSON, _ = v.(map[string]any)
+			}
 			if !yield(i, it) {
 				return
 			}
@@ -38,11 +44,19 @@ func (in *Input) Count(port string) int { return len(in.Ports[port]) }
 func (in *Input) Param(name string, i int) (any, bool, error) {
 	if in.ParamFunc != nil {
 		if v, ok, err := in.ParamFunc(name, i); ok || err != nil {
+			if err != nil {
+				return v, ok, err
+			}
+			v, err = sdk.Value(v)
 			return v, ok, err
 		}
 	}
 	v, ok := in.Params[name]
-	return v, ok, nil
+	if !ok {
+		return nil, false, nil
+	}
+	v, err := sdk.Value(v)
+	return v, true, err
 }
 
 func (in *Input) ParamInto(name string, i int, dst any) error {
@@ -50,6 +64,16 @@ func (in *Input) ParamInto(name string, i int, dst any) error {
 	if err != nil || !ok {
 		return err
 	}
+	return into(v, dst)
+}
+
+func (in *Input) NodeParam(name string) (any, bool, error) { return in.Param(name, -1) }
+
+func (in *Input) NodeParamInto(name string, dst any) error {
+	return in.ParamInto(name, -1, dst)
+}
+
+func into(v, dst any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err

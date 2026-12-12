@@ -53,7 +53,7 @@ func New(policy netguard.Policy) *Node { return &Node{policy: policy} }
 var mainPort = []sdk.Port{{Name: "main"}}
 
 func (*Node) Describe() sdk.Description {
-	return sdk.Description{Type: "postgres.query", Version: 1, DisplayName: "Postgres", Category: "action",
+	return sdk.Description{Type: "postgres.query", Version: 1, Mode: sdk.ModePerItem, DisplayName: "Postgres", Category: "action",
 		Description: "Runs a parameterized query or inserts, updates or upserts rows.",
 		Inputs:      mainPort, Outputs: mainPort,
 		Idempotent:  false, // writes are possible; a crashed run is interrupted, not repeated

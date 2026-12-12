@@ -44,5 +44,6 @@ All core nodes are idempotent.
 
 ## Gotchas
 
-- Loop state is persisted JSON: decode it with `sdk.DecodeJSON` (large IDs).
+- Loop state is persisted JSON: decode it with `sdk.DecodeJSON` (large IDs). Lineage is stripped before saving state: it is only valid in the run that read the item, so only items read in the current run carry it.
+- Node-level params (`batchSize`, `maxIterations`, Aggregate `field`, Switch `allMatching`, Wait `seconds`) use `NodeParamInto`: expressions there see no item. Stop and Error evaluates `message` for its first input item. Every type declares a `Mode` (`perItem` for Set, If, Filter, Switch, Split Out; `batch` for the rest).
 - Conditions are strict booleans ([ADR 0016](../../decisions/0016-expression-semantics.md)); a string `"true"` is an error.

@@ -23,7 +23,8 @@ Package `cocon.xebi.io/internal/nodes/codenode`.
 
 ## Interfaces / contracts
 
-- Params: `code` (string, required), `mode` (`batch` default, or `perItem`).
+- Params: `code` (string, required), `mode` (`batch` default, or `perItem`); both are node-level (`NodeParamInto`). Description mode: `batch`.
+- Lineage: `perItem` results point at their input item; in `batch` mode results get 1:1 lineage when the counts of input and output items match, otherwise none.
 - `batch`: the code runs once as the body of `function (items, $vars, $execution)`; `items` is `[{ json }, …]`. It must return an array of `{ json: object }`.
 - `perItem`: the code runs once per item as `function (item, $vars, $execution)` in its own VM. It returns an item, an array of items, or `null`/`undefined` (drops the item). Lineage and `onError` per item come from `sdk.PerItem`.
 - `$vars` are the workflow's `settings.vars`; `$execution` is `{ id, workflowId, mode, nodeName, attempt }` (from `sdk.ExecutionInfo`).

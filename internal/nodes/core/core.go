@@ -31,7 +31,7 @@ func schema(s string) json.RawMessage { return json.RawMessage(s) }
 type ManualTrigger struct{}
 
 func (ManualTrigger) Describe() sdk.Description {
-	return sdk.Description{Type: "core.manualTrigger", Version: 1, DisplayName: "Manual Trigger", Category: "trigger",
+	return sdk.Description{Type: "core.manualTrigger", Version: 1, Mode: sdk.ModeBatch, DisplayName: "Manual Trigger", Category: "trigger",
 		Kind: sdk.KindTrigger, Inputs: noPorts, Outputs: main, Idempotent: true}
 }
 
@@ -43,7 +43,7 @@ func (ManualTrigger) Execute(context.Context, sdk.Input, sdk.Output) error {
 type NoOp struct{}
 
 func (NoOp) Describe() sdk.Description {
-	return sdk.Description{Type: "core.noop", Version: 1, DisplayName: "No Operation", Category: "util",
+	return sdk.Description{Type: "core.noop", Version: 1, Mode: sdk.ModeBatch, DisplayName: "No Operation", Category: "util",
 		Inputs: main, Outputs: main, Idempotent: true}
 }
 
@@ -59,7 +59,7 @@ func (NoOp) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
 type Set struct{}
 
 func (Set) Describe() sdk.Description {
-	return sdk.Description{Type: "core.set", Version: 1, DisplayName: "Edit Fields (Set)", Category: "transform",
+	return sdk.Description{Type: "core.set", Version: 1, Mode: sdk.ModePerItem, DisplayName: "Edit Fields (Set)", Category: "transform",
 		Inputs: main, Outputs: main, Idempotent: true,
 		Params: schema(`{"type":"object","properties":{"fields":{"type":"object"},"keepOtherFields":{"type":"boolean","default":true}}}`)}
 }
@@ -92,7 +92,7 @@ func (Set) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
 type Merge struct{}
 
 func (Merge) Describe() sdk.Description {
-	return sdk.Description{Type: "core.merge", Version: 1, DisplayName: "Merge", Category: "flow",
+	return sdk.Description{Type: "core.merge", Version: 1, Mode: sdk.ModeBatch, DisplayName: "Merge", Category: "flow",
 		Inputs: []sdk.Port{{Name: "input1"}, {Name: "input2"}}, Outputs: main, RunAlways: true, Idempotent: true,
 		Params: schema(`{"type":"object","properties":{"mode":{"enum":["append"],"default":"append"}}}`)}
 }
@@ -111,7 +111,7 @@ func (Merge) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
 type SplitOut struct{}
 
 func (SplitOut) Describe() sdk.Description {
-	return sdk.Description{Type: "core.splitOut", Version: 1, DisplayName: "Split Out", Category: "transform",
+	return sdk.Description{Type: "core.splitOut", Version: 1, Mode: sdk.ModePerItem, DisplayName: "Split Out", Category: "transform",
 		Inputs: main, Outputs: main, Idempotent: true,
 		Params: schema(`{"type":"object","required":["field"],"properties":{"field":{"type":"string"}}}`)}
 }
@@ -146,14 +146,14 @@ func (SplitOut) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error
 type Aggregate struct{}
 
 func (Aggregate) Describe() sdk.Description {
-	return sdk.Description{Type: "core.aggregate", Version: 1, DisplayName: "Aggregate", Category: "transform",
+	return sdk.Description{Type: "core.aggregate", Version: 1, Mode: sdk.ModeBatch, DisplayName: "Aggregate", Category: "transform",
 		Inputs: main, Outputs: main, RunAlways: true, Idempotent: true,
 		Params: schema(`{"type":"object","properties":{"field":{"type":"string","default":"items"}}}`)}
 }
 
 func (Aggregate) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
 	field := "items"
-	if err := in.ParamInto("field", 0, &field); err != nil {
+	if err := in.NodeParamInto("field", &field); err != nil {
 		return sdk.Permanent(err)
 	}
 	all := make([]any, 0, in.Count("main"))
@@ -170,14 +170,22 @@ func (Aggregate) Execute(_ context.Context, in sdk.Input, out sdk.Output) error 
 type StopAndError struct{}
 
 func (StopAndError) Describe() sdk.Description {
-	return sdk.Description{Type: "core.stopAndError", Version: 1, DisplayName: "Stop and Error", Category: "flow",
+	return sdk.Description{Type: "core.stopAndError", Version: 1, Mode: sdk.ModeBatch, DisplayName: "Stop and Error", Category: "flow",
 		Inputs: main, Outputs: noPorts, Idempotent: true,
 		Params: schema(`{"type":"object","properties":{"message":{"type":"string"}}}`)}
 }
 
 func (StopAndError) Execute(_ context.Context, in sdk.Input, _ sdk.Output) error {
+	// The message is evaluated for the first input item (the item the node
+	// stops on), so it can name it: "order {{ json.id }} is invalid".
 	msg := "workflow stopped"
-	_ = in.ParamInto("message", 0, &msg)
+	if in.Count("main") == 0 {
+		_ = in.NodeParamInto("message", &msg)
+	}
+	for i := range in.Items("main") {
+		_ = in.ParamInto("message", i, &msg)
+		break
+	}
 	return sdk.Permanent(errors.New(msg))
 }
 
@@ -188,14 +196,14 @@ type Wait struct{}
 const maxWait = 60 * time.Second
 
 func (Wait) Describe() sdk.Description {
-	return sdk.Description{Type: "core.wait", Version: 1, DisplayName: "Wait", Category: "flow",
+	return sdk.Description{Type: "core.wait", Version: 1, Mode: sdk.ModeBatch, DisplayName: "Wait", Category: "flow",
 		Inputs: main, Outputs: main, Idempotent: true,
 		Params: schema(`{"type":"object","properties":{"seconds":{"type":"number","minimum":0,"maximum":60}}}`)}
 }
 
 func (Wait) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
 	var secs float64
-	if err := in.ParamInto("seconds", 0, &secs); err != nil {
+	if err := in.NodeParamInto("seconds", &secs); err != nil {
 		return sdk.Permanent(err)
 	}
 	d := time.Duration(secs * float64(time.Second))

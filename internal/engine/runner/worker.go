@@ -187,7 +187,10 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger, s
 	if err != nil {
 		return err
 	}
-	out := &output{ports: map[string][]sdk.Item{}}
+	out := &output{ports: map[string][]sdk.Item{}, inputs: map[string]int{}}
+	for port, items := range in.ports {
+		out.inputs[port] = len(items)
+	}
 
 	// Execute with timeout; heartbeats renew the lease and deliver cancellation.
 	timeout := w.cfg.NodeTimeout
@@ -200,6 +203,9 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger, s
 	cancelled, leaseLost := w.heartbeat(runCtx, cancelRun, c)
 	start := time.Now()
 	execErr := safeExecute(runCtx, impl, in, out)
+	if execErr == nil {
+		execErr = out.err
+	}
 	cancelRun()
 	st.duration = time.Since(start)
 	log.Debug("node executed", "duration", st.duration, "err", execErr)
@@ -219,7 +225,7 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger, s
 	case execErr != nil:
 		if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 			// The node exceeded its timeout: report the cause, allow retries.
-			execErr = sdk.Retryable(context.Cause(runCtx))
+			execErr = sdk.WithCode(sdk.Retryable(context.Cause(runCtx)), "timeout")
 		}
 		return fail(execErr)
 	}
@@ -251,7 +257,7 @@ func (w *Worker) handleError(ctx context.Context, c store.Claim, node *graph.Nod
 		st.outcome = OutcomeRetrying
 		return w.engine.store.RetryNodeRun(ctx, c, time.Now().Add(backoff(r, attempt)), red.bytes(errorJSON(execErr)))
 	}
-	item := sdk.ErrorItem(execErr, nil)
+	item := sdk.RunErrorItem(execErr)
 	switch node.Def.Settings.OnError {
 	case "continue", "errorOutput":
 		port := workflow.PortMain
@@ -431,13 +437,44 @@ func (in *input) Param(name string, i int) (any, bool, error) {
 	}
 	if !v.Dynamic() {
 		r, _ := v.Eval(expression.Env{})
+		return r, true, nil // literals from the definition are already in the value domain
+	}
+	return in.eval(name, v, expression.Env{JSON: in.item(i), Index: i, Vars: in.vars, Execution: in.execution})
+}
+
+// NodeParam evaluates an item-independent parameter: json is empty.
+func (in *input) NodeParam(name string) (any, bool, error) {
+	v, ok := in.params[name]
+	if !ok {
+		return nil, false, nil
+	}
+	if !v.Dynamic() {
+		r, _ := v.Eval(expression.Env{})
 		return r, true, nil
 	}
-	r, err := v.Eval(expression.Env{JSON: in.item(i), Index: i, Vars: in.vars, Execution: in.execution})
+	return in.eval(name, v, expression.Env{Vars: in.vars, Execution: in.execution})
+}
+
+// eval evaluates a dynamic parameter and converts the result into the SDK
+// value domain (numbers as json.Number, dates as RFC 3339 strings), so a
+// node sees the same types for {{ 5 }} and 5 (ADR 0022).
+func (in *input) eval(name string, v expression.Value, env expression.Env) (any, bool, error) {
+	r, err := v.Eval(env)
+	if err == nil {
+		r, err = sdk.Value(r)
+	}
 	if err != nil {
-		return nil, true, sdk.Permanent(fmt.Errorf("parameter %s: %w", name, err))
+		return nil, true, sdk.WithCode(sdk.Permanent(fmt.Errorf("parameter %s: %w", name, err)), "expression")
 	}
 	return r, true, nil
+}
+
+func (in *input) NodeParamInto(name string, dst any) error {
+	v, ok, err := in.NodeParam(name)
+	if err != nil || !ok {
+		return err
+	}
+	return decodeParam(name, v, dst)
 }
 
 // Credential resolves and decrypts the credential of a slot (cached per run)
@@ -507,6 +544,10 @@ func (in *input) ParamInto(name string, i int, dst any) error {
 	if err != nil || !ok {
 		return err
 	}
+	return decodeParam(name, v, dst)
+}
+
+func decodeParam(name string, v, dst any) error {
 	b, err := json.Marshal(v)
 	if err != nil {
 		return err
@@ -525,14 +566,26 @@ func (in *input) Logger() *slog.Logger         { return in.log }
 type output struct {
 	mu       sync.Mutex
 	ports    map[string][]sdk.Item
+	inputs   map[string]int // item count per input port, for lineage checks
 	state    json.RawMessage
 	loopDone bool
+	err      error // first invalid Emit; fails the run
 }
 
+// Emit records an item. Lineage must point at items of this run's inputs;
+// otherwise the run fails, so invalid references are never stored.
 func (o *output) Emit(port string, it sdk.Item) {
 	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, ref := range it.Lineage {
+		if n, ok := o.inputs[ref.Port]; !ok || ref.Index < 0 || ref.Index >= n {
+			if o.err == nil {
+				o.err = sdk.Permanent(fmt.Errorf("node emitted an item with invalid lineage %s[%d] on %q", ref.Port, ref.Index, port))
+			}
+			return
+		}
+	}
 	o.ports[port] = append(o.ports[port], it)
-	o.mu.Unlock()
 }
 func (o *output) SetState(s json.RawMessage) { o.mu.Lock(); o.state = s; o.mu.Unlock() }
 func (o *output) LoopDone()                  { o.mu.Lock(); o.loopDone = true; o.mu.Unlock() }

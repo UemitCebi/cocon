@@ -2,8 +2,8 @@ package core_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
-	"reflect"
 	"testing"
 	"time"
 
@@ -23,6 +23,14 @@ func jsons(items []sdk.Item) []obj {
 	return out
 }
 
+// sameJSON compares by JSON encoding: nodes see numbers as json.Number
+// (the SDK value domain), tests write them as Go literals.
+func sameJSON(a, b any) bool {
+	x, err1 := json.Marshal(a)
+	y, err2 := json.Marshal(b)
+	return err1 == nil && err2 == nil && string(x) == string(y)
+}
+
 func TestAllRegister(t *testing.T) {
 	r := registry.New().Register(core.All()...)
 	if got := len(r.Descriptions()); got != len(core.All()) {
@@ -38,7 +46,7 @@ func TestSet(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []obj{{"a": 1.0, "b": "x"}, {"a": 2.0, "b": "x"}}
-	if !reflect.DeepEqual(jsons(out.Ports["main"]), want) {
+	if !sameJSON(jsons(out.Ports["main"]), want) {
 		t.Errorf("got %v", jsons(out.Ports["main"]))
 	}
 	if l := out.Ports["main"][1].Lineage; len(l) != 1 || l[0].Index != 1 {
@@ -47,7 +55,7 @@ func TestSet(t *testing.T) {
 
 	in.Params["keepOtherFields"] = false
 	out, _ = sdktest.Run(context.Background(), core.Set{}, in)
-	if !reflect.DeepEqual(jsons(out.Ports["main"]), []obj{{"b": "x"}, {"b": "x"}}) {
+	if !sameJSON(jsons(out.Ports["main"]), []obj{{"b": "x"}, {"b": "x"}}) {
 		t.Errorf("keepOtherFields=false: %v", jsons(out.Ports["main"]))
 	}
 }
@@ -56,7 +64,7 @@ func TestMergeAppendsInOrder(t *testing.T) {
 	in := &sdktest.Input{Ports: map[string][]sdk.Item{
 		"input2": sdktest.Items(obj{"n": 3.0}), "input1": sdktest.Items(obj{"n": 1.0}, obj{"n": 2.0})}}
 	out, _ := sdktest.Run(context.Background(), core.Merge{}, in)
-	if !reflect.DeepEqual(jsons(out.Ports["main"]), []obj{{"n": 1.0}, {"n": 2.0}, {"n": 3.0}}) {
+	if !sameJSON(jsons(out.Ports["main"]), []obj{{"n": 1.0}, {"n": 2.0}, {"n": 3.0}}) {
 		t.Errorf("got %v", jsons(out.Ports["main"]))
 	}
 	if l := out.Ports["main"][2].Lineage[0]; l.Port != "input2" || l.Index != 0 {
@@ -71,11 +79,11 @@ func TestSplitOutAndAggregate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(jsons(out.Ports["main"]), []obj{{"tags": "a"}, {"id": 1.0}}) {
+	if !sameJSON(jsons(out.Ports["main"]), []obj{{"tags": "a"}, {"id": 1.0}}) {
 		t.Errorf("split: %v", jsons(out.Ports["main"]))
 	}
 	agg, _ := sdktest.Run(context.Background(), core.Aggregate{}, &sdktest.Input{Ports: map[string][]sdk.Item{"main": out.Ports["main"]}})
-	if !reflect.DeepEqual(jsons(agg.Ports["main"]), []obj{{"items": []any{obj{"tags": "a"}, obj{"id": 1.0}}}}) {
+	if !sameJSON(jsons(agg.Ports["main"]), []obj{{"items": []any{obj{"tags": "a"}, obj{"id": 1.0}}}}) {
 		t.Errorf("aggregate: %v", jsons(agg.Ports["main"]))
 	}
 
@@ -120,7 +128,7 @@ func TestLoopIterations(t *testing.T) {
 	in3 := &sdktest.Input{Ports: map[string][]sdk.Item{"continue": sdktest.Items(obj{"r": "b"})},
 		Params: obj{"batchSize": 2}, Info: sdk.ExecutionInfo{Iteration: 3}, Prev: out2.State}
 	out3, _ := sdktest.Run(ctx, core.Loop{}, in3)
-	if !out3.Done || !reflect.DeepEqual(jsons(out3.Ports["done"]), []obj{{"r": "a"}, {"r": "b"}}) {
+	if !out3.Done || !sameJSON(jsons(out3.Ports["done"]), []obj{{"r": "a"}, {"r": "b"}}) {
 		t.Fatalf("iteration 3: done=%v %v", out3.Done, out3.Ports)
 	}
 
