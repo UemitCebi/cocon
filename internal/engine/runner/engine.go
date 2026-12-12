@@ -93,6 +93,10 @@ type StartRequest struct {
 	// objects (one item each). Empty means one empty item.
 	Input json.RawMessage
 	Mode  string // default "manual"
+	// ExecutionID is the id of the new execution; zero generates one.
+	ExecutionID uuid.UUID
+	// DedupKey deduplicates webhook deliveries (store.DuplicateError).
+	DedupKey string
 }
 
 // ErrInvalidInput reports an unusable trigger payload.
@@ -103,7 +107,10 @@ var ErrTrigger = errors.New("runner: cannot pick the trigger")
 
 // Start validates the request, creates the execution and plans its first runs.
 func (e *Engine) Start(ctx context.Context, r StartRequest) (_ uuid.UUID, err error) {
-	id := uuid.Must(uuid.NewV7())
+	id := r.ExecutionID
+	if id == uuid.Nil {
+		id = uuid.Must(uuid.NewV7())
+	}
 	if r.Mode == "" {
 		r.Mode = "manual"
 	}
@@ -128,7 +135,7 @@ func (e *Engine) Start(ctx context.Context, r StartRequest) (_ uuid.UUID, err er
 	err = e.store.StartExecution(ctx, store.StartParams{
 		ExecutionID: id, TenantID: r.TenantID, WorkflowID: r.WorkflowID, VersionID: r.VersionID, Mode: r.Mode, Vars: vars,
 		TriggerNodeID: trigger.ID, TriggerOutput: store.Output{Port: workflow.PortMain, Items: items, Count: count, Schema: inferSchema(items)},
-		Traceparent: tracing.Traceparent(ctx),
+		Traceparent: tracing.Traceparent(ctx), DedupKey: r.DedupKey,
 	}, e.Plan)
 	if err != nil {
 		return uuid.Nil, err

@@ -29,6 +29,7 @@ Package `cocon.xebi.io/pkg/sdk`.
 - `sdk.go` — package doc (value domain, stability policy), `Item` (`JSON` + engine-managed `Lineage`), `Port`, `Kind`, `Mode`, `Description`, `Node`, `Input`, `Output`, `ExecutionInfo`.
 - `values.go` — `Value` (Go value → value domain), `Int64`, `Float64`.
 - `errors.go` — `Retryable`, `Permanent`, `IsRetryable`, `WithCode`, `ErrorCode`.
+- `respond.go` — `Response`, the optional `Responder` interface on `Output`, `Respond(out, r)` (`ErrUnsupported` when the engine cannot answer requests). Optional engine features are interfaces reached through helpers, so `Input` and `Output` keep their method sets ([ADR 0023](../../decisions/0023-triggers-and-durable-waits.md)). `sdktest.Output` records the last response.
 - `peritem.go` — `PerItem`, `PerItemRoute` (route whole items to ports), `ErrorItem`, `RunErrorItem`.
 - `json.go` — `DecodeJSON` (numbers stay exact).
 - `credential.go` — `CredentialType`/`CredentialField` (validation, secret values), `CredentialSlot`, `Credential` (`String`, `Decode`; never prints its data), `ErrNoCredential`.

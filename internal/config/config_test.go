@@ -79,3 +79,22 @@ func TestLeaseAndSweepInterval(t *testing.T) {
 		t.Error("lease below the minimum must be rejected")
 	}
 }
+
+func TestWebhookSettings(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"COCON_DATABASE_URL": "postgres://app@db/cocon"}))
+	if err != nil || cfg.PublicURL != "http://localhost:8080" || cfg.WebhookMaxBody != 1<<20 || cfg.WebhookRateLimit != 600 || cfg.WebhookResponseTimeout != 30*time.Second {
+		t.Fatalf("defaults: %+v %v", cfg, err)
+	}
+	cfg, err = Load(env(map[string]string{"COCON_DATABASE_URL": "postgres://app@db/cocon", "COCON_PUBLIC_URL": "https://flows.example.com/",
+		"COCON_WEBHOOK_MAX_BODY": "4096", "COCON_WEBHOOK_RATE_LIMIT": "5", "COCON_WEBHOOK_RESPONSE_TIMEOUT": "2s"}))
+	if err != nil || cfg.PublicURL != "https://flows.example.com" || cfg.WebhookMaxBody != 4096 || cfg.WebhookRateLimit != 5 || cfg.WebhookResponseTimeout != 2*time.Second {
+		t.Fatalf("set: %+v %v", cfg, err)
+	}
+	_, err = Load(env(map[string]string{"COCON_DATABASE_URL": "postgres://app@db/cocon", "COCON_PUBLIC_URL": "flows.example.com",
+		"COCON_WEBHOOK_MAX_BODY": "10", "COCON_WEBHOOK_RATE_LIMIT": "0", "COCON_WEBHOOK_RESPONSE_TIMEOUT": "1ms"}))
+	for _, want := range []string{"COCON_PUBLIC_URL", "COCON_WEBHOOK_MAX_BODY", "COCON_WEBHOOK_RATE_LIMIT", "COCON_WEBHOOK_RESPONSE_TIMEOUT"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error %v does not mention %s", err, want)
+		}
+	}
+}

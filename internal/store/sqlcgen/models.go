@@ -53,6 +53,15 @@ type Execution struct {
 	Traceparent       pgtype.Text        `json:"traceparent"`
 }
 
+type ExecutionResponse struct {
+	ExecutionID uuid.UUID `json:"execution_id"`
+	TenantID    uuid.UUID `json:"tenant_id"`
+	Status      int32     `json:"status"`
+	Headers     []byte    `json:"headers"`
+	Body        []byte    `json:"body"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
 type NodeRun struct {
 	ID           uuid.UUID          `json:"id"`
 	TenantID     uuid.UUID          `json:"tenant_id"`
@@ -133,6 +142,25 @@ type User struct {
 	CreatedAt         time.Time          `json:"created_at"`
 }
 
+type Webhook struct {
+	TenantID      uuid.UUID `json:"tenant_id"`
+	WorkflowID    uuid.UUID `json:"workflow_id"`
+	NodeID        string    `json:"node_id"`
+	Method        string    `json:"method"`
+	Path          string    `json:"path"`
+	GeneratedPath string    `json:"generated_path"`
+	Active        bool      `json:"active"`
+}
+
+type WebhookDelivery struct {
+	TenantID    uuid.UUID `json:"tenant_id"`
+	WorkflowID  uuid.UUID `json:"workflow_id"`
+	NodeID      string    `json:"node_id"`
+	Key         string    `json:"key"`
+	ExecutionID uuid.UUID `json:"execution_id"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
 type Workflow struct {
 	ID                 uuid.UUID          `json:"id"`
 	TenantID           uuid.UUID          `json:"tenant_id"`
@@ -146,6 +174,7 @@ type Workflow struct {
 	DraftUpdatedAt     pgtype.Timestamptz `json:"draft_updated_at"`
 	DraftUpdatedBy     pgtype.UUID        `json:"draft_updated_by"`
 	CreatedBy          pgtype.UUID        `json:"created_by"`
+	Active             bool               `json:"active"`
 }
 
 type WorkflowPublication struct {

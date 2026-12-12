@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -81,7 +82,7 @@ const NotifyChannel = "cocon_node_runs"
 // queued. It reconnects after errors until ctx ends. Signals are coalesced.
 func (s *Store) ListenNodeRuns(ctx context.Context, onError func(error)) <-chan struct{} {
 	ch := make(chan struct{}, 1)
-	signal := func() {
+	signal := func(string) {
 		select {
 		case ch <- struct{}{}:
 		default:
@@ -89,7 +90,7 @@ func (s *Store) ListenNodeRuns(ctx context.Context, onError func(error)) <-chan 
 	}
 	go func() {
 		for ctx.Err() == nil {
-			err := s.listen(ctx, signal)
+			err := s.listen(ctx, NotifyChannel, signal)
 			if ctx.Err() != nil {
 				return
 			}
@@ -104,7 +105,10 @@ func (s *Store) ListenNodeRuns(ctx context.Context, onError func(error)) <-chan 
 	return ch
 }
 
-func (s *Store) listen(ctx context.Context, signal func()) error {
+// listen calls fn with the payload of every notification on channel, and
+// once with "" after connecting (to catch up on anything missed while not
+// listening). It returns when the connection fails or ctx ends.
+func (s *Store) listen(ctx context.Context, channel string, fn func(payload string)) error {
 	// A dedicated connection, not one from the pool: LISTEN holds its
 	// connection forever, and several listeners on a small pool would leave
 	// no connections for claims and commits (deadlock, seen in CI).
@@ -113,14 +117,64 @@ func (s *Store) listen(ctx context.Context, signal func()) error {
 		return fmt.Errorf("store: listen: %w", err)
 	}
 	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
-	if _, err := conn.Exec(ctx, "LISTEN "+NotifyChannel); err != nil {
+	if _, err := conn.Exec(ctx, "LISTEN "+pgx.Identifier{channel}.Sanitize()); err != nil {
 		return fmt.Errorf("store: listen: %w", err)
 	}
-	signal() // catch up on anything queued while not listening
+	fn("")
 	for {
-		if _, err := conn.WaitForNotification(ctx); err != nil {
+		n, err := conn.WaitForNotification(ctx)
+		if err != nil {
 			return fmt.Errorf("store: wait for notification: %w", err)
 		}
-		signal()
+		fn(n.Payload)
+	}
+}
+
+// chanMap holds subscribers per execution id.
+type chanMap struct {
+	mu   sync.Mutex
+	subs map[uuid.UUID]map[chan struct{}]bool
+}
+
+func (m *chanMap) add(id uuid.UUID) (<-chan struct{}, func()) {
+	ch := make(chan struct{}, 1)
+	m.mu.Lock()
+	if m.subs[id] == nil {
+		m.subs[id] = map[chan struct{}]bool{}
+	}
+	m.subs[id][ch] = true
+	m.mu.Unlock()
+	return ch, func() {
+		m.mu.Lock()
+		delete(m.subs[id], ch)
+		if len(m.subs[id]) == 0 {
+			delete(m.subs, id)
+		}
+		m.mu.Unlock()
+	}
+}
+
+func notify(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
+}
+
+func (m *chanMap) signal(id uuid.UUID) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for ch := range m.subs[id] {
+		notify(ch)
+	}
+}
+
+func (m *chanMap) all() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, chs := range m.subs {
+		for ch := range chs {
+			notify(ch)
+		}
 	}
 }

@@ -39,7 +39,16 @@ func TestRoutesMatchContract(t *testing.T) {
 		}
 	}
 	served := slices.Clone(opsRoutes)
+	var hooks []string
 	for _, r := range (&handlers{}).routes() {
+		if r.method == "" { // any method: the webhook endpoint
+			for _, m := range []string{"GET", "POST", "PUT", "PATCH", "DELETE"} {
+				k := m + " " + strings.Replace(r.path, "...}", "}", 1)
+				served = append(served, k)
+				hooks = append(hooks, k)
+			}
+			continue
+		}
 		served = append(served, r.method+" "+r.path)
 	}
 	slices.Sort(contract)
@@ -55,6 +64,7 @@ func TestRoutesMatchContract(t *testing.T) {
 		}
 	}
 	wantPublic := append(slices.Clone(opsRoutes), "POST /v1/auth/login")
+	wantPublic = append(wantPublic, hooks...)
 	slices.Sort(public)
 	slices.Sort(wantPublic)
 	if !slices.Equal(public, wantPublic) {

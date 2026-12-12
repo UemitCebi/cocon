@@ -31,6 +31,9 @@ type handlers struct {
 	engine   *runner.Engine
 	vault    *credential.Vault
 	registry *registry.Registry
+	events   *store.ExecutionEvents // nil: waiting webhook requests poll
+	webhooks WebhookConfig
+	limiter  *rateLimiter
 }
 
 type route struct {
@@ -79,6 +82,10 @@ func (h *handlers) routes() []route {
 		{"DELETE", "/v1/credentials/{id}", h.authed(h.deleteCredential)},
 		{"GET", "/v1/credential-types", h.authed(h.listCredentialTypes)},
 		{"GET", "/v1/node-types", h.authed(h.listNodeTypes)},
+		{"POST", "/v1/workflows/{id}/activate", h.authed(h.activate)},
+		{"POST", "/v1/workflows/{id}/deactivate", h.authed(h.deactivate)},
+		{"GET", "/v1/workflows/{id}/triggers", h.authed(h.listTriggers)},
+		{"", "/v1/hooks/{tenant}/{path...}", http.HandlerFunc(h.hook)},
 	}
 }
 
@@ -145,6 +152,10 @@ func (h *handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, msg = http.StatusConflict, "conflict", err.Error()
 	case errors.Is(err, store.ErrExecutionRunning):
 		status, code, msg = http.StatusConflict, "execution_running", "the execution is still running; cancel it or wait until it has finished"
+	case errors.Is(err, store.ErrTriggerConflict):
+		status, code, msg = http.StatusConflict, "trigger_conflict", err.Error()
+	case errors.Is(err, store.ErrNotPublishedYet):
+		status, code, msg = http.StatusConflict, "not_published", "publish the workflow before activating it"
 	case errors.Is(err, store.ErrExecutionFinished):
 		status, code, msg = http.StatusConflict, "execution_finished", "the execution is not running"
 	case errors.Is(err, store.ErrNotPublished), errors.Is(err, runner.ErrInvalidInput), errors.Is(err, runner.ErrTrigger), errors.Is(err, runner.ErrRetryNode),

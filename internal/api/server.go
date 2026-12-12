@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"go.opentelemetry.io/otel/trace"
@@ -36,6 +37,11 @@ type Deps struct {
 	Registry *registry.Registry
 	// HTTP receives a measurement per request (optional; internal/metrics).
 	HTTP HTTPObserver
+	// Events wakes webhook requests that wait for an answer (optional; they
+	// poll without it). The caller runs it.
+	Events *store.ExecutionEvents
+	// Webhooks configures the webhook endpoint (zero values get defaults).
+	Webhooks WebhookConfig
 }
 
 // HTTPObserver records API requests. route is the matched ServeMux pattern
@@ -66,9 +72,11 @@ func NewHandler(log *slog.Logger, d Deps) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"version": version.Version, "commit": version.Commit})
 	})
 	if d.Auth != nil {
-		h := &handlers{auth: d.Auth, log: log, store: d.Store, engine: d.Engine, vault: d.Vault, registry: d.Registry}
+		wc := d.Webhooks.withDefaults()
+		h := &handlers{auth: d.Auth, log: log, store: d.Store, engine: d.Engine, vault: d.Vault, registry: d.Registry,
+			events: d.Events, webhooks: wc, limiter: newRateLimiter(time.Now)}
 		for _, r := range h.routes() {
-			mux.Handle(r.method+" "+r.path, r.handler)
+			mux.Handle(strings.TrimSpace(r.method+" "+r.path), r.handler)
 		}
 	}
 	return recoverer(log, accessLog(log, d.HTTP, mux))

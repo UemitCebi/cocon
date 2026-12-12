@@ -839,6 +839,133 @@ paths:
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/NodeType" } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+  /v1/workflows/{id}/activate:
+    post:
+      summary: Switch the workflow's triggers on; they fire the live published version (workflow:publish, ADR 0023)
+      operationId: activate
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { $ref: "#/components/responses/Triggers" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/workflows/{id}/deactivate:
+    post:
+      summary: Switch the workflow's triggers off; running executions continue (workflow:publish)
+      operationId: deactivate
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { $ref: "#/components/responses/Triggers" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/workflows/{id}/triggers:
+    get:
+      summary: Trigger registrations of the workflow, with webhook URLs (workflow:read)
+      operationId: listTriggers
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { $ref: "#/components/responses/Triggers" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/hooks/{tenant}/{path}:
+    get:
+      summary: Deliver a request to an active webhook trigger (public; authenticated by the trigger's credential)
+      operationId: hookGet
+      tags: [webhooks]
+      security: []
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string }, description: Tenant slug }
+        - { name: path, in: path, required: true, schema: { type: string }, description: "Webhook path; may contain '/'" }
+      responses:
+        "200": { description: "The workflow's answer (responseMode lastNode or responseNode), or the first execution of a duplicate delivery" }
+        "202": { $ref: "#/components/responses/WebhookAccepted" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { description: "The execution failed (body: executionId and status only)" }
+    post:
+      summary: Deliver a request to an active webhook trigger (public; authenticated by the trigger's credential)
+      operationId: hookPost
+      tags: [webhooks]
+      security: []
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string }, description: Tenant slug }
+        - { name: path, in: path, required: true, schema: { type: string }, description: "Webhook path; may contain '/'" }
+      requestBody:
+        content:
+          "*/*": { schema: {} }
+      responses:
+        "200": { description: "The workflow's answer (responseMode lastNode or responseNode), or the first execution of a duplicate delivery" }
+        "202": { $ref: "#/components/responses/WebhookAccepted" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { description: "The execution failed (body: executionId and status only)" }
+    put:
+      summary: Deliver a request to an active webhook trigger (public; authenticated by the trigger's credential)
+      operationId: hookPut
+      tags: [webhooks]
+      security: []
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string }, description: Tenant slug }
+        - { name: path, in: path, required: true, schema: { type: string }, description: "Webhook path; may contain '/'" }
+      requestBody:
+        content:
+          "*/*": { schema: {} }
+      responses:
+        "200": { description: "The workflow's answer (responseMode lastNode or responseNode), or the first execution of a duplicate delivery" }
+        "202": { $ref: "#/components/responses/WebhookAccepted" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { description: "The execution failed (body: executionId and status only)" }
+    patch:
+      summary: Deliver a request to an active webhook trigger (public; authenticated by the trigger's credential)
+      operationId: hookPatch
+      tags: [webhooks]
+      security: []
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string }, description: Tenant slug }
+        - { name: path, in: path, required: true, schema: { type: string }, description: "Webhook path; may contain '/'" }
+      requestBody:
+        content:
+          "*/*": { schema: {} }
+      responses:
+        "200": { description: "The workflow's answer (responseMode lastNode or responseNode), or the first execution of a duplicate delivery" }
+        "202": { $ref: "#/components/responses/WebhookAccepted" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { description: "The execution failed (body: executionId and status only)" }
+    delete:
+      summary: Deliver a request to an active webhook trigger (public; authenticated by the trigger's credential)
+      operationId: hookDelete
+      tags: [webhooks]
+      security: []
+      parameters:
+        - { name: tenant, in: path, required: true, schema: { type: string }, description: Tenant slug }
+        - { name: path, in: path, required: true, schema: { type: string }, description: "Webhook path; may contain '/'" }
+      requestBody:
+        content:
+          "*/*": { schema: {} }
+      responses:
+        "200": { description: "The workflow's answer (responseMode lastNode or responseNode), or the first execution of a duplicate delivery" }
+        "202": { $ref: "#/components/responses/WebhookAccepted" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "413": { $ref: "#/components/responses/Invalid" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500": { description: "The execution failed (body: executionId and status only)" }
 components:
   securitySchemes:
     bearer:
@@ -886,16 +1013,35 @@ components:
                 properties:
                   issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
     RateLimited:
-      description: Too many failed attempts
+      description: Too many requests (failed logins, or a webhook's rate limit)
       headers:
         Retry-After: { schema: { type: integer } }
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    Triggers:
+      description: Activation state and trigger registrations
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [active, triggers]
+            properties:
+              active: { type: boolean }
+              triggers: { type: array, items: { $ref: "#/components/schemas/Trigger" } }
+    WebhookAccepted:
+      description: Execution started (responseMode immediately, or no answer within the response timeout)
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [executionId]
+            properties:
+              executionId: { type: string, format: uuid }
   schemas:
     Error:
       type: object
       required: [code, message]
       properties:
-        code: { type: string, enum: [invalid, invalid_workflow, unauthenticated, invalid_login, rate_limited, forbidden, not_found, conflict, revision_conflict, execution_running, execution_finished, credentials_unavailable, internal] }
+        code: { type: string, enum: [invalid, invalid_workflow, unauthenticated, invalid_login, rate_limited, forbidden, not_found, conflict, revision_conflict, execution_running, execution_finished, credentials_unavailable, trigger_conflict, not_published, too_large, internal] }
         message: { type: string }
     TenantRole: { type: string, enum: [owner, admin, member] }
     ProjectRole: { type: string, enum: [admin, editor, runner, viewer] }
@@ -967,12 +1113,22 @@ components:
         projectId: { type: string, format: uuid }
         name: { type: string }
         publishedVersionId: { type: string, nullable: true }
+        active: { type: boolean, description: "Active workflows fire their triggers (ADR 0023)" }
         draftRevision: { type: integer }
         draftUpdatedAt: { type: string, format: date-time }
         draft: { $ref: "#/components/schemas/Definition" }
         issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    Trigger:
+      type: object
+      required: [nodeId, type, active]
+      properties:
+        nodeId: { type: string }
+        type: { type: string, enum: [webhook] }
+        method: { type: string }
+        url: { type: string, example: "http://localhost:8080/v1/hooks/acme/orders" }
+        active: { type: boolean }
     PublishResult:
       type: object
       required: [versionId, changed]

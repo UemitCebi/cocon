@@ -57,6 +57,9 @@ type StartParams struct {
 	TriggerNodeID string
 	TriggerOutput Output // what the trigger emits (e.g. the API input payload)
 	Traceparent   string // W3C trace context of the starting span ("" without tracing)
+	// DedupKey deduplicates webhook deliveries per trigger node: a key seen
+	// before returns *DuplicateError and starts nothing.
+	DedupKey string
 }
 
 // StartExecution creates the execution with its succeeded trigger run and
@@ -69,6 +72,20 @@ func (s *Store) StartExecution(ctx context.Context, p StartParams, plan PlanFunc
 		return err
 	}
 	return s.InTenant(ctx, p.TenantID, func(q *sqlcgen.Queries) error {
+		if p.DedupKey != "" {
+			n, err := q.InsertDelivery(ctx, sqlcgen.InsertDeliveryParams{TenantID: p.TenantID, WorkflowID: p.WorkflowID,
+				NodeID: p.TriggerNodeID, Key: p.DedupKey, ExecutionID: p.ExecutionID})
+			if err != nil {
+				return fmt.Errorf("store: insert delivery: %w", err)
+			}
+			if n == 0 {
+				first, err := q.GetDelivery(ctx, sqlcgen.GetDeliveryParams{WorkflowID: p.WorkflowID, NodeID: p.TriggerNodeID, Key: p.DedupKey})
+				if err != nil {
+					return fmt.Errorf("store: load delivery: %w", err)
+				}
+				return &DuplicateError{ExecutionID: first}
+			}
+		}
 		if err := q.InsertExecution(ctx, sqlcgen.InsertExecutionParams{
 			ID: p.ExecutionID, TenantID: p.TenantID, WorkflowID: p.WorkflowID,
 			VersionID: p.VersionID, Mode: p.Mode, Vars: p.Vars, Traceparent: optText(p.Traceparent),
@@ -144,6 +161,9 @@ type Result struct {
 	LoopDone  bool            // Loop nodes: emitted on done
 	State     json.RawMessage // node-private durable state (Loop cursor)
 	Metrics   *RunMetrics     // measurements of the attempt (optional)
+	// Response answers the webhook request that started the execution
+	// (Respond to Webhook); only the first response of an execution is kept.
+	Response *Response
 }
 
 // RunMetrics are the measurements stored with a completed node run
@@ -184,6 +204,16 @@ func (s *Store) CompleteNodeRun(ctx context.Context, c Claim, r Result, plan Pla
 		}
 		if err := insertOutputs(ctx, q, c.TenantID, c.NodeRunID, r.Outputs); err != nil {
 			return err
+		}
+		if r.Response != nil {
+			headers, _ := json.Marshal(r.Response.Headers) // map[string]string: cannot fail
+			if r.Response.Body == nil {
+				r.Response.Body = []byte{}
+			}
+			if err := q.InsertExecutionResponse(ctx, sqlcgen.InsertExecutionResponseParams{ExecutionID: c.ExecutionID, TenantID: c.TenantID,
+				Status: int32(r.Response.Status), Headers: headers, Body: r.Response.Body}); err != nil { //nolint:gosec // 100..599, checked by the node
+				return fmt.Errorf("store: insert response: %w", err)
+			}
 		}
 		return replan(ctx, q, c.ExecutionID, plan)
 	})

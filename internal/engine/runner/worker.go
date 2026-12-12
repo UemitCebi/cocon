@@ -232,6 +232,9 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger, s
 	}
 
 	res := store.Result{LoopDone: out.loopDone, State: out.state, Metrics: m}
+	if r := out.response; r != nil && rc.Execution.Mode == "webhook" {
+		res.Response = &store.Response{Status: r.Status, Headers: r.Headers, Body: in.redact.bytes(r.Body)}
+	}
 	for _, port := range slices.Sorted(maps.Keys(out.ports)) {
 		b, err := json.Marshal(out.ports[port])
 		if err != nil {
@@ -580,7 +583,8 @@ type output struct {
 	inputs   map[string]int // item count per input port, for lineage checks
 	state    json.RawMessage
 	loopDone bool
-	err      error // first invalid Emit; fails the run
+	response *sdk.Response // Respond to Webhook
+	err      error         // first invalid Emit; fails the run
 }
 
 // Emit records an item. Lineage must point at items of this run's inputs;
@@ -600,6 +604,15 @@ func (o *output) Emit(port string, it sdk.Item) {
 }
 func (o *output) SetState(s json.RawMessage) { o.mu.Lock(); o.state = s; o.mu.Unlock() }
 func (o *output) LoopDone()                  { o.mu.Lock(); o.loopDone = true; o.mu.Unlock() }
+
+// Respond implements sdk.Responder; the first response of a run is kept.
+func (o *output) Respond(r sdk.Response) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.response == nil {
+		o.response = &r
+	}
+}
 
 // Sweeper recovers node runs whose worker disappeared.
 type Sweeper struct {

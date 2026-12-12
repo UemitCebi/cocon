@@ -390,6 +390,8 @@ return items.map(i => ({ json: { ...i.json, total: i.json.price * i.json.qty } }
 | `core.aggregate@1` | Batch | Always | ✓ | Items → one item (collect fields / all data). |
 | `core.code@1` | Batch/PerItem | AnyItems | ✓ (pure) | §7.2. *Implemented* ([module](architecture/modules/nodes-codenode.md)). |
 | `core.wait@1` | Batch | AnyItems | ✓ | In-process up to 60 s in slice 1; durable in slice 2. |
+| `core.webhookTrigger@1` | — | — | ✓ | Slice 2a. Started by the API (`/v1/hooks/{tenant}/{path}`), never executed; emits the request as one item ([ADR 0023](decisions/0023-triggers-and-durable-waits.md), [module](architecture/modules/nodes-webhook.md)). |
+| `core.respondToWebhook@1` | Batch | AnyItems | ✓ | Slice 2a. Answers the request of a `webhook` execution once; items pass through. |
 | `core.noop@1` | Batch | AnyItems | ✓ | |
 | `core.stopAndError@1` | Batch | AnyItems | ✓ | Fails execution with a configured message. |
 
@@ -409,6 +411,8 @@ GET    /v1/workflows/{id}/schemas           latest known schema per node/port
 CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engine against the configured Postgres and prints a node-by-node summary.
 
 *Implemented in slice 1* (see the [api module](architecture/modules/api.md) and `api/openapi.yaml`): executions are started and listed under `/v1/workflows/{id}/executions`; node run details live at `/v1/executions/{id}/node-runs/{nodeId}`; drafts (`PUT /v1/workflows/{id}/draft` with `baseRevision`), publish, rollback, versions and publications, credentials, credential types and node types are available. Retry is `POST /v1/executions/{id}/retry` (202 with the new execution). `GET /v1/workflows/{id}/schemas` serves inferred schemas (§6.5).
+
+*Slice 2a* ([ADR 0023](decisions/0023-triggers-and-durable-waits.md)): `POST /v1/workflows/{id}/activate` and `/deactivate`, `GET /v1/workflows/{id}/triggers`, and the public webhook endpoint `/v1/hooks/{tenant}/{path}` (any of GET, POST, PUT, PATCH, DELETE). A webhook starts an execution with mode `webhook` of the version that is published at that moment; publish and rollback of an active workflow resync its webhook registrations in the same transaction.
 
 ---
 

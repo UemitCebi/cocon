@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"cocon.xebi.io/internal/store/sqlcgen"
+	"cocon.xebi.io/internal/trigger"
 	"cocon.xebi.io/internal/workflow"
 )
 
@@ -95,7 +96,10 @@ func (s *Store) SaveDraft(ctx context.Context, tenantID, id uuid.UUID, def *work
 // published pointer to it. It fails with ErrRevisionConflict if the draft
 // changed since the caller compiled it. Publishing the version that is
 // already live changes nothing (changed=false).
-func (s *Store) Publish(ctx context.Context, tenantID, id uuid.UUID, revision int, def *workflow.Definition, message string, author uuid.UUID) (versionID string, changed bool, err error) {
+//
+// regs are the trigger registrations of def; they become live when the
+// workflow is active (ADR 0023).
+func (s *Store) Publish(ctx context.Context, tenantID, id uuid.UUID, revision int, def *workflow.Definition, message string, author uuid.UUID, regs trigger.Set) (versionID string, changed bool, err error) {
 	versionID, content, canonical, err := versionBytes(def)
 	if err != nil {
 		return "", false, err
@@ -117,13 +121,20 @@ func (s *Store) Publish(ctx context.Context, tenantID, id uuid.UUID, revision in
 			return err
 		}
 		changed = true
-		return movePointer(ctx, q, tenantID, id, versionID, "publish", author)
+		if err := movePointer(ctx, q, tenantID, id, versionID, "publish", author); err != nil {
+			return err
+		}
+		if w.Active {
+			return syncTriggers(ctx, q, tenantID, id, regs)
+		}
+		return nil
 	})
 	return versionID, changed, err
 }
 
-// Rollback makes an earlier published version live again.
-func (s *Store) Rollback(ctx context.Context, tenantID, id uuid.UUID, versionID string, actor uuid.UUID) error {
+// Rollback makes an earlier published version live again. regs are the
+// trigger registrations of that version.
+func (s *Store) Rollback(ctx context.Context, tenantID, id uuid.UUID, versionID string, actor uuid.UUID, regs trigger.Set) error {
 	return s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
 		w, err := q.GetWorkflowForUpdate(ctx, id)
 		if err != nil {
@@ -139,7 +150,13 @@ func (s *Store) Rollback(ctx context.Context, tenantID, id uuid.UUID, versionID 
 		if w.PublishedVersionID.String == versionID {
 			return nil
 		}
-		return movePointer(ctx, q, tenantID, id, versionID, "rollback", actor)
+		if err := movePointer(ctx, q, tenantID, id, versionID, "rollback", actor); err != nil {
+			return err
+		}
+		if w.Active {
+			return syncTriggers(ctx, q, tenantID, id, regs)
+		}
+		return nil
 	})
 }
 

@@ -23,7 +23,11 @@ host runs, copy `.env.example` to `.env`; Taskfile loads it.
 | `COCON_WORKER_CONCURRENCY` | no | `16` | Node runs a worker executes in parallel (1–1024). |
 | `COCON_WORKER_LEASE` | no | `30s` | Lease of a claimed node run (300ms–1h). Heartbeats renew it every lease/3, which is also how fast a cancel reaches a running node; a crashed worker's runs are recovered once it expires. |
 | `COCON_SWEEP_INTERVAL` | no | `10s` | How often the scheduler role recovers runs with expired leases (100ms–1h). |
-| `COCON_DATABASE_MAX_CONNS` | no | worker concurrency + 8 | Size of the Postgres connection pool (2–10000). The worker's `LISTEN` uses one extra dedicated connection. |
+| `COCON_DATABASE_MAX_CONNS` | no | worker concurrency + 8 | Size of the Postgres connection pool (2–10000). The worker's and the API's `LISTEN` use one extra dedicated connection each. |
 | `COCON_MASTER_KEY` | no | — | Base64 32-byte key that wraps tenant keys for credentials ([ADR 0018](../decisions/0018-credentials-and-outbound-http.md)). Without it nodes cannot use credentials. Generate with `openssl rand -base64 32`; losing it loses all credentials. The Compose value is a public development key. |
 | `COCON_MASTER_KEY_FILE` | no | — | Path of a file containing the master key (alternative to `COCON_MASTER_KEY`, e.g. a Docker/Kubernetes secret). |
 | `COCON_HTTP_ALLOWED_CIDRS` | no | — | Comma-separated CIDRs/IPs that nodes may reach although they are internal ranges (e.g. `10.20.0.0/16`). Applies to HTTP and Postgres nodes. |
+| `COCON_PUBLIC_URL` | no | `http://localhost:8080` | Externally reachable base URL of the API; used in webhook URLs shown by the API. |
+| `COCON_WEBHOOK_MAX_BODY` | no | `1048576` | Largest webhook request body in bytes (1024 to 256 MiB); larger requests get 413. |
+| `COCON_WEBHOOK_RATE_LIMIT` | no | `600` | Default requests per minute per webhook and API process (a trigger's `rateLimitPerMinute` overrides it); excess gets 429. |
+| `COCON_WEBHOOK_RESPONSE_TIMEOUT` | no | `30s` | How long a webhook in response mode `lastNode` or `responseNode` waits for the answer before it gets 202 with the execution id (100ms–1h). |

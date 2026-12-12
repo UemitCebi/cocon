@@ -38,7 +38,9 @@ Package `cocon.xebi.io/internal/nodes/core`.
 | `core.filter@1` | `condition` (boolean) | Outputs `main`, `discarded`; `continue` errors go to `discarded`. |
 | `core.switch@1` | `rules` `[{output, condition}]`, `allMatching` (false) | One output per rule (names are literals) plus `fallback`; first match wins unless `allMatching`. |
 | `core.stopAndError@1` | `message` | Fails permanently. |
-| `core.wait@1` | `seconds` (≤ 60) | In-process; durable waits come in slice 2. |
+| `core.wait@1` | `seconds` (≤ 60) | In-process; durable waits come in slice 2a. |
+
+The webhook trigger and Respond to Webhook node live in [nodes/webhook](nodes-webhook.md).
 
 All core nodes are idempotent.
 

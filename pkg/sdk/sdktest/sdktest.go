@@ -98,6 +98,8 @@ type Output struct {
 	Ports map[string][]sdk.Item
 	State json.RawMessage
 	Done  bool // LoopDone was called
+	// Response is the last sdk.Respond call (nil if none).
+	Response *sdk.Response
 }
 
 func (o *Output) Emit(port string, it sdk.Item) {
@@ -108,6 +110,9 @@ func (o *Output) Emit(port string, it sdk.Item) {
 }
 func (o *Output) SetState(s json.RawMessage) { o.State = s }
 func (o *Output) LoopDone()                  { o.Done = true }
+
+// Respond implements sdk.Responder.
+func (o *Output) Respond(r sdk.Response) { o.Response = &r }
 
 // Run executes a node against in and returns what it emitted.
 func Run(ctx context.Context, n sdk.Node, in *Input) (*Output, error) {

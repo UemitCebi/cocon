@@ -19,8 +19,8 @@ role and the sweeper in the `scheduler` role (`all` runs both).
 
 Package `cocon.xebi.io/internal/engine/runner`.
 
-- `engine.go` — `Engine` (`New`, `Graph` cache keyed by the stored version id, never a recomputed hash, `Plan`, `Start`, `Cancel`, `Retry`), trigger selection and input → items, `Downstream` (a node and everything reachable from it, loop bodies included).
-- `worker.go` — `Worker`, `WorkerConfig`, heartbeat, retry/backoff, `onError`, `Sweeper`, the `sdk.Input`/`sdk.Output` adapters.
+- `engine.go` — `Engine` (`New`, `Graph` cache keyed by the stored version id, never a recomputed hash, `Plan`, `Start` (`StartRequest.ExecutionID` presets the id so a caller can subscribe to its events first; `DedupKey` for webhooks), `Cancel`, `Retry`), trigger selection and input → items, `Downstream` (a node and everything reachable from it, loop bodies included).
+- `worker.go` — `Worker`, `WorkerConfig`, heartbeat, retry/backoff, `onError`, `Sweeper`, the `sdk.Input`/`sdk.Output` adapters. The output implements `sdk.Responder`: the first response of a run is committed with it, only in `webhook` executions, with secrets redacted from the body.
 - `schemas.go` — `inferSchema`: JSON Schema of every stored output and of the trigger's input ([schema](schema.md)); failures only skip the schema.
 - `spans.go` — OpenTelemetry spans: `execution.start` (Start, Retry; its context is stored as the execution's traceparent) and one `node <type>` span per attempt, child of the stored context ([tracing](tracing.md)).
 - `observer.go` — `Observer` (`Claimed`, `NodeRun`, `LeaseExpired`), the `Outcome*` constants, `Engine.SetObserver` (no-op by default; `internal/metrics` implements it).

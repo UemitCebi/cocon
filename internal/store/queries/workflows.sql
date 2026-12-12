@@ -10,7 +10,7 @@ SELECT * FROM workflows WHERE id = $1;
 SELECT * FROM workflows WHERE id = $1 FOR UPDATE;
 
 -- name: ListWorkflows :many
-SELECT id, tenant_id, project_id, name, published_version_id, draft_revision, draft_updated_at, created_at, updated_at
+SELECT id, tenant_id, project_id, name, published_version_id, active, draft_revision, draft_updated_at, created_at, updated_at
 FROM workflows WHERE project_id = $1 ORDER BY name, id;
 
 -- name: UpdateDraft :execrows

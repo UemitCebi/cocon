@@ -74,10 +74,10 @@ func (s *Store) InTenant(ctx context.Context, tenantID uuid.UUID, fn func(q *sql
 	if tenantID == uuid.Nil {
 		return errors.New("store: InTenant requires a tenant id")
 	}
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "SELECT set_config('app.tenant_id', $1, true)", tenantID.String()); err != nil {
-			return fmt.Errorf("store: set tenant: %w", err)
-		}
+	// The tenant is set by the BEGIN statement itself (one round trip
+	// instead of two). The value is a formatted UUID, so it cannot inject SQL.
+	opts := pgx.TxOptions{BeginQuery: "BEGIN; SELECT set_config('app.tenant_id', '" + tenantID.String() + "', true)"}
+	return pgx.BeginTxFunc(ctx, s.pool, opts, func(tx pgx.Tx) error {
 		return fn(sqlcgen.New(tx))
 	})
 }
@@ -88,11 +88,11 @@ var ErrSchemaOutdated = errors.New("store: database schema is out of date (run `
 // requiredFunctions are the newest database objects the code calls; their
 // presence shows that the schema is new enough. Update with each migration
 // that changes a function signature.
-var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid)", "authenticate_token(bytea)", "queue_stats()"}
+var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid)", "authenticate_token(bytea)", "queue_stats()", "resolve_webhook(text, text, text)"}
 
 // requiredColumns ("table.column") are the newest columns the queries use, for
 // migrations that add columns only.
-var requiredColumns = []string{"executions.traceparent", "node_run_outputs.schema", "workflow_versions.content"}
+var requiredColumns = []string{"executions.traceparent", "node_run_outputs.schema", "workflow_versions.content", "workflows.active"}
 
 // CheckSchema returns ErrSchemaOutdated when migrations are missing, so
 // processes fail at startup instead of logging errors on every claim.
