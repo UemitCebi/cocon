@@ -13,6 +13,7 @@ task test                 # all tests incl. integration (needs Docker), with -ra
 task test:unit            # unit tests only (-short)
 task test:chaos           # chaos tests: real processes killed/paused mid-run (needs Docker)
 task test:golden:update   # regenerate golden workflow results, then review the diff
+task bench                # engine benchmarks; compare with docs/reference/benchmarks.md
 go test ./internal/store -run TestTenantIsolation -v   # a single test
 ```
 

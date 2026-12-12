@@ -74,6 +74,7 @@ humans can use the map below.
 
 ### Reference — factual surface (config, env, API)
 
+- [Engine benchmarks](reference/benchmarks.md) — How to run the engine benchmarks (node overhead, claim throughput with N workers) and the recorded baseline with its bottlenecks.
 - [Configuration reference](reference/configuration.md) — Every configuration option, its default, and its effect.
 - [Environment variables](reference/environment.md) — Environment variables the project reads, and what they do.
 

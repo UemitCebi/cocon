@@ -425,7 +425,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 - **Chaos tests:** kill a worker mid-node (idempotent and non-idempotent), lease expiry, concurrent commits on Merge. *Implemented in `test/chaos` (real processes, SIGKILL/SIGSTOP; `task test:chaos`, own CI job).*
 - **RLS tests:** every repository query run as tenant A against tenant B data must return nothing.
 - **Sandbox tests:** memory bomb, infinite loop, prototype tricks → bounded failure.
-- **Benchmarks:** engine overhead per node, claim throughput with N workers.
+- **Benchmarks:** engine overhead per node, claim throughput with N workers. *Implemented: `task bench`, baseline and findings in [benchmarks](reference/benchmarks.md).*
 
 ---
 
@@ -440,7 +440,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 8. Postgres node. *(done; batch mode, transactions across items and output schemas later)*
 9. Code node. *(done; `require`/`fetch` host functions and binary data later)*
 10. API + CLI, retry-from-node, cancellation. *(done: 10a `cocon run`, 10b auth/users/tokens/projects/members ([ADR 0019](decisions/0019-authentication-and-authorization.md)), 10c workflows/drafts/publish/rollback, executions and credentials API, 10d retry-from-node)*
-11. Observability, benchmarks, chaos tests. *(11a logs and metrics, 11b traces, 11c chaos and golden tests done; next: 11d benchmarks)*
+11. Observability, benchmarks, chaos tests. *(done: 11a logs and metrics, 11b traces, 11c chaos and golden tests, 11d benchmarks)*
 
 ---
 

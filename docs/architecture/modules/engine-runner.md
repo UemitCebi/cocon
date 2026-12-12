@@ -25,6 +25,7 @@ Package `cocon.xebi.io/internal/engine/runner`.
 - `observer.go` — `Observer` (`Claimed`, `NodeRun`, `LeaseExpired`), the `Outcome*` constants, `Engine.SetObserver` (no-op by default; `internal/metrics` implements it).
 - `items.go` — item decoding with exact numbers.
 - `runner_test.go` — end-to-end tests against Postgres (testcontainers): loop/split/aggregate, retry, permanent errors, `errorOutput`, timeout, panic, cancel, crash recovery, 30 concurrent executions on 4 workers sharing a 4-connection pool (regression test for listener starvation), retry from a node, run metrics and observer outcomes, tracing.
+- `bench_test.go` — `BenchmarkNodeOverhead`, `BenchmarkClaimThroughput` (`task bench`, [benchmarks](../../reference/benchmarks.md)).
 - `golden_test.go` — golden workflow tests over `testdata/golden` (`-update` regenerates). Process-level crash tests live in `test/chaos`.
 
 ## Interfaces / contracts
