@@ -11,6 +11,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type ApiToken struct {
+	ID         uuid.UUID          `json:"id"`
+	TenantID   uuid.UUID          `json:"tenant_id"`
+	UserID     uuid.UUID          `json:"user_id"`
+	Kind       string             `json:"kind"`
+	Name       string             `json:"name"`
+	TokenHash  []byte             `json:"token_hash"`
+	CreatedAt  time.Time          `json:"created_at"`
+	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
+	LastUsedAt pgtype.Timestamptz `json:"last_used_at"`
+	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
+}
+
 type Credential struct {
 	ID          uuid.UUID `json:"id"`
 	TenantID    uuid.UUID `json:"tenant_id"`
@@ -81,6 +94,14 @@ type Project struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+type ProjectMember struct {
+	TenantID  uuid.UUID `json:"tenant_id"`
+	ProjectID uuid.UUID `json:"project_id"`
+	UserID    uuid.UUID `json:"user_id"`
+	Role      string    `json:"role"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
 type Tenant struct {
 	ID                 uuid.UUID   `json:"id"`
 	Slug               string      `json:"slug"`
@@ -95,6 +116,18 @@ type TenantKey struct {
 	WrappedKey  []byte    `json:"wrapped_key"`
 	MasterKeyID string    `json:"master_key_id"`
 	CreatedAt   time.Time `json:"created_at"`
+}
+
+type User struct {
+	ID                uuid.UUID          `json:"id"`
+	TenantID          uuid.UUID          `json:"tenant_id"`
+	Email             string             `json:"email"`
+	DisplayName       string             `json:"display_name"`
+	PasswordHash      pgtype.Text        `json:"password_hash"`
+	TenantRole        string             `json:"tenant_role"`
+	DisabledAt        pgtype.Timestamptz `json:"disabled_at"`
+	PasswordChangedAt pgtype.Timestamptz `json:"password_changed_at"`
+	CreatedAt         time.Time          `json:"created_at"`
 }
 
 type Workflow struct {

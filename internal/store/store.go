@@ -87,7 +87,7 @@ var ErrSchemaOutdated = errors.New("store: database schema is out of date (run `
 // requiredFunctions are the newest database objects the code calls; their
 // presence shows that the schema is new enough. Update with each migration
 // that changes a function signature.
-var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid)"}
+var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid)", "authenticate_token(bytea)"}
 
 // CheckSchema returns ErrSchemaOutdated when migrations are missing, so
 // processes fail at startup instead of logging errors on every claim.
@@ -102,4 +102,22 @@ func (s *Store) CheckSchema(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// UnprotectedTenantTables lists tables with a tenant_id column that lack
+// enabled and forced row-level security. It must be empty; tests check it so
+// a migration cannot add a tenant-scoped table without RLS (ADR 0004).
+func (s *Store) UnprotectedTenantTables(ctx context.Context) ([]string, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT c.relname::text
+		FROM pg_class c
+		JOIN pg_namespace n ON n.oid = c.relnamespace
+		WHERE n.nspname = 'public' AND c.relkind = 'r'
+		  AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped)
+		  AND NOT (c.relrowsecurity AND c.relforcerowsecurity)
+		ORDER BY 1`)
+	if err != nil {
+		return nil, fmt.Errorf("store: list tables: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
