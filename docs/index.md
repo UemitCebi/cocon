@@ -37,6 +37,7 @@ humans can use the map below.
 - [nodes/pgnode module](architecture/modules/nodes-pgnode.md) — Postgres node (postgres.query@1) — parameterized queries, insert/update/upsert, exact value conversion — and the postgres credential type.
 - [sdk package](architecture/modules/sdk.md) — Public node SDK (pkg/sdk) — the Node interface, items, input/output, error classification, per-item helper and test doubles.
 - [store module](architecture/modules/store.md) — Postgres access — tenant-scoped transactions with RLS, migrations, workflows/versions, executions and the node run queue.
+- [tracing module](architecture/modules/tracing.md) — OpenTelemetry tracing — OTLP/HTTP exporter set up from OTEL_* variables, W3C traceparent stored on executions so node spans on any worker join the execution's trace.
 - [workflow module](architecture/modules/workflow.md) — Workflow definition format — strict parsing, canonical encoding, content-addressed version IDs, structural validation.
 - [Architecture Overview](architecture/overview.md) — High-level shape of the system — components and how they interact.
 

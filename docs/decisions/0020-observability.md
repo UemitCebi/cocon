@@ -38,12 +38,20 @@ unbounded label values.
 - Per-run measurements (items in/out, output bytes, duration of the last
   attempt) are stored in `node_runs.metrics` and shown in node run summaries.
 
-**Traces** (implemented in a follow-up)
+**Traces**
 - OpenTelemetry with the OTLP exporter, enabled only when
   `OTEL_EXPORTER_OTLP_ENDPOINT` is set.
 - The trace context is stored on the execution row (`traceparent`), so spans
   of one execution join one trace although its nodes run on different workers
-  and at different times. One span per node attempt; HTTP spans via `otelhttp`.
+  and at different times. The span that creates the execution
+  (`execution.start`, a child of the API request) is stored; one span per node
+  attempt (`node <type>`) is its child; HTTP spans via `otelhttp`, renamed to
+  the route pattern. Span attributes carry IDs, node type, outcome and item
+  counts — never item data or parameters.
+- Outbound node requests are not instrumented and carry no trace headers:
+  trace IDs are not leaked to third-party services.
+- Only OTLP over HTTP/protobuf (no gRPC dependency); the standard `OTEL_*`
+  variables configure endpoint, headers, sampling and resource.
 
 **Logs**
 - `slog` (JSON by default) with `tenant_id`, `execution_id`, `node_id` and

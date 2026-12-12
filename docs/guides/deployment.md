@@ -39,3 +39,8 @@ tenant IDs: keep it on an internal network. Useful signals
 - `cocon_lease_expiries_total`: workers crashed or were killed mid-run.
 - `rate(cocon_node_run_duration_seconds_count{outcome="failed"}[5m])` by `node_type`: failing integrations.
 - `cocon_queue_stats_up == 0`: the queue statistics query fails.
+
+Traces: set `OTEL_EXPORTER_OTLP_ENDPOINT` to an OTLP/HTTP collector (port
+4318). One execution is one trace (API request → `execution.start` → a span
+per node attempt), even when its nodes run on different workers; access and
+worker logs carry the `trace_id`.

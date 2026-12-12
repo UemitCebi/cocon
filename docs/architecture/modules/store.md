@@ -22,7 +22,7 @@ the embedded goose migrations and the sqlc-generated query layer. It does
 Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store/sqlcgen`.
 
 
-- `store.go` — `Open`, `Store.InTenant` (sets `app.tenant_id` for the transaction), `Store.Admin` (no tenant, for installation-level tables), `CheckSchema` (fails with `ErrSchemaOutdated` when a required function is missing; update `requiredFunctions` when a migration adds or changes one), `UnprotectedTenantTables` (tables with `tenant_id` lacking forced RLS; a test requires it to be empty).
+- `store.go` — `Open`, `Store.InTenant` (sets `app.tenant_id` for the transaction), `Store.Admin` (no tenant, for installation-level tables), `CheckSchema` (fails with `ErrSchemaOutdated` when a required function or column is missing; update `requiredFunctions` / `requiredColumns` with each migration), `UnprotectedTenantTables` (tables with `tenant_id` lacking forced RLS; a test requires it to be empty).
 - `auth.go` — `AuthenticateToken` (calls `authenticate_token`, hand-written like the queue functions).
 - `workflows.go` — `CreateWorkflow`, `SaveVersion` (content-addressed, idempotent), `LoadDefinition`, `SetTenantCap`, read helpers.
 - `drafts.go` — `CreateWorkflowDraft`, `Workflow`, `Workflows`, `SaveDraft` (revision check, `ErrRevisionConflict`), `Publish` (locks the workflow, checks the compiled revision, no-op when already live), `Rollback` (only to `published` versions, `ErrNotPublished`), `Versions`, `Version`, `Publications`, `Executions` (cursor by ID), `NodeRunByKey`, `ErrNotFound`.
@@ -31,6 +31,7 @@ Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store
 - `worker.go` — what a worker needs per claim: `LoadRunContext` (run, execution, input refs, previous loop iteration's state), `LoadOutputItems` (follows `output_source`), `ListenNodeRuns` (reconnecting `LISTEN cocon_node_runs`, coalesced wake-ups).
 - `storetest/` — test helpers: `Setup` starts Postgres 18 in a container, creates the roles, migrates as `cocon_owner` and connects as `cocon_app`; `Tenant`, `Project`, `WithUser`.
 - Migration `00007_observability.sql` — `node_runs.metrics` (per-run measurements, `Result.Metrics` / `RunMetrics`, shown in `NodeRunSummary.Metrics` and kept by retries) and `queue_stats()` (`SECURITY DEFINER`, owned by `cocon_queue`; counts per tenant across RLS for `Store.QueueStats`, the metrics endpoint).
+- Migration `00008_traceparent.sql` — `executions.traceparent` (W3C trace context of the starting span; `StartParams.Traceparent`, `RetryParams.Traceparent`).
 - `migrate.go` — `Migrator` over embedded `migrations/*.sql` (goose provider API).
 - Migration `00003_credentials.sql` — `tenant_keys` (one per tenant, wrapped by the master key) and `credentials` (sealed data, unique name per project), both with forced RLS ([ADR 0018](../../decisions/0018-credentials-and-outbound-http.md)).
 - Migration `00006_drafts.sql` — workflow drafts (`draft`, `draft_revision`, `draft_updated_*`, `created_by`), `workflow_versions.author_id`, `workflow_publications` (append-only publish/rollback history, forced RLS), index for execution listings. `InsertWorkflowVersion` promotes an existing `draft_snapshot` to `published` when the same content is published.
