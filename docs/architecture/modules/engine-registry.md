@@ -21,5 +21,5 @@ so lookups need no locking.
 ## Interfaces / contracts
 
 - `Register` panics on duplicate or invalid types: that is a programming error found at startup, not a runtime condition.
-- `Lookup` implements `workflow.TypeResolver` (ports, kind, `RunAlways`, `Idempotent`), so validation and graph compilation use the same source of truth as execution.
+- `Lookup` implements `workflow.TypeResolver` (ports, kind, `RunAlways`, `Idempotent`; `OutputsFor` for nodes implementing `sdk.DynamicOutputs`), so validation and graph compilation use the same source of truth as execution.
 - Several versions of one type can coexist (`core.set@1`, `core.set@2`).

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/UemitCebi/cocon/internal/engine/graph"
+	"github.com/UemitCebi/cocon/internal/expression"
 	"github.com/UemitCebi/cocon/internal/store"
 	"github.com/UemitCebi/cocon/internal/workflow"
 	"github.com/UemitCebi/cocon/pkg/sdk"
@@ -146,7 +147,7 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger) e
 		return fmt.Errorf("runner: node type %s not installed", node.Type)
 	}
 
-	in, err := w.buildInput(ctx, c, rc, node, log)
+	in, err := w.buildInput(ctx, c, rc, node, impl, log)
 	if err != nil {
 		return err
 	}
@@ -276,8 +277,20 @@ func safeExecute(ctx context.Context, n sdk.Node, in sdk.Input, out sdk.Output) 
 	return n.Execute(ctx, in, out)
 }
 
-func (w *Worker) buildInput(ctx context.Context, c store.Claim, rc store.RunContext, node *graph.Node, log *slog.Logger) (*input, error) {
-	in := &input{ports: map[string][]sdk.Item{}, params: node.Def.Params, state: rc.PrevState, log: log,
+func (w *Worker) buildInput(ctx context.Context, c store.Claim, rc store.RunContext, node *graph.Node, impl sdk.Node, log *slog.Logger) (*input, error) {
+	var vars map[string]any
+	if len(rc.Execution.Vars) > 0 {
+		if err := sdk.DecodeJSON(rc.Execution.Vars, &vars); err != nil {
+			return nil, fmt.Errorf("runner: decode vars: %w", err)
+		}
+	}
+	in := &input{ports: map[string][]sdk.Item{}, params: node.Params, state: rc.PrevState, log: log,
+		itemPort: firstInput(impl),
+		vars:     expression.Normalize(vars).(map[string]any),
+		execution: map[string]any{
+			"id": c.ExecutionID.String(), "mode": rc.Execution.Mode, "startedAt": rc.Execution.CreatedAt,
+			"workflowId": rc.Execution.WorkflowID.String(), "versionId": rc.Execution.VersionID,
+		},
 		info: sdk.ExecutionInfo{
 			ExecutionID: c.ExecutionID.String(), NodeID: node.ID, NodeName: node.Name, Scope: rc.Run.Scope,
 			Iteration: int(rc.Run.Iteration), Attempt: int(rc.Run.Attempt), OnError: node.Def.Settings.OnError,
@@ -307,13 +320,26 @@ func errorJSON(err error) json.RawMessage {
 	return b
 }
 
+// firstInput is the port whose items Param's item index refers to.
+func firstInput(n sdk.Node) string {
+	if in := n.Describe().Inputs; len(in) > 0 {
+		return in[0].Name
+	}
+	return workflow.PortMain
+}
+
 // input implements sdk.Input for a run.
 type input struct {
-	ports  map[string][]sdk.Item
-	params map[string]any
-	info   sdk.ExecutionInfo
-	state  json.RawMessage
-	log    *slog.Logger
+	ports     map[string][]sdk.Item
+	params    map[string]expression.Value
+	itemPort  string           // item indexes in Param refer to this input port
+	vars      map[string]any   // normalized execution variables
+	execution map[string]any   // execution context for expressions
+	itemMu    sync.Mutex       // Param may be called concurrently
+	itemJSON  []map[string]any // normalized item JSON per index, filled lazily
+	info      sdk.ExecutionInfo
+	state     json.RawMessage
+	log       *slog.Logger
 }
 
 func (in *input) Items(port string) iter.Seq2[int, sdk.Item] {
@@ -328,10 +354,43 @@ func (in *input) Items(port string) iter.Seq2[int, sdk.Item] {
 
 func (in *input) Count(port string) int { return len(in.ports[port]) }
 
-// Param returns the literal parameter; expression evaluation plugs in here.
-func (in *input) Param(name string, _ int) (any, bool, error) {
+// Param evaluates a parameter for item i of the node's first input port.
+// Expression errors are permanent: re-running would fail the same way.
+func (in *input) Param(name string, i int) (any, bool, error) {
 	v, ok := in.params[name]
-	return v, ok, nil
+	if !ok {
+		return nil, false, nil
+	}
+	if !v.Dynamic() {
+		r, _ := v.Eval(expression.Env{})
+		return r, true, nil
+	}
+	r, err := v.Eval(expression.Env{JSON: in.item(i), Index: i, Vars: in.vars, Execution: in.execution})
+	if err != nil {
+		return nil, true, sdk.Permanent(fmt.Errorf("parameter %s: %w", name, err))
+	}
+	return r, true, nil
+}
+
+// item returns the normalized JSON of item i (empty if there is none).
+func (in *input) item(i int) map[string]any {
+	items := in.ports[in.itemPort]
+	if i < 0 || i >= len(items) {
+		return map[string]any{}
+	}
+	in.itemMu.Lock()
+	defer in.itemMu.Unlock()
+	if in.itemJSON == nil {
+		in.itemJSON = make([]map[string]any, len(items))
+	}
+	if in.itemJSON[i] == nil {
+		m, _ := expression.Normalize(items[i].JSON).(map[string]any)
+		if m == nil {
+			m = map[string]any{}
+		}
+		in.itemJSON[i] = m
+	}
+	return in.itemJSON[i]
 }
 
 func (in *input) ParamInto(name string, i int, dst any) error {
@@ -343,7 +402,7 @@ func (in *input) ParamInto(name string, i int, dst any) error {
 	if err != nil {
 		return err
 	}
-	if err := json.Unmarshal(b, dst); err != nil {
+	if err := sdk.DecodeJSON(b, dst); err != nil {
 		return fmt.Errorf("parameter %s: %w", name, err)
 	}
 	return nil

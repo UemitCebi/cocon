@@ -2,10 +2,13 @@ package workflow
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/UemitCebi/cocon/internal/expression"
 )
 
 // Severity of a validation issue. Errors block publishing and running;
@@ -75,6 +78,7 @@ const (
 	CodeLoopBody          = "loop_body"
 	CodeUnreachable       = "unreachable"
 	CodeUnusedErrorOutput = "unused_error_output"
+	CodeExpression        = "expression"
 )
 
 var nodeIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -128,6 +132,32 @@ func (v *validator) workflowSettings(s Settings) {
 		v.add(SeverityError, CodeInvalidValue, "settings.saveData", "must be all, errorsOnly or none")
 	}
 	v.duration("settings.timeout", s.Timeout, maxNodeTimeout)
+	for _, k := range slices.Sorted(maps.Keys(s.Vars)) {
+		if containsExpression(s.Vars[k]) {
+			v.add(SeverityError, CodeInvalidValue, "settings.vars."+k, "variables are static values; expressions are not supported here yet")
+		}
+	}
+}
+
+// containsExpression reports whether a parameter value contains {{ … }}.
+func containsExpression(val any) bool {
+	switch t := val.(type) {
+	case string:
+		return expression.HasExpression(t)
+	case map[string]any:
+		for _, x := range t {
+			if containsExpression(x) {
+				return true
+			}
+		}
+	case []any:
+		for _, x := range t {
+			if containsExpression(x) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // nodes validates every node and returns the resolved type info per node ID
@@ -189,6 +219,18 @@ func (v *validator) nodes(nodes []Node) map[string]TypeInfo {
 		}
 		if info.Kind == KindTrigger {
 			triggers++
+		}
+		for _, name := range slices.Sorted(maps.Keys(n.Params)) {
+			if err := expression.Check(n.Params[name]); err != nil {
+				v.add(SeverityError, CodeExpression, fmt.Sprintf("%s.params.%s", p, name), "%v", err)
+			}
+		}
+		if info.OutputsFor != nil {
+			outs, err := info.OutputsFor(n.Params)
+			if err != nil {
+				v.add(SeverityError, CodeInvalidValue, p+".params", "%v", err)
+			}
+			info.Outputs = outs
 		}
 		v.nodeSettings(p+".settings", n.Settings, info)
 		if uniqueID {

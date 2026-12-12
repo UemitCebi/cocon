@@ -14,7 +14,7 @@ import (
 
 // All returns every core node type.
 func All() []sdk.Node {
-	return []sdk.Node{ManualTrigger{}, NoOp{}, Set{}, Merge{}, Loop{}, SplitOut{}, Aggregate{}, StopAndError{}, Wait{}}
+	return []sdk.Node{ManualTrigger{}, NoOp{}, Set{}, Merge{}, Loop{}, SplitOut{}, Aggregate{}, StopAndError{}, Wait{}, If{}, Filter{}, Switch{}}
 }
 
 var (

@@ -21,7 +21,7 @@ HTTP. Graph-level rules (cycles, loops, reachability) live in
 Package `github.com/UemitCebi/cocon/internal/workflow`.
 
 - `definition.go` — `Definition`, `Node`, `Connection`, settings; `Parse`, `Canonical`, `VersionID`.
-- `types.go` — `TypeRef` (`http.request@1`), `TypeInfo` (kind, port names, `RunAlways` run policy, `Idempotent`), `TypeResolver`, `StaticTypes`; well-known port names.
+- `types.go` — `TypeRef` (`http.request@1`), `TypeInfo` (kind, port names, `OutputsFor` for parameter-dependent outputs, `RunAlways` run policy, `Idempotent`), `TypeResolver`, `StaticTypes`; well-known port names.
 - `validate.go` — `Validate` → `Issues` (severity, code, path, message), `ValidationError`.
 - `workflowtest/` — node type fixtures and a compact `Def(nodes, edges...)` builder for tests.
 
@@ -31,8 +31,10 @@ Package `github.com/UemitCebi/cocon/internal/workflow`.
 - `VersionID` = `"sha256:" + hex(sha256(Canonical()))`; independent of whitespace and key order; includes the `ui` section.
 - Issue paths are JSON-path-like (`nodes[2].settings.retry.maxAttempts`) so a UI can highlight fields. Errors block publish/run; warnings do not.
 - Structural rules: required/unique node IDs (`[A-Za-z0-9_-]{1,64}`) and names (names are referenced from expressions), installed node types, at least one trigger, valid settings (`onError`, retry 1–10 attempts, durations ≤ 24h, IANA time zone, `saveData`), existing nodes/ports in connections, no duplicate connections or self-loops. The `error` output port exists only with `onError: errorOutput` (warning if unconnected).
+- Every expression in `params` is compiled ([internal/expression](expression.md)); syntax errors and unknown names are `expression` errors at `nodes[i].params.<name>`. `settings.vars` must be static (no `{{ }}`).
+- Node types with `TypeInfo.OutputsFor` (Switch) get their output ports from the node's params; an error there is reported at `nodes[i].params`.
 
 ## Gotchas
 
-- `TypeInfo` is a stand-in until the node SDK exists; it will be derived from SDK descriptions.
-- Expression syntax and parameter schemas are not validated yet (expressions arrive in a later step of slice 1).
+- `TypeInfo` is derived from SDK descriptions by `engine/registry`; `workflowtest` provides fixtures for tests.
+- Parameter schemas (`Description.Params`) are not validated yet.

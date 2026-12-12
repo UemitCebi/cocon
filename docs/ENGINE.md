@@ -281,10 +281,12 @@ It needs only item **counts** per port, never payloads, so loading state stays c
 `inputs` refs → load `node_run_outputs` rows (following `output_source`) → concatenate per port → iterator over items. Slice 1 loads fully into memory; the `iter.Seq` API allows chunked streaming later.
 
 ### 6.3 Execution variables (slice 1)
-`vars` are **immutable during an execution**: defined in workflow settings (static values or expressions evaluated at start against trigger input and `env`) and stored on the execution row. Mutable variables written by nodes are deferred: parallel branches writing the same key are inherently nondeterministic.
+`vars` are **immutable during an execution**: defined in workflow settings (static values or expressions evaluated at start against trigger input and `env`) and stored on the execution row. *Slice 1 so far:* static values only (`settings.vars`); expressions in vars are rejected by validation. Mutable variables written by nodes are deferred: parallel branches writing the same key are inherently nondeterministic.
 
 ### 6.4 Expression context
 `json`, `binary`, `item` (index, lineage), `nodes["Name"].json` (paired item via lineage, falling back to the first item; `.all()` for all items), `vars`, `env` (tenant/project-scoped variables, non-secret), `execution` (`id`, `mode`, `startedAt`), `now()`, helpers (date, string, math, JSON path). Compiled per version, evaluated per item. Evaluation errors are node errors pointing at the parameter path.
+
+*Implemented in slice 1* (`internal/expression`, [ADR 0016](decisions/0016-expression-semantics.md)): `json`, `item.index`, `vars` (static `settings.vars`), `execution` and expr's builtins; `now()`/`date()` use the workflow time zone. `nodes["Name"]`, `binary` and `env` are not implemented yet.
 
 ### 6.5 Schema inference
 After a node run, the engine infers a JSON Schema per port from up to N items (union of shapes, types, optional fields) and stores it. The API exposes "latest known schema per node and port" for autocomplete. A node's declared output schema takes precedence.
@@ -373,7 +375,7 @@ return items.map(i => ({ json: { ...i.json, total: i.json.price * i.json.qty } }
 | `postgres.query@1` | PerItem or Batch | AnyItems | SELECT ✓, writes ✗ | Operations: execute query (parameterized only, `$1` bound from expressions), insert, update, upsert. Output schema from table metadata. |
 | `core.set@1` | PerItem | AnyItems | ✓ | Assign fields (dot paths), keep/drop other fields. |
 | `core.if@1` | PerItem | AnyItems | ✓ | Condition (expression or condition builder) → `true` / `false`. |
-| `core.switch@1` | PerItem | AnyItems | ✓ | Rules → n outputs + `fallback`. |
+| `core.switch@1` | PerItem | AnyItems | ✓ | Rules → n outputs + `fallback`. *Implemented:* `rules: [{output, condition}]` (output ports derived from the rules, max 32), `allMatching`. |
 | `core.filter@1` | PerItem | AnyItems | ✓ | Keeps matching items; optional `discarded` output. |
 | `core.merge@1` | Batch | Always | ✓ | Modes: append, combine by field, combine by position, choose branch. |
 | `core.loop@1` | Batch | Always | ✓ | §4.5. |
@@ -424,7 +426,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 3. Schema + migrations + RLS + repositories (sqlc).
 4. Worker: claim, execute, commit, heartbeat, sweeper. *(done)*
 5. SDK + core nodes (Set, IF, Switch, Filter, Merge, NoOp, Stop, SplitOut, Aggregate, Loop). *(done except IF, Switch, Filter, which need expressions)*
-6. Expressions.
+6. Expressions. *(done, without `nodes["Name"]` and `env`; IF, Switch, Filter added)*
 7. HTTP node + credentials + SSRF client.
 8. Postgres node.
 9. Code node (after the sandbox spike).

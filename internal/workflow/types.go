@@ -51,6 +51,9 @@ type TypeInfo struct {
 	Kind    Kind
 	Inputs  []string // input port names
 	Outputs []string // output port names (PortError is added implicitly for onError: errorOutput)
+	// OutputsFor, if set, derives the output ports from a node's params
+	// (e.g. one port per Switch rule) and replaces Outputs for that node.
+	OutputsFor func(params map[string]any) ([]string, error)
 	// RunAlways selects run policy Always: the node runs even with zero input
 	// items (e.g. Merge, Aggregate). Default is AnyItems: skipped without items.
 	RunAlways bool

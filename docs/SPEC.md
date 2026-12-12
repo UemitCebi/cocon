@@ -209,7 +209,7 @@ Durable primitives on top of this (slice 2):
 - Workflow-level **error workflow** [slice 2].
 
 ### 6.4 Expressions **[DECIDED]**
-- `expr-lang/expr`: safe, fast, typed, compiled once per version and cached.
+- `expr-lang/expr`: safe, fast, typed, compiled once per version and cached. Syntax and semantics: [ADR 0016](decisions/0016-expression-semantics.md).
 - Context: `json` (current item), `nodes["Name"]`, `vars`, `env`, `execution`, `now`, helper functions (dates, strings, JSON path).
 - Schemas (§5.1) drive autocomplete and type checking at design time.
 - Anything beyond expressions → Code node.
@@ -480,6 +480,7 @@ Significant decisions are recorded as ADRs in [`decisions/`](decisions/README.md
 | D21 | Go single binary with roles | [ADR 0002](decisions/0002-go-single-binary.md) |
 | D22 | Postgres as only stateful dependency | [ADR 0003](decisions/0003-postgres-only-infrastructure.md) |
 | D23 | Job queue on `node_runs` (own implementation) | [ADR 0014](decisions/0014-job-queue-implementation.md) |
+| D24 | Expression syntax and semantics (`{{ }}`, typed lone segments, strict conditions) | [ADR 0016](decisions/0016-expression-semantics.md) |
 
 ---
 

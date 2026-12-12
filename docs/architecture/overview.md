@@ -35,6 +35,7 @@ lets the pure planner enqueue the next ready nodes → repeat until terminal.
 - [workflow](modules/workflow.md) — definition format, parsing, version IDs, structural validation.
 - [engine/graph](modules/engine-graph.md) — compiled graph: order, fan-in, loops and scopes.
 - [engine/planner](modules/engine-planner.md) — pure scheduling: enqueue, skip, finish.
+- [expression](modules/expression.md) — `{{ }}` parameter expressions.
 - [engine/registry](modules/engine-registry.md) — installed node types.
 - [engine/runner](modules/engine-runner.md) — start/cancel, workers, crash sweeper.
 - [nodes/core](modules/nodes-core.md) — built-in core nodes.
