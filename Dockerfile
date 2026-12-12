@@ -7,7 +7,7 @@ COPY . .
 ARG VERSION=dev
 ARG COMMIT=none
 RUN CGO_ENABLED=0 go build -trimpath \
-    -ldflags "-s -w -X github.com/UemitCebi/cocon/internal/version.Version=${VERSION} -X github.com/UemitCebi/cocon/internal/version.Commit=${COMMIT}" \
+    -ldflags "-s -w -X cocon.xebi.io/internal/version.Version=${VERSION} -X cocon.xebi.io/internal/version.Commit=${COMMIT}" \
     -o /out/cocon ./cmd/cocon
 
 FROM gcr.io/distroless/static-debian12:nonroot

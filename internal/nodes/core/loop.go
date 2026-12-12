@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/UemitCebi/cocon/pkg/sdk"
+	"cocon.xebi.io/pkg/sdk"
 )
 
 // Loop iterates over its input in batches (ENGINE.md §4.5). Each run emits

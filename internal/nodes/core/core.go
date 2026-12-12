@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/UemitCebi/cocon/pkg/sdk"
+	"cocon.xebi.io/pkg/sdk"
 )
 
 // All returns every core node type.

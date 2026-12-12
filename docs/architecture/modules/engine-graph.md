@@ -17,7 +17,7 @@ anything and has no IO, so the result can be cached by version ID.
 
 ## Key files
 
-Package `github.com/UemitCebi/cocon/internal/engine/graph`.
+Package `cocon.xebi.io/internal/engine/graph`.
 
 - `graph.go` — `Compile`, `Graph`, `Node`, `Edge`.
 

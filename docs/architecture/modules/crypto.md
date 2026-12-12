@@ -15,6 +15,8 @@ No storage, no configuration loading.
 
 ## Key files
 
+Package `cocon.xebi.io/internal/crypto`.
+
 - `crypto.go` — `ParseMasterKey`, `MasterKey.WrapTenantKey`/`UnwrapTenantKey`, `SealData`/`OpenData`, `Seal`/`Open`, `NewKey`.
 
 ## Interfaces / contracts

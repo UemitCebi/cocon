@@ -14,8 +14,8 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
-	"github.com/UemitCebi/cocon/internal/store"
-	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
+	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/store/sqlcgen"
 )
 
 // Setup starts Postgres 18 and returns a migrated Store. It skips the test

@@ -133,3 +133,4 @@ River and DBOS are not used.
 ## Notes
 
 - 2026-12-11: spike module moved to `github.com/UemitCebi/cocon/spikes/…` (module path change, PR #6). No change to the decision or the measurements.
+- 2026-12-12: module path changed to the vanity path `cocon.xebi.io` (spikes: `cocon.xebi.io/spikes/…`). No change to the decision.

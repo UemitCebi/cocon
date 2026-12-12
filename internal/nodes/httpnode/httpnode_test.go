@@ -10,10 +10,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/UemitCebi/cocon/internal/netguard"
-	"github.com/UemitCebi/cocon/internal/nodes/httpnode"
-	"github.com/UemitCebi/cocon/pkg/sdk"
-	"github.com/UemitCebi/cocon/pkg/sdk/sdktest"
+	"cocon.xebi.io/internal/netguard"
+	"cocon.xebi.io/internal/nodes/httpnode"
+	"cocon.xebi.io/pkg/sdk"
+	"cocon.xebi.io/pkg/sdk/sdktest"
 )
 
 type obj = map[string]any

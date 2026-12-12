@@ -17,6 +17,8 @@ Uses `store` for persistence (tables `tenant_keys`, `credentials`, RLS) and
 
 ## Key files
 
+Package `cocon.xebi.io/internal/credential`.
+
 - `vault.go` — `Vault` (`Create`, `Update`, `Rename`, `Delete`, `List`, `ForWorkflow`), errors.
 - `vault_test.go` — integration tests: project boundary, tenant isolation, wrong master key, no plaintext, concurrent first use.
 

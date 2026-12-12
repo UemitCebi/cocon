@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/UemitCebi/cocon/internal/crypto"
-	"github.com/UemitCebi/cocon/internal/netguard"
+	"cocon.xebi.io/internal/crypto"
+	"cocon.xebi.io/internal/netguard"
 )
 
 // Config is the complete runtime configuration of a cocon process.

@@ -10,13 +10,13 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/UemitCebi/cocon/internal/credential"
-	"github.com/UemitCebi/cocon/internal/crypto"
-	"github.com/UemitCebi/cocon/internal/engine/registry"
-	"github.com/UemitCebi/cocon/internal/nodes/httpnode"
-	"github.com/UemitCebi/cocon/internal/store"
-	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
-	"github.com/UemitCebi/cocon/internal/store/storetest"
+	"cocon.xebi.io/internal/credential"
+	"cocon.xebi.io/internal/crypto"
+	"cocon.xebi.io/internal/engine/registry"
+	"cocon.xebi.io/internal/nodes/httpnode"
+	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/store/sqlcgen"
+	"cocon.xebi.io/internal/store/storetest"
 )
 
 func masterKey(t *testing.T, b byte) *crypto.MasterKey {

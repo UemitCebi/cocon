@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/UemitCebi/cocon/internal/expression"
-	"github.com/UemitCebi/cocon/internal/workflow"
+	"cocon.xebi.io/internal/expression"
+	"cocon.xebi.io/internal/workflow"
 )
 
 // Graph is a compiled workflow version.

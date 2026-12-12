@@ -18,6 +18,8 @@ engine types. Used by workflow validation (syntax), graph compilation
 
 ## Key files
 
+Package `cocon.xebi.io/internal/expression`.
+
 - `expression.go` — `Compile`, `Check`, `Value` (`Eval`, `Dynamic`), `Env`, `Stringify`, `Normalize`; `now()`/`date()` with the workflow time zone.
 - `expression_test.go` — semantics, errors, limits, dates.
 

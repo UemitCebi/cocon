@@ -17,18 +17,18 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/UemitCebi/cocon/internal/credential"
-	"github.com/UemitCebi/cocon/internal/crypto"
-	"github.com/UemitCebi/cocon/internal/engine/registry"
-	"github.com/UemitCebi/cocon/internal/engine/runner"
-	"github.com/UemitCebi/cocon/internal/netguard"
-	"github.com/UemitCebi/cocon/internal/nodes/core"
-	"github.com/UemitCebi/cocon/internal/nodes/httpnode"
-	"github.com/UemitCebi/cocon/internal/store"
-	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
-	"github.com/UemitCebi/cocon/internal/store/storetest"
-	"github.com/UemitCebi/cocon/internal/workflow"
-	"github.com/UemitCebi/cocon/pkg/sdk"
+	"cocon.xebi.io/internal/credential"
+	"cocon.xebi.io/internal/crypto"
+	"cocon.xebi.io/internal/engine/registry"
+	"cocon.xebi.io/internal/engine/runner"
+	"cocon.xebi.io/internal/netguard"
+	"cocon.xebi.io/internal/nodes/core"
+	"cocon.xebi.io/internal/nodes/httpnode"
+	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/store/sqlcgen"
+	"cocon.xebi.io/internal/store/storetest"
+	"cocon.xebi.io/internal/workflow"
+	"cocon.xebi.io/pkg/sdk"
 )
 
 // --- test-only node types -------------------------------------------------

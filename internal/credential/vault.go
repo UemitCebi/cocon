@@ -14,10 +14,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 
-	"github.com/UemitCebi/cocon/internal/crypto"
-	"github.com/UemitCebi/cocon/internal/store"
-	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
-	"github.com/UemitCebi/cocon/pkg/sdk"
+	"cocon.xebi.io/internal/crypto"
+	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/store/sqlcgen"
+	"cocon.xebi.io/pkg/sdk"
 )
 
 var (

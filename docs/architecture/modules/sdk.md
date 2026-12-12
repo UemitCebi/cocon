@@ -19,7 +19,7 @@ is AGPL-3.0 (ADR 0017), so that boundary also keeps AGPL code out of nodes.
 
 ## Key files
 
-Package `github.com/UemitCebi/cocon/pkg/sdk`.
+Package `cocon.xebi.io/pkg/sdk`.
 
 - `sdk.go` — `Item` (`JSON` + engine-managed `Lineage`), `Port`, `Kind`, `Description`, `Node`, `Input`, `Output`, `ExecutionInfo`.
 - `errors.go` — `Retryable`, `Permanent`, `IsRetryable`.

@@ -15,6 +15,8 @@ The only HTTP client nodes may use for outbound requests
 
 ## Key files
 
+Package `cocon.xebi.io/internal/netguard`.
+
 - `netguard.go` — `Policy` (`Check`), `ParseCIDRs`, `NewClient`, `ErrBlocked`, `IsBlocked`.
 
 ## Interfaces / contracts

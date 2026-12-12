@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/UemitCebi/cocon/internal/workflow"
+	"cocon.xebi.io/internal/workflow"
 )
 
 const sample = `{

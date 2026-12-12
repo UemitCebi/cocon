@@ -12,12 +12,12 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/UemitCebi/cocon/internal/engine/graph"
-	"github.com/UemitCebi/cocon/internal/engine/planner"
-	"github.com/UemitCebi/cocon/internal/store"
-	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
-	"github.com/UemitCebi/cocon/internal/store/storetest"
-	"github.com/UemitCebi/cocon/internal/workflow/workflowtest"
+	"cocon.xebi.io/internal/engine/graph"
+	"cocon.xebi.io/internal/engine/planner"
+	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/store/sqlcgen"
+	"cocon.xebi.io/internal/store/storetest"
+	"cocon.xebi.io/internal/workflow/workflowtest"
 )
 
 // fixture is a tenant with a project, a saved workflow version and a planner.

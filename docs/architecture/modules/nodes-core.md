@@ -16,6 +16,8 @@ The built-in, dependency-free node types ([engine design §8](../../ENGINE.md)).
 
 ## Key files
 
+Package `cocon.xebi.io/internal/nodes/core`.
+
 - `core.go` — `manualTrigger`, `noop`, `set`, `merge`, `splitOut`, `aggregate`, `stopAndError`, `wait`.
 - `loop.go` — `loop` (Loop Over Items).
 - `flow.go` — `if`, `filter`, `switch`.

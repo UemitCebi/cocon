@@ -123,7 +123,8 @@ spikes/             time-boxed experiments (queue, sandbox)
 
 ## Writing a node
 
-Every node implements one small interface from `pkg/sdk`:
+Every node implements one small interface from `pkg/sdk` (import path
+`cocon.xebi.io/pkg/sdk`):
 
 ```go
 type Node interface {

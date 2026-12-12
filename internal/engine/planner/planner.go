@@ -7,8 +7,8 @@ package planner
 import (
 	"slices"
 
-	"github.com/UemitCebi/cocon/internal/engine/graph"
-	"github.com/UemitCebi/cocon/internal/workflow"
+	"cocon.xebi.io/internal/engine/graph"
+	"cocon.xebi.io/internal/workflow"
 )
 
 // Status of a node run (ENGINE.md §2.2).

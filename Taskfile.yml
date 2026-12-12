@@ -15,7 +15,7 @@ tasks:
   build:
     desc: Build the cocon binary into bin/
     cmds:
-      - go build -trimpath -ldflags "-X github.com/UemitCebi/cocon/internal/version.Version={{.VERSION}} -X github.com/UemitCebi/cocon/internal/version.Commit={{.COMMIT}}" -o bin/cocon ./cmd/cocon
+      - go build -trimpath -ldflags "-X cocon.xebi.io/internal/version.Version={{.VERSION}} -X cocon.xebi.io/internal/version.Commit={{.COMMIT}}" -o bin/cocon ./cmd/cocon
 
   test:
     desc: Run all tests (integration tests need Docker)

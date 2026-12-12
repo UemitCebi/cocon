@@ -11,8 +11,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/UemitCebi/cocon/internal/engine/planner"
-	"github.com/UemitCebi/cocon/internal/store/sqlcgen"
+	"cocon.xebi.io/internal/engine/planner"
+	"cocon.xebi.io/internal/store/sqlcgen"
 )
 
 // Errors returned by the execution store.

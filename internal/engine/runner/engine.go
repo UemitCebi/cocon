@@ -11,13 +11,13 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/UemitCebi/cocon/internal/credential"
-	"github.com/UemitCebi/cocon/internal/engine/graph"
-	"github.com/UemitCebi/cocon/internal/engine/planner"
-	"github.com/UemitCebi/cocon/internal/engine/registry"
-	"github.com/UemitCebi/cocon/internal/store"
-	"github.com/UemitCebi/cocon/internal/workflow"
-	"github.com/UemitCebi/cocon/pkg/sdk"
+	"cocon.xebi.io/internal/credential"
+	"cocon.xebi.io/internal/engine/graph"
+	"cocon.xebi.io/internal/engine/planner"
+	"cocon.xebi.io/internal/engine/registry"
+	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/workflow"
+	"cocon.xebi.io/pkg/sdk"
 )
 
 // Engine holds what starting, planning and executing need: the store, the

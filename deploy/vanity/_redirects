@@ -1,0 +1,4 @@
+# Cloudflare Pages / Netlify: answer every path with index.html and status 200,
+# so `go get cocon.xebi.io/pkg/sdk` (requested as /pkg/sdk?go-get=1) finds the
+# go-import tag. A 404 page would not be accepted by the go command.
+/*  /index.html  200

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/UemitCebi/cocon/internal/engine/graph"
-	"github.com/UemitCebi/cocon/internal/engine/planner"
-	"github.com/UemitCebi/cocon/internal/workflow/workflowtest"
+	"cocon.xebi.io/internal/engine/graph"
+	"cocon.xebi.io/internal/engine/planner"
+	"cocon.xebi.io/internal/workflow/workflowtest"
 )
 
 // sim executes a workflow against the planner, the way workers will: start

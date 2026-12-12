@@ -18,11 +18,11 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/UemitCebi/cocon/internal/engine/graph"
-	"github.com/UemitCebi/cocon/internal/expression"
-	"github.com/UemitCebi/cocon/internal/store"
-	"github.com/UemitCebi/cocon/internal/workflow"
-	"github.com/UemitCebi/cocon/pkg/sdk"
+	"cocon.xebi.io/internal/engine/graph"
+	"cocon.xebi.io/internal/expression"
+	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/workflow"
+	"cocon.xebi.io/pkg/sdk"
 )
 
 // WorkerConfig tunes a worker. Zero values get defaults.

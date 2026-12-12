@@ -7,7 +7,7 @@ import (
 	"iter"
 	"log/slog"
 
-	"github.com/UemitCebi/cocon/pkg/sdk"
+	"cocon.xebi.io/pkg/sdk"
 )
 
 // Input is a configurable sdk.Input.
