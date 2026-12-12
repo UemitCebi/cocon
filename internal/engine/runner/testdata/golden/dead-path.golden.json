@@ -1,0 +1,96 @@
+{
+  "status": "succeeded",
+  "nodes": {
+    "backorder": {
+      "status": "skipped"
+    },
+    "check": {
+      "status": "succeeded",
+      "outputs": {
+        "true": [
+          {
+            "sku": "A",
+            "stock": 3
+          },
+          {
+            "sku": "B",
+            "stock": 1
+          }
+        ]
+      }
+    },
+    "count": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "items": [
+              {
+                "reserved": true,
+                "sku": "A",
+                "stock": 3
+              },
+              {
+                "reserved": true,
+                "sku": "B",
+                "stock": 1
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "join": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "reserved": true,
+            "sku": "A",
+            "stock": 3
+          },
+          {
+            "reserved": true,
+            "sku": "B",
+            "stock": 1
+          }
+        ]
+      }
+    },
+    "notify": {
+      "status": "skipped"
+    },
+    "reserve": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "reserved": true,
+            "sku": "A",
+            "stock": 3
+          },
+          {
+            "reserved": true,
+            "sku": "B",
+            "stock": 1
+          }
+        ]
+      }
+    },
+    "t": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "sku": "A",
+            "stock": 3
+          },
+          {
+            "sku": "B",
+            "stock": 1
+          }
+        ]
+      }
+    }
+  }
+}

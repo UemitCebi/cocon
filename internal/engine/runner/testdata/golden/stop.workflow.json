@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "name": "stop",
+  "settings": {},
+  "nodes": [
+    {"id": "t", "name": "Start", "type": "core.manualTrigger@1", "settings": {}},
+    {"id": "check", "name": "Has amount?", "type": "core.if@1", "settings": {}, "params": {"condition": "{{ json.amount != nil }}"}},
+    {"id": "fail", "name": "Fail", "type": "core.stopAndError@1", "settings": {}, "params": {"message": "{{ 'amount missing in ' + json.ref }}"}},
+    {"id": "book", "name": "Book", "type": "core.set@1", "settings": {}, "params": {"fields": {"booked": true}}}
+  ],
+  "connections": [
+    {"from": "t", "fromPort": "main", "to": "check", "toPort": "main"},
+    {"from": "check", "fromPort": "false", "to": "fail", "toPort": "main"},
+    {"from": "check", "fromPort": "true", "to": "book", "toPort": "main"}
+  ]
+}

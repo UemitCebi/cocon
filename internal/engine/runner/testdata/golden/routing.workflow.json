@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "name": "routing",
+  "settings": {},
+  "nodes": [
+    {"id": "t", "name": "Start", "type": "core.manualTrigger@1", "settings": {}},
+    {"id": "split", "name": "Split", "type": "core.splitOut@1", "settings": {}, "params": {"field": "orders"}},
+    {"id": "paid", "name": "Paid only", "type": "core.filter@1", "settings": {}, "params": {"condition": "{{ json.paid }}"}},
+    {"id": "country", "name": "Country", "type": "core.switch@1", "settings": {},
+     "params": {"rules": [{"output": "de", "condition": "{{ json.country == 'DE' }}"}, {"output": "eu", "condition": "{{ json.country in ['FR', 'NL'] }}"}]}},
+    {"id": "de", "name": "Domestic", "type": "core.set@1", "settings": {}, "params": {"fields": {"shipping": 0}}},
+    {"id": "eu", "name": "EU", "type": "core.set@1", "settings": {}, "params": {"fields": {"shipping": 5}}},
+    {"id": "other", "name": "World", "type": "core.set@1", "settings": {}, "params": {"fields": {"shipping": 20}}}
+  ],
+  "connections": [
+    {"from": "t", "fromPort": "main", "to": "split", "toPort": "main"},
+    {"from": "split", "fromPort": "main", "to": "paid", "toPort": "main"},
+    {"from": "paid", "fromPort": "main", "to": "country", "toPort": "main"},
+    {"from": "country", "fromPort": "de", "to": "de", "toPort": "main"},
+    {"from": "country", "fromPort": "eu", "to": "eu", "toPort": "main"},
+    {"from": "country", "fromPort": "fallback", "to": "other", "toPort": "main"}
+  ]
+}

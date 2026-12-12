@@ -25,6 +25,14 @@ tasks:
     desc: Run unit tests only
     cmds: [go test -short ./...]
 
+  test:chaos:
+    desc: Kill, pause and replace real cocon processes mid-run (needs Docker)
+    cmds: [go test -tags chaos -count=1 -v ./test/chaos/]
+
+  test:golden:update:
+    desc: Regenerate the golden workflow results (review the diff afterwards)
+    cmds: [go test ./internal/engine/runner -run TestGolden -update]
+
   lint:
     desc: Run vet and golangci-lint
     cmds:

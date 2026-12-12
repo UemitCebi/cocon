@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "name": "errors",
+  "settings": {},
+  "nodes": [
+    {"id": "t", "name": "Start", "type": "core.manualTrigger@1", "settings": {}},
+    {"id": "validate", "name": "Validate", "type": "core.code@1", "settings": {"onError": "errorOutput"},
+     "params": {"mode": "perItem", "code": "if (!item.json.email) throw new Error('email missing for ' + item.json.id); return { json: { ...item.json, valid: true } };"}},
+    {"id": "ok", "name": "Valid", "type": "core.noop@1", "settings": {}},
+    {"id": "report", "name": "Report", "type": "core.set@1", "settings": {}, "params": {"fields": {"reported": true}}},
+    {"id": "lenient", "name": "Lenient", "type": "core.code@1", "settings": {"onError": "continue"}, "params": {"code": "throw new Error('service down')"}},
+    {"id": "after", "name": "After", "type": "core.noop@1", "settings": {}}
+  ],
+  "connections": [
+    {"from": "t", "fromPort": "main", "to": "validate", "toPort": "main"},
+    {"from": "validate", "fromPort": "main", "to": "ok", "toPort": "main"},
+    {"from": "validate", "fromPort": "error", "to": "report", "toPort": "main"},
+    {"from": "t", "fromPort": "main", "to": "lenient", "toPort": "main"},
+    {"from": "lenient", "fromPort": "main", "to": "after", "toPort": "main"}
+  ]
+}

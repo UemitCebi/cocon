@@ -1,0 +1,51 @@
+{
+  "status": "failed",
+  "nodes": {
+    "book": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "amount": 10,
+            "booked": true,
+            "ref": "X-1"
+          }
+        ]
+      }
+    },
+    "check": {
+      "status": "succeeded",
+      "outputs": {
+        "false": [
+          {
+            "ref": "X-2"
+          }
+        ],
+        "true": [
+          {
+            "amount": 10,
+            "ref": "X-1"
+          }
+        ]
+      }
+    },
+    "fail": {
+      "status": "failed",
+      "error": "amount missing in X-2"
+    },
+    "t": {
+      "status": "succeeded",
+      "outputs": {
+        "main": [
+          {
+            "amount": 10,
+            "ref": "X-1"
+          },
+          {
+            "ref": "X-2"
+          }
+        ]
+      }
+    }
+  }
+}
