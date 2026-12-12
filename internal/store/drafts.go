@@ -1,0 +1,222 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"cocon.xebi.io/internal/store/sqlcgen"
+	"cocon.xebi.io/internal/workflow"
+)
+
+// Errors of the draft and publish operations.
+var (
+	ErrNotFound         = errors.New("store: not found")
+	ErrRevisionConflict = errors.New("store: the draft was changed by someone else (revision conflict)")
+	ErrNotPublished     = errors.New("store: version is not a published version of this workflow")
+)
+
+func optUUID(u uuid.UUID) pgtype.UUID { return pgtype.UUID{Bytes: u, Valid: u != uuid.Nil} }
+
+func notFound(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	return err
+}
+
+// CreateWorkflowDraft creates a workflow in a project whose draft is def
+// (revision 1). The workflow's name follows the draft's name.
+func (s *Store) CreateWorkflowDraft(ctx context.Context, tenantID, projectID uuid.UUID, def *workflow.Definition, author uuid.UUID) (sqlcgen.Workflow, error) {
+	draft, err := def.Canonical()
+	if err != nil {
+		return sqlcgen.Workflow{}, err
+	}
+	var w sqlcgen.Workflow
+	err = s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) (err error) {
+		w, err = q.CreateWorkflowWithDraft(ctx, sqlcgen.CreateWorkflowWithDraftParams{ID: uuid.Must(uuid.NewV7()), TenantID: tenantID,
+			ProjectID: projectID, Name: def.Name, Draft: draft, Author: optUUID(author)})
+		return err
+	})
+	return w, err
+}
+
+// Workflow returns a workflow with its draft.
+func (s *Store) Workflow(ctx context.Context, tenantID, id uuid.UUID) (sqlcgen.Workflow, error) {
+	var w sqlcgen.Workflow
+	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) (err error) {
+		w, err = q.GetWorkflow(ctx, id)
+		return err
+	})
+	return w, notFound(err)
+}
+
+// Workflows lists a project's workflows without drafts.
+func (s *Store) Workflows(ctx context.Context, tenantID, projectID uuid.UUID) ([]sqlcgen.ListWorkflowsRow, error) {
+	var rows []sqlcgen.ListWorkflowsRow
+	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) (err error) {
+		rows, err = q.ListWorkflows(ctx, projectID)
+		return err
+	})
+	return rows, err
+}
+
+// SaveDraft replaces the draft if baseRevision is the current revision and
+// returns the new revision.
+func (s *Store) SaveDraft(ctx context.Context, tenantID, id uuid.UUID, def *workflow.Definition, baseRevision int, author uuid.UUID) (int, error) {
+	draft, err := def.Canonical()
+	if err != nil {
+		return 0, err
+	}
+	err = s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
+		n, err := q.UpdateDraft(ctx, sqlcgen.UpdateDraftParams{ID: id, Draft: draft, Name: def.Name,
+			Author: optUUID(author), BaseRevision: int32(baseRevision)}) //nolint:gosec // revisions are small
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			if _, err := q.GetWorkflow(ctx, id); err != nil {
+				return notFound(err)
+			}
+			return ErrRevisionConflict
+		}
+		return nil
+	})
+	return baseRevision + 1, err
+}
+
+// Publish stores the draft at revision as a published version and moves the
+// published pointer to it. It fails with ErrRevisionConflict if the draft
+// changed since the caller compiled it. Publishing the version that is
+// already live changes nothing (changed=false).
+func (s *Store) Publish(ctx context.Context, tenantID, id uuid.UUID, revision int, def *workflow.Definition, message string, author uuid.UUID) (versionID string, changed bool, err error) {
+	versionID, err = def.VersionID()
+	if err != nil {
+		return "", false, err
+	}
+	canonical, err := def.Canonical()
+	if err != nil {
+		return "", false, err
+	}
+	err = s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
+		w, err := q.GetWorkflowForUpdate(ctx, id)
+		if err != nil {
+			return notFound(err)
+		}
+		if int(w.DraftRevision) != revision {
+			return ErrRevisionConflict
+		}
+		if w.PublishedVersionID.Valid && w.PublishedVersionID.String == versionID {
+			return nil
+		}
+		if err := q.InsertWorkflowVersion(ctx, sqlcgen.InsertWorkflowVersionParams{WorkflowID: id, ID: versionID, TenantID: tenantID,
+			Kind: string(VersionPublished), Definition: canonical, ParentID: w.PublishedVersionID,
+			Message: pgtype.Text{String: message, Valid: message != ""}, AuthorID: optUUID(author)}); err != nil {
+			return err
+		}
+		changed = true
+		return movePointer(ctx, q, tenantID, id, versionID, "publish", author)
+	})
+	return versionID, changed, err
+}
+
+// Rollback makes an earlier published version live again.
+func (s *Store) Rollback(ctx context.Context, tenantID, id uuid.UUID, versionID string, actor uuid.UUID) error {
+	return s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
+		w, err := q.GetWorkflowForUpdate(ctx, id)
+		if err != nil {
+			return notFound(err)
+		}
+		v, err := q.GetWorkflowVersion(ctx, sqlcgen.GetWorkflowVersionParams{WorkflowID: id, ID: versionID})
+		if errors.Is(err, pgx.ErrNoRows) || (err == nil && v.Kind != string(VersionPublished)) {
+			return ErrNotPublished
+		}
+		if err != nil {
+			return err
+		}
+		if w.PublishedVersionID.String == versionID {
+			return nil
+		}
+		return movePointer(ctx, q, tenantID, id, versionID, "rollback", actor)
+	})
+}
+
+func movePointer(ctx context.Context, q *sqlcgen.Queries, tenantID, id uuid.UUID, versionID, action string, actor uuid.UUID) error {
+	if err := q.SetPublishedVersion(ctx, sqlcgen.SetPublishedVersionParams{ID: id, PublishedVersionID: pgtype.Text{String: versionID, Valid: true}}); err != nil {
+		return err
+	}
+	return q.InsertPublication(ctx, sqlcgen.InsertPublicationParams{ID: uuid.Must(uuid.NewV7()), TenantID: tenantID, WorkflowID: id,
+		VersionID: versionID, Action: action, ActorID: optUUID(actor)})
+}
+
+// Versions lists a workflow's versions, newest first (without definitions).
+func (s *Store) Versions(ctx context.Context, tenantID, id uuid.UUID) ([]sqlcgen.ListVersionsRow, error) {
+	var rows []sqlcgen.ListVersionsRow
+	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) (err error) {
+		rows, err = q.ListVersions(ctx, id)
+		return err
+	})
+	return rows, err
+}
+
+// Version returns one version with its definition.
+func (s *Store) Version(ctx context.Context, tenantID, id uuid.UUID, versionID string) (sqlcgen.WorkflowVersion, error) {
+	var v sqlcgen.WorkflowVersion
+	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) (err error) {
+		v, err = q.GetWorkflowVersion(ctx, sqlcgen.GetWorkflowVersionParams{WorkflowID: id, ID: versionID})
+		return err
+	})
+	return v, notFound(err)
+}
+
+// Publications lists the moves of the published pointer, newest first.
+func (s *Store) Publications(ctx context.Context, tenantID, id uuid.UUID) ([]sqlcgen.WorkflowPublication, error) {
+	var rows []sqlcgen.WorkflowPublication
+	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) (err error) {
+		rows, err = q.ListPublications(ctx, id)
+		return err
+	})
+	return rows, err
+}
+
+// ExecutionFilter selects executions of a workflow, newest first.
+type ExecutionFilter struct {
+	WorkflowID uuid.UUID
+	Status     string    // "" for all
+	Before     uuid.UUID // cursor: only IDs below this one
+	Limit      int
+}
+
+// Executions lists executions of a workflow.
+func (s *Store) Executions(ctx context.Context, tenantID uuid.UUID, f ExecutionFilter) ([]sqlcgen.ListExecutionsRow, error) {
+	var rows []sqlcgen.ListExecutionsRow
+	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) (err error) {
+		rows, err = q.ListExecutions(ctx, sqlcgen.ListExecutionsParams{WorkflowID: f.WorkflowID,
+			Status: pgtype.Text{String: f.Status, Valid: f.Status != ""}, Before: optUUID(f.Before), MaxRows: int32(f.Limit)}) //nolint:gosec // bounded by the API
+		return err
+	})
+	return rows, err
+}
+
+// NodeRunByKey returns the run of a node in a scope of an execution.
+func (s *Store) NodeRunByKey(ctx context.Context, tenantID, executionID uuid.UUID, nodeID, scope string) (sqlcgen.NodeRun, error) {
+	var nr sqlcgen.NodeRun
+	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) (err error) {
+		nr, err = q.GetNodeRunByKey(ctx, sqlcgen.GetNodeRunByKeyParams{ExecutionID: executionID, NodeID: nodeID, Scope: scope})
+		return err
+	})
+	return nr, notFound(err)
+}
+
+// DraftDefinition parses a stored draft.
+func DraftDefinition(w sqlcgen.Workflow) (*workflow.Definition, error) {
+	if len(w.Draft) == 0 {
+		return nil, fmt.Errorf("store: workflow %s has no draft", w.ID)
+	}
+	return workflow.Parse(json.RawMessage(w.Draft))
+}

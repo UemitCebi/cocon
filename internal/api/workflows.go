@@ -1,0 +1,415 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/google/uuid"
+
+	"cocon.xebi.io/internal/auth"
+	"cocon.xebi.io/internal/engine/graph"
+	"cocon.xebi.io/internal/engine/runner"
+	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/store/sqlcgen"
+	"cocon.xebi.io/internal/workflow"
+)
+
+// Workflow is a workflow with its draft.
+type Workflow struct {
+	ID                 uuid.UUID       `json:"id"`
+	ProjectID          uuid.UUID       `json:"projectId"`
+	Name               string          `json:"name"`
+	PublishedVersionID *string         `json:"publishedVersionId"`
+	DraftRevision      int             `json:"draftRevision"`
+	DraftUpdatedAt     *time.Time      `json:"draftUpdatedAt,omitempty"`
+	Draft              json.RawMessage `json:"draft,omitempty"`
+	// Issues are the validation findings of the draft (errors block publish
+	// and draft runs; warnings do not).
+	Issues    workflow.Issues `json:"issues,omitempty"`
+	CreatedAt time.Time       `json:"createdAt"`
+	UpdatedAt time.Time       `json:"updatedAt"`
+}
+
+// Version is a stored workflow version.
+type Version struct {
+	ID         string          `json:"id"`
+	Kind       string          `json:"kind"`
+	ParentID   *string         `json:"parentId,omitempty"`
+	AuthorID   *uuid.UUID      `json:"authorId,omitempty"`
+	Message    string          `json:"message,omitempty"`
+	CreatedAt  time.Time       `json:"createdAt"`
+	Definition json.RawMessage `json:"definition,omitempty"`
+}
+
+// Publication is one move of the published pointer.
+type Publication struct {
+	VersionID string     `json:"versionId"`
+	Action    string     `json:"action"`
+	ActorID   *uuid.UUID `json:"actorId,omitempty"`
+	CreatedAt time.Time  `json:"createdAt"`
+}
+
+// invalidWorkflow is a definition that does not compile (422 with issues).
+type invalidWorkflow struct{ issues workflow.Issues }
+
+func (e *invalidWorkflow) Error() string { return "the workflow has validation errors" }
+
+// parseDefinition reads a definition from a request field.
+func parseDefinition(raw json.RawMessage) (*workflow.Definition, error) {
+	if len(raw) == 0 {
+		return nil, &badRequest{msg: "definition is required"}
+	}
+	def, err := workflow.Parse(raw)
+	if err != nil {
+		return nil, &badRequest{msg: err.Error()}
+	}
+	return def, nil
+}
+
+// issuesOf compiles def and returns all findings.
+func (h *handlers) issuesOf(def *workflow.Definition) workflow.Issues {
+	g, err := graph.Compile(def, h.registry)
+	var ve *workflow.ValidationError
+	switch {
+	case errors.As(err, &ve):
+		return ve.Issues
+	case err != nil:
+		return workflow.Issues{{Severity: workflow.SeverityError, Code: workflow.CodeInvalidValue, Path: "", Message: err.Error()}}
+	}
+	return g.Warnings
+}
+
+func (h *handlers) toWorkflow(w sqlcgen.Workflow, withDraft bool) Workflow {
+	out := Workflow{ID: w.ID, ProjectID: w.ProjectID, Name: w.Name, DraftRevision: int(w.DraftRevision),
+		CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt}
+	if w.PublishedVersionID.Valid {
+		out.PublishedVersionID = &w.PublishedVersionID.String
+	}
+	if w.DraftUpdatedAt.Valid {
+		out.DraftUpdatedAt = &w.DraftUpdatedAt.Time
+	}
+	if withDraft && len(w.Draft) > 0 {
+		out.Draft = w.Draft
+		if def, err := store.DraftDefinition(w); err == nil {
+			out.Issues = h.issuesOf(def)
+		}
+	}
+	return out
+}
+
+// workflowFor loads a workflow and checks perm in its project.
+func (h *handlers) workflowFor(r *http.Request, p auth.Principal, perm auth.Permission) (sqlcgen.Workflow, error) {
+	id, err := pathID(r, "id")
+	if err != nil {
+		return sqlcgen.Workflow{}, err
+	}
+	w, err := h.store.Workflow(r.Context(), p.TenantID, id)
+	if err != nil {
+		return sqlcgen.Workflow{}, err
+	}
+	if _, err := h.auth.Authorize(r.Context(), p, w.ProjectID, perm); err != nil {
+		return sqlcgen.Workflow{}, err
+	}
+	return w, nil
+}
+
+func (h *handlers) listWorkflows(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	project, err := pathID(r, "id")
+	if err == nil {
+		_, err = h.auth.Authorize(r.Context(), p, project, auth.WorkflowRead)
+	}
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	rows, err := h.store.Workflows(r.Context(), p.TenantID, project)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := make([]Workflow, len(rows))
+	for i, row := range rows {
+		out[i] = h.toWorkflow(sqlcgen.Workflow{ID: row.ID, ProjectID: row.ProjectID, Name: row.Name, PublishedVersionID: row.PublishedVersionID,
+			DraftRevision: row.DraftRevision, DraftUpdatedAt: row.DraftUpdatedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}, false)
+	}
+	writeJSON(w, http.StatusOK, items(out))
+}
+
+func (h *handlers) createWorkflow(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	project, err := pathID(r, "id")
+	if err == nil {
+		_, err = h.auth.Authorize(r.Context(), p, project, auth.WorkflowWrite)
+	}
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var in struct {
+		Definition json.RawMessage `json:"definition"`
+	}
+	if err := decode(r, &in); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	def, err := parseDefinition(in.Definition)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	row, err := h.store.CreateWorkflowDraft(r.Context(), p.TenantID, project, def, p.UserID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, h.toWorkflow(row, true))
+}
+
+func (h *handlers) getWorkflow(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	row, err := h.workflowFor(r, p, auth.WorkflowRead)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.toWorkflow(row, true))
+}
+
+func (h *handlers) saveDraft(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	row, err := h.workflowFor(r, p, auth.WorkflowWrite)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var in struct {
+		Definition   json.RawMessage `json:"definition"`
+		BaseRevision *int            `json:"baseRevision"`
+	}
+	if err := decode(r, &in); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if in.BaseRevision == nil {
+		h.fail(w, r, &badRequest{msg: "baseRevision is required (the draftRevision the change is based on)"})
+		return
+	}
+	def, err := parseDefinition(in.Definition)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if _, err := h.store.SaveDraft(r.Context(), p.TenantID, row.ID, def, *in.BaseRevision, p.UserID); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	row, err = h.store.Workflow(r.Context(), p.TenantID, row.ID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, h.toWorkflow(row, true))
+}
+
+// compiledDraft parses and compiles the draft; invalid drafts are 422.
+func (h *handlers) compiledDraft(row sqlcgen.Workflow) (*workflow.Definition, error) {
+	if len(row.Draft) == 0 {
+		return nil, &badRequest{msg: "the workflow has no draft"}
+	}
+	def, err := store.DraftDefinition(row)
+	if err != nil {
+		return nil, &badRequest{msg: err.Error()}
+	}
+	if issues := h.issuesOf(def); issues.HasErrors() {
+		return nil, &invalidWorkflow{issues: issues}
+	}
+	return def, nil
+}
+
+func (h *handlers) publish(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	row, err := h.workflowFor(r, p, auth.WorkflowPublish)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var in struct {
+		Message      string `json:"message"`
+		BaseRevision *int   `json:"baseRevision"`
+	}
+	if err := decode(r, &in); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if in.BaseRevision != nil && *in.BaseRevision != int(row.DraftRevision) {
+		h.fail(w, r, store.ErrRevisionConflict)
+		return
+	}
+	def, err := h.compiledDraft(row)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	version, changed, err := h.store.Publish(r.Context(), p.TenantID, row.ID, int(row.DraftRevision), def, in.Message, p.UserID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	status := http.StatusOK
+	if changed {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, map[string]any{"versionId": version, "changed": changed})
+}
+
+func (h *handlers) rollback(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	row, err := h.workflowFor(r, p, auth.WorkflowPublish)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var in struct {
+		VersionID string `json:"versionId"`
+	}
+	if err := decode(r, &in); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if err := h.store.Rollback(r.Context(), p.TenantID, row.ID, in.VersionID, p.UserID); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"versionId": in.VersionID})
+}
+
+func (h *handlers) listVersions(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	row, err := h.workflowFor(r, p, auth.WorkflowRead)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	rows, err := h.store.Versions(r.Context(), p.TenantID, row.ID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := make([]Version, len(rows))
+	for i, v := range rows {
+		out[i] = Version{ID: v.ID, Kind: v.Kind, Message: v.Message.String, CreatedAt: v.CreatedAt}
+		if v.ParentID.Valid {
+			out[i].ParentID = &v.ParentID.String
+		}
+		if v.AuthorID.Valid {
+			id := uuid.UUID(v.AuthorID.Bytes)
+			out[i].AuthorID = &id
+		}
+	}
+	writeJSON(w, http.StatusOK, items(out))
+}
+
+func (h *handlers) getVersion(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	row, err := h.workflowFor(r, p, auth.WorkflowRead)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	v, err := h.store.Version(r.Context(), p.TenantID, row.ID, r.PathValue("versionId"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := Version{ID: v.ID, Kind: v.Kind, Message: v.Message.String, CreatedAt: v.CreatedAt, Definition: v.Definition}
+	if v.ParentID.Valid {
+		out.ParentID = &v.ParentID.String
+	}
+	if v.AuthorID.Valid {
+		id := uuid.UUID(v.AuthorID.Bytes)
+		out.AuthorID = &id
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (h *handlers) listPublications(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	row, err := h.workflowFor(r, p, auth.WorkflowRead)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	rows, err := h.store.Publications(r.Context(), p.TenantID, row.ID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := make([]Publication, len(rows))
+	for i, pub := range rows {
+		out[i] = Publication{VersionID: pub.VersionID, Action: pub.Action, CreatedAt: pub.CreatedAt}
+		if pub.ActorID.Valid {
+			id := uuid.UUID(pub.ActorID.Bytes)
+			out[i].ActorID = &id
+		}
+	}
+	writeJSON(w, http.StatusOK, items(out))
+}
+
+// startExecution runs the published version (default), the draft (saved as
+// a draft snapshot) or a given version.
+func (h *handlers) startExecution(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	row, err := h.workflowFor(r, p, auth.WorkflowRun)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	var in struct {
+		Version       string          `json:"version"`
+		Input         json.RawMessage `json:"input"`
+		TriggerNodeID string          `json:"triggerNodeId"`
+	}
+	if err := decode(r, &in); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	ctx := r.Context()
+	version := in.Version
+	switch version {
+	case "", "published":
+		if !row.PublishedVersionID.Valid {
+			h.fail(w, r, &badRequest{msg: `the workflow is not published; run with "version": "draft"`})
+			return
+		}
+		version = row.PublishedVersionID.String
+	case "draft":
+		def, err := h.compiledDraft(row)
+		if err == nil {
+			version, err = h.store.SaveVersionAs(ctx, p.TenantID, row.ID, def, store.VersionDraftSnapshot,
+				row.PublishedVersionID.String, "", p.UserID)
+		}
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+	default:
+		if _, err := h.store.Version(ctx, p.TenantID, row.ID, version); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+	}
+	id, err := h.engine.Start(ctx, runner.StartRequest{TenantID: p.TenantID, WorkflowID: row.ID, VersionID: version,
+		TriggerNodeID: in.TriggerNodeID, Input: in.Input})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Location", "/v1/executions/"+id.String())
+	writeJSON(w, http.StatusAccepted, map[string]any{"executionId": id, "versionId": version})
+}
+
+func queryInt(r *http.Request, name string, def, lo, hi int) (int, error) {
+	s := r.URL.Query().Get(name)
+	if s == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < lo || n > hi {
+		return 0, &badRequest{msg: name + " must be an integer between " + strconv.Itoa(lo) + " and " + strconv.Itoa(hi)}
+	}
+	return n, nil
+}

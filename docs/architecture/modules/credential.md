@@ -27,7 +27,8 @@ Package `cocon.xebi.io/internal/credential`.
 - Data is validated against the `sdk.CredentialType` (required fields, no unknown fields, scalars only).
 - The tenant key is created on first use; concurrent first uses converge on one key (`ON CONFLICT DO NOTHING` + re-read).
 - `ForWorkflow` only returns credentials of the workflow's project; anything else is `ErrNotFound`. It returns `Resolved{Credential, Secrets}`; `Secrets` are the secret field values for redaction.
-- `List` returns metadata only.
+- `List` and `Get` return metadata only.
+- Errors: `ErrNotFound`, `ErrNameTaken`, `ErrUnknownType`, `ErrInvalidData` (fields do not match the type), `ErrNoMasterKey`.
 - Without a master key every operation returns `ErrNoMasterKey`.
 
 ## Gotchas

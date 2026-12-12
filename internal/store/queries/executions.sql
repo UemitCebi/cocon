@@ -2,10 +2,14 @@
 INSERT INTO workflows (id, tenant_id, project_id, name) VALUES ($1, $2, $3, $4);
 
 -- name: InsertWorkflowVersion :exec
--- Content-addressed: saving identical content again is a no-op.
-INSERT INTO workflow_versions (workflow_id, id, tenant_id, parent_id, kind, definition, message)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT (workflow_id, id) DO NOTHING;
+-- Content-addressed: saving identical content again is a no-op, except that
+-- publishing content that so far existed only as a draft snapshot promotes
+-- it to a published version (with the publisher's parent, author, message).
+INSERT INTO workflow_versions (workflow_id, id, tenant_id, parent_id, kind, definition, message, author_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (workflow_id, id) DO UPDATE
+SET kind = 'published', parent_id = excluded.parent_id, message = excluded.message, author_id = excluded.author_id
+WHERE excluded.kind = 'published' AND workflow_versions.kind <> 'published';
 
 -- name: GetWorkflowVersion :one
 SELECT * FROM workflow_versions WHERE workflow_id = $1 AND id = $2;

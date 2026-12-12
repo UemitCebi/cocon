@@ -37,3 +37,6 @@ SELECT * FROM credentials WHERE id = $1;
 SELECT c.* FROM credentials c
 JOIN workflows w ON w.project_id = c.project_id
 WHERE c.id = $1 AND w.id = $2;
+
+-- name: GetCredentialMeta :one
+SELECT id, tenant_id, project_id, name, type, created_at, updated_at FROM credentials WHERE id = $1;

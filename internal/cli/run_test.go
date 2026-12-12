@@ -31,7 +31,7 @@ func testEnv(t *testing.T, st *store.Store, stdin string) (runEnv, *bytes.Buffer
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	cfg := config.Config{WorkerConcurrency: 4}
-	engine, reg := newEngine(cfg, st, log)
+	engine, reg, _ := newEngine(cfg, st, log)
 	out := &bytes.Buffer{}
 	return runEnv{store: st, engine: engine, registry: reg, log: log, concurrency: 4,
 		stdin: strings.NewReader(stdin), stdout: out}, out

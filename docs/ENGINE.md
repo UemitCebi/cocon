@@ -404,6 +404,8 @@ GET    /v1/workflows/{id}/schemas           latest known schema per node/port
 ```
 CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engine against the configured Postgres and prints a node-by-node summary.
 
+*Implemented in slice 1* (see the [api module](architecture/modules/api.md) and `api/openapi.yaml`): executions are started and listed under `/v1/workflows/{id}/executions`; node run details live at `/v1/executions/{id}/node-runs/{nodeId}`; drafts (`PUT /v1/workflows/{id}/draft` with `baseRevision`), publish, rollback, versions and publications, credentials, credential types and node types are available. Retry (`POST /v1/executions/{id}/retry`) and `/v1/workflows/{id}/schemas` are not implemented yet.
+
 ---
 
 ## 10. Observability
@@ -433,7 +435,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 7. HTTP node + credentials + SSRF client. *(done; OAuth2 client credentials, concurrency, pagination and binary responses later)*
 8. Postgres node. *(done; batch mode, transactions across items and output schemas later)*
 9. Code node. *(done; `require`/`fetch` host functions and binary data later)*
-10. API + CLI, retry-from-node, cancellation. *(10a `cocon run` and 10b auth/users/tokens/projects/members ([ADR 0019](decisions/0019-authentication-and-authorization.md)) done; next: 10c workflows, executions and credentials API, 10d retry-from-node)*
+10. API + CLI, retry-from-node, cancellation. *(10a `cocon run`, 10b auth/users/tokens/projects/members ([ADR 0019](decisions/0019-authentication-and-authorization.md)) and 10c workflows/drafts/publish/rollback, executions and credentials API done; next: 10d retry-from-node)*
 11. Observability, benchmarks, chaos tests.
 
 ---

@@ -96,6 +96,9 @@ type StartRequest struct {
 // ErrInvalidInput reports an unusable trigger payload.
 var ErrInvalidInput = errors.New("runner: input must be a JSON object or an array of objects")
 
+// ErrTrigger reports a missing or ambiguous trigger for a start request.
+var ErrTrigger = errors.New("runner: cannot pick the trigger")
+
 // Start validates the request, creates the execution and plans its first runs.
 func (e *Engine) Start(ctx context.Context, r StartRequest) (uuid.UUID, error) {
 	g, err := e.Graph(ctx, r.TenantID, r.WorkflowID, r.VersionID)
@@ -137,7 +140,7 @@ func pickTrigger(g *graph.Graph, id string) (*graph.Node, error) {
 	if id != "" {
 		n, ok := g.Node(id)
 		if !ok || n.Kind != workflow.KindTrigger {
-			return nil, fmt.Errorf("runner: %q is not a trigger node of this workflow", id)
+			return nil, fmt.Errorf("%w: %q is not a trigger node of this workflow", ErrTrigger, id)
 		}
 		return n, nil
 	}
@@ -148,7 +151,7 @@ func pickTrigger(g *graph.Graph, id string) (*graph.Node, error) {
 		}
 	}
 	if len(manual) != 1 {
-		return nil, fmt.Errorf("runner: workflow has %d manual triggers; name the trigger to start", len(manual))
+		return nil, fmt.Errorf("%w: workflow has %d manual triggers; name the trigger to start", ErrTrigger, len(manual))
 	}
 	return manual[0], nil
 }

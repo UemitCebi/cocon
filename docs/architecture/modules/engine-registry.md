@@ -18,7 +18,7 @@ so lookups need no locking.
 
 Package `cocon.xebi.io/internal/engine/registry`.
 
-- `registry.go` — `New`, `Register`, `Lookup`, `Node`, `Descriptions`.
+- `registry.go` — `New`, `Register`, `Lookup`, `Node`, `Descriptions`, `CredentialTypes` (sorted, for the API).
 
 ## Interfaces / contracts
 

@@ -5,6 +5,7 @@ package registry
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"cocon.xebi.io/internal/workflow"
 	"cocon.xebi.io/pkg/sdk"
@@ -77,6 +78,16 @@ func (r *Registry) RegisterCredentialTypes(types ...sdk.CredentialType) *Registr
 func (r *Registry) CredentialType(name string) (sdk.CredentialType, bool) {
 	t, ok := r.creds[name]
 	return t, ok
+}
+
+// CredentialTypes returns the installed credential types sorted by name.
+func (r *Registry) CredentialTypes() []sdk.CredentialType {
+	out := make([]sdk.CredentialType, 0, len(r.creds))
+	for _, t := range r.creds {
+		out = append(out, t)
+	}
+	slices.SortFunc(out, func(a, b sdk.CredentialType) int { return strings.Compare(a.Type, b.Type) })
+	return out
 }
 
 // Lookup implements workflow.TypeResolver.

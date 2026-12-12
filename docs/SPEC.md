@@ -94,7 +94,7 @@ UI, real-time co-editing, SSO, plugin marketplace, AI agent, n8n importer, hoste
 - [ ] "Retry from failed node" works on a failed execution.
 - [ ] Two tenants on one installation cannot see or affect each other's data (automated tests against RLS policies).
 - [ ] Code node cannot exceed CPU/memory/time limits or reach the network/filesystem.
-- [ ] Rolling back to a previous version publishes it as the new live version.
+- [x] Rolling back to a previous version publishes it as the new live version.
 
 ---
 

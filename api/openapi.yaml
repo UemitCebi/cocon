@@ -351,6 +351,428 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/projects/{id}/workflows:
+    get:
+      summary: Workflows of a project, without drafts (workflow:read)
+      operationId: listWorkflows
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Workflows
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Workflow" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Create a workflow from a definition, stored as its draft (workflow:write)
+      operationId: createWorkflow
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [definition]
+              additionalProperties: false
+              properties:
+                definition: { $ref: "#/components/schemas/Definition" }
+      responses:
+        "201":
+          description: Workflow with draft and validation issues
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/workflows/{id}:
+    get:
+      summary: A workflow with its draft and the draft's validation issues (workflow:read)
+      operationId: getWorkflow
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Workflow
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/workflows/{id}/draft:
+    put:
+      summary: Replace the draft (workflow:write); 409 if baseRevision is not the current draftRevision
+      description: The draft may have validation errors; they are returned as issues and block publishing and draft runs.
+      operationId: saveDraft
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [definition, baseRevision]
+              additionalProperties: false
+              properties:
+                definition: { $ref: "#/components/schemas/Definition" }
+                baseRevision: { type: integer }
+      responses:
+        "200":
+          description: Workflow with the new draftRevision
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/workflows/{id}/publish:
+    post:
+      summary: Publish the draft as the live version (workflow:publish)
+      operationId: publish
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                message: { type: string }
+                baseRevision: { type: integer }
+      responses:
+        "201":
+          description: Published a new live version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublishResult" }
+        "200":
+          description: The draft is already the live version (changed=false)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublishResult" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/InvalidWorkflow" }
+  /v1/workflows/{id}/rollback:
+    post:
+      summary: Make an earlier published version live again (workflow:publish)
+      operationId: rollback
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [versionId]
+              additionalProperties: false
+              properties:
+                versionId: { type: string }
+      responses:
+        "200":
+          description: Live version
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [versionId]
+                properties:
+                  versionId: { type: string }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/workflows/{id}/versions:
+    get:
+      summary: Versions of a workflow, newest first, without definitions (workflow:read)
+      operationId: listVersions
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Versions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Version" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/workflows/{id}/versions/{versionId}:
+    get:
+      summary: One version with its definition (workflow:read)
+      operationId: getVersion
+      tags: [workflows]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - { name: versionId, in: path, required: true, schema: { type: string, example: "sha256:…" } }
+      responses:
+        "200":
+          description: Version
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Version" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/workflows/{id}/publications:
+    get:
+      summary: Publish and rollback history, newest first (workflow:read)
+      operationId: listPublications
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Publications
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Publication" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/workflows/{id}/executions:
+    post:
+      summary: Start an execution (workflow:run)
+      description: version is "published" (default), "draft" (the draft is stored as a draft snapshot) or a version ID.
+      operationId: startExecution
+      tags: [executions]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                version: { type: string, default: published }
+                input: { description: "Trigger payload: an object (one item) or an array of objects" }
+                triggerNodeId: { type: string }
+      responses:
+        "202":
+          description: Started
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [executionId, versionId]
+                properties:
+                  executionId: { type: string, format: uuid }
+                  versionId: { type: string }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/InvalidWorkflow" }
+    get:
+      summary: Executions of a workflow, newest first, with cursor pagination (execution:read)
+      operationId: listExecutions
+      tags: [executions]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - { name: status, in: query, schema: { type: string, enum: [running, succeeded, failed, cancelled] } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+        - { name: cursor, in: query, schema: { type: string }, description: nextCursor of the previous page }
+      responses:
+        "200":
+          description: Executions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Execution" } }
+                  nextCursor: { type: string, nullable: true }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/executions/{id}:
+    get:
+      summary: An execution with its node runs (execution:read)
+      operationId: getExecution
+      tags: [executions]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Execution
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Execution" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/executions/{id}/node-runs/{nodeId}:
+    get:
+      summary: One node run with its attempts and output items (execution:read)
+      operationId: getNodeRun
+      tags: [executions]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - { name: nodeId, in: path, required: true, schema: { type: string } }
+        - { name: scope, in: query, schema: { type: string }, description: Loop scope (empty outside loops) }
+      responses:
+        "200":
+          description: Node run
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NodeRun" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/executions/{id}/cancel:
+    post:
+      summary: Request cancellation (execution:cancel)
+      operationId: cancelExecution
+      tags: [executions]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "202": { description: Cancellation requested }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/projects/{id}/credentials:
+    get:
+      summary: Credentials of a project, without secrets (credential:use)
+      operationId: listCredentials
+      tags: [credentials]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Credentials
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Credential" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      summary: Create a credential; secret values are write-only (credential:write)
+      operationId: createCredential
+      tags: [credentials]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, type, data]
+              additionalProperties: false
+              properties:
+                name: { type: string, maxLength: 100 }
+                type: { type: string, example: httpBearer }
+                data: { type: object, additionalProperties: true }
+      responses:
+        "201":
+          description: Credential
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Credential" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503":
+          description: Credentials are not configured (COCON_MASTER_KEY)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+  /v1/credentials/{id}:
+    patch:
+      summary: Rename a credential and/or replace its data (credential:write)
+      operationId: updateCredential
+      tags: [credentials]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: { type: string, maxLength: 100 }
+                data: { type: object, additionalProperties: true }
+      responses:
+        "200":
+          description: Credential
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Credential" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    delete:
+      summary: Delete a credential (credential:write)
+      operationId: deleteCredential
+      tags: [credentials]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Deleted }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/credential-types:
+    get:
+      summary: Installed credential types and their fields
+      operationId: listCredentialTypes
+      tags: [credentials]
+      responses:
+        "200":
+          description: Credential types
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/CredentialType" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+  /v1/node-types:
+    get:
+      summary: Installed node types (SDK descriptions)
+      operationId: listNodeTypes
+      tags: [workflows]
+      responses:
+        "200":
+          description: Node types
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/NodeType" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
 components:
   securitySchemes:
     bearer:
@@ -386,6 +808,17 @@ components:
     Conflict:
       description: Already exists
       content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    InvalidWorkflow:
+      description: The workflow does not compile
+      content:
+        application/json:
+          schema:
+            allOf:
+              - $ref: "#/components/schemas/Error"
+              - type: object
+                required: [issues]
+                properties:
+                  issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
     RateLimited:
       description: Too many failed attempts
       headers:
@@ -396,7 +829,7 @@ components:
       type: object
       required: [code, message]
       properties:
-        code: { type: string, enum: [invalid, unauthenticated, invalid_login, rate_limited, forbidden, not_found, conflict, internal] }
+        code: { type: string, enum: [invalid, invalid_workflow, unauthenticated, invalid_login, rate_limited, forbidden, not_found, conflict, revision_conflict, execution_finished, credentials_unavailable, internal] }
         message: { type: string }
     TenantRole: { type: string, enum: [owner, admin, member] }
     ProjectRole: { type: string, enum: [admin, editor, runner, viewer] }
@@ -442,3 +875,127 @@ components:
       required: [status]
       properties:
         status: { type: string, enum: [ok, unavailable] }
+    Definition:
+      type: object
+      description: Workflow definition (docs/architecture/modules/workflow.md); unknown fields are rejected.
+      required: [schemaVersion, name, nodes, connections]
+      properties:
+        schemaVersion: { type: integer, enum: [1] }
+        name: { type: string }
+        settings: { type: object }
+        nodes: { type: array, items: { type: object } }
+        connections: { type: array, items: { type: object } }
+    Issue:
+      type: object
+      required: [severity, code, path, message]
+      properties:
+        severity: { type: string, enum: [error, warning] }
+        code: { type: string }
+        path: { type: string, example: "nodes[2].params" }
+        message: { type: string }
+    Workflow:
+      type: object
+      required: [id, projectId, name, publishedVersionId, draftRevision, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        publishedVersionId: { type: string, nullable: true }
+        draftRevision: { type: integer }
+        draftUpdatedAt: { type: string, format: date-time }
+        draft: { $ref: "#/components/schemas/Definition" }
+        issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    PublishResult:
+      type: object
+      required: [versionId, changed]
+      properties:
+        versionId: { type: string }
+        changed: { type: boolean }
+    Version:
+      type: object
+      required: [id, kind, createdAt]
+      properties:
+        id: { type: string, example: "sha256:…" }
+        kind: { type: string, enum: [published, draft_snapshot] }
+        parentId: { type: string }
+        authorId: { type: string, format: uuid }
+        message: { type: string }
+        createdAt: { type: string, format: date-time }
+        definition: { $ref: "#/components/schemas/Definition" }
+    Publication:
+      type: object
+      required: [versionId, action, createdAt]
+      properties:
+        versionId: { type: string }
+        action: { type: string, enum: [publish, rollback] }
+        actorId: { type: string, format: uuid }
+        createdAt: { type: string, format: date-time }
+    NodeRunSummary:
+      type: object
+      required: [nodeId, status, attempt, itemCounts]
+      properties:
+        nodeId: { type: string }
+        scope: { type: string }
+        iteration: { type: integer }
+        status: { type: string, enum: [queued, running, succeeded, skipped, failed, interrupted, cancelled] }
+        attempt: { type: integer }
+        error: { type: object }
+        startedAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+        itemCounts: { type: object, additionalProperties: { type: integer } }
+    NodeRun:
+      allOf:
+        - $ref: "#/components/schemas/NodeRunSummary"
+        - type: object
+          required: [attempts, outputs]
+          properties:
+            attempts: { type: array, items: { type: object } }
+            outputs:
+              type: object
+              description: Output items (their JSON) per port
+              additionalProperties: { type: array, items: { type: object } }
+    Execution:
+      type: object
+      required: [id, workflowId, versionId, mode, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        workflowId: { type: string, format: uuid }
+        versionId: { type: string }
+        mode: { type: string, enum: [manual, retry, webhook, schedule, subworkflow] }
+        status: { type: string, enum: [running, succeeded, failed, cancelled] }
+        retryOf: { type: string, format: uuid }
+        error: { type: object }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: string, format: date-time }
+        nodeRuns: { type: array, items: { $ref: "#/components/schemas/NodeRunSummary" } }
+    Credential:
+      type: object
+      required: [id, projectId, name, type, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        name: { type: string }
+        type: { type: string }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+    CredentialType:
+      type: object
+      required: [type, displayName, fields]
+      properties:
+        type: { type: string }
+        displayName: { type: string }
+        fields: { type: array, items: { type: object } }
+    NodeType:
+      type: object
+      description: sdk.Description of a node type
+      required: [type, version, displayName, category, inputs, outputs]
+      properties:
+        type: { type: string }
+        version: { type: integer }
+        displayName: { type: string }
+        category: { type: string }
+        inputs: { type: array, items: { type: object } }
+        outputs: { type: array, items: { type: object } }
+        params: { type: object, description: JSON Schema of the parameters }

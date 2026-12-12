@@ -29,6 +29,8 @@ var (
 	ErrNameTaken = errors.New("credential: name already used in this project")
 	// ErrUnknownType: the credential type is not installed.
 	ErrUnknownType = errors.New("credential: unknown type")
+	// ErrInvalidData: the data does not match the credential type's fields.
+	ErrInvalidData = errors.New("credential: invalid data")
 )
 
 // TypeResolver looks up credential types (implemented by the registry).
@@ -143,6 +145,23 @@ func (v *Vault) Delete(ctx context.Context, tenantID, id uuid.UUID) error {
 	})
 }
 
+// Get returns a credential's metadata (no secrets).
+func (v *Vault) Get(ctx context.Context, tenantID, id uuid.UUID) (Meta, error) {
+	var m Meta
+	err := v.st.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
+		r, err := q.GetCredentialMeta(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		m = Meta{ID: r.ID, ProjectID: r.ProjectID, Name: r.Name, Type: r.Type, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}
+		return nil
+	})
+	return m, err
+}
+
 // List returns the credentials of a project without secrets.
 func (v *Vault) List(ctx context.Context, tenantID, projectID uuid.UUID) ([]Meta, error) {
 	var out []Meta
@@ -204,7 +223,7 @@ func (v *Vault) validate(typ string, data map[string]any) error {
 		return fmt.Errorf("%w %q", ErrUnknownType, typ)
 	}
 	if err := t.Validate(data); err != nil {
-		return fmt.Errorf("credential: invalid %s data: %w", typ, err)
+		return fmt.Errorf("%w for %s: %w", ErrInvalidData, typ, err)
 	}
 	return nil
 }

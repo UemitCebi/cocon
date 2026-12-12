@@ -1,0 +1,45 @@
+-- name: CreateWorkflowWithDraft :one
+INSERT INTO workflows (id, tenant_id, project_id, name, draft, draft_revision, draft_updated_at, draft_updated_by, created_by)
+VALUES ($1, $2, $3, $4, $5, 1, now(), sqlc.narg('author'), sqlc.narg('author'))
+RETURNING *;
+
+-- name: GetWorkflow :one
+SELECT * FROM workflows WHERE id = $1;
+
+-- name: GetWorkflowForUpdate :one
+SELECT * FROM workflows WHERE id = $1 FOR UPDATE;
+
+-- name: ListWorkflows :many
+SELECT id, tenant_id, project_id, name, published_version_id, draft_revision, draft_updated_at, created_at, updated_at
+FROM workflows WHERE project_id = $1 ORDER BY name, id;
+
+-- name: UpdateDraft :execrows
+-- Optimistic concurrency: only applies when base_revision is current.
+UPDATE workflows
+SET draft = $2, name = $3, draft_revision = draft_revision + 1,
+    draft_updated_at = now(), draft_updated_by = sqlc.narg('author'), updated_at = now()
+WHERE id = $1 AND draft_revision = sqlc.arg('base_revision');
+
+-- name: SetPublishedVersion :exec
+UPDATE workflows SET published_version_id = $2, updated_at = now() WHERE id = $1;
+
+-- name: InsertPublication :exec
+INSERT INTO workflow_publications (id, tenant_id, workflow_id, version_id, action, actor_id)
+VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: ListVersions :many
+SELECT workflow_id, id, kind, parent_id, author_id, message, created_at
+FROM workflow_versions WHERE workflow_id = $1
+ORDER BY created_at DESC, id;
+
+-- name: ListPublications :many
+SELECT * FROM workflow_publications WHERE workflow_id = $1 ORDER BY created_at DESC, id;
+
+-- name: ListExecutions :many
+SELECT id, workflow_id, version_id, mode, status, retry_of, error, created_at, finished_at
+FROM executions
+WHERE workflow_id = $1
+  AND (sqlc.narg('status')::text IS NULL OR status = sqlc.narg('status'))
+  AND (sqlc.narg('before')::uuid IS NULL OR id < sqlc.narg('before'))
+ORDER BY id DESC
+LIMIT sqlc.arg('max_rows');

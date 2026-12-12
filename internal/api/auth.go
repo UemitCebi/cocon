@@ -14,14 +14,23 @@ import (
 	"github.com/google/uuid"
 
 	"cocon.xebi.io/internal/auth"
+	"cocon.xebi.io/internal/credential"
+	"cocon.xebi.io/internal/engine/registry"
+	"cocon.xebi.io/internal/engine/runner"
+	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/workflow"
 )
 
 // maxBody bounds request bodies of the JSON endpoints.
 const maxBody = 1 << 20
 
 type handlers struct {
-	auth *auth.Service
-	log  *slog.Logger
+	auth     *auth.Service
+	log      *slog.Logger
+	store    *store.Store
+	engine   *runner.Engine
+	vault    *credential.Vault
+	registry *registry.Registry
 }
 
 type route struct {
@@ -48,6 +57,26 @@ func (h *handlers) routes() []route {
 		{"GET", "/v1/projects/{id}/members", h.authed(h.listMembers)},
 		{"PUT", "/v1/projects/{id}/members/{userId}", h.authed(h.setMember)},
 		{"DELETE", "/v1/projects/{id}/members/{userId}", h.authed(h.removeMember)},
+		{"GET", "/v1/projects/{id}/workflows", h.authed(h.listWorkflows)},
+		{"POST", "/v1/projects/{id}/workflows", h.authed(h.createWorkflow)},
+		{"GET", "/v1/workflows/{id}", h.authed(h.getWorkflow)},
+		{"PUT", "/v1/workflows/{id}/draft", h.authed(h.saveDraft)},
+		{"POST", "/v1/workflows/{id}/publish", h.authed(h.publish)},
+		{"POST", "/v1/workflows/{id}/rollback", h.authed(h.rollback)},
+		{"GET", "/v1/workflows/{id}/versions", h.authed(h.listVersions)},
+		{"GET", "/v1/workflows/{id}/versions/{versionId}", h.authed(h.getVersion)},
+		{"GET", "/v1/workflows/{id}/publications", h.authed(h.listPublications)},
+		{"POST", "/v1/workflows/{id}/executions", h.authed(h.startExecution)},
+		{"GET", "/v1/workflows/{id}/executions", h.authed(h.listExecutions)},
+		{"GET", "/v1/executions/{id}", h.authed(h.getExecution)},
+		{"GET", "/v1/executions/{id}/node-runs/{nodeId}", h.authed(h.getNodeRun)},
+		{"POST", "/v1/executions/{id}/cancel", h.authed(h.cancelExecution)},
+		{"GET", "/v1/projects/{id}/credentials", h.authed(h.listCredentials)},
+		{"POST", "/v1/projects/{id}/credentials", h.authed(h.createCredential)},
+		{"PATCH", "/v1/credentials/{id}", h.authed(h.updateCredential)},
+		{"DELETE", "/v1/credentials/{id}", h.authed(h.deleteCredential)},
+		{"GET", "/v1/credential-types", h.authed(h.listCredentialTypes)},
+		{"GET", "/v1/node-types", h.authed(h.listNodeTypes)},
 	}
 }
 
@@ -88,6 +117,8 @@ type apiError struct {
 func (h *handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var inv *auth.InvalidError
 	var bad *badRequest
+	var invWf *invalidWorkflow
+	var ve *workflow.ValidationError
 	status, code, msg := http.StatusInternalServerError, "internal", "internal error"
 	switch {
 	case errors.Is(err, auth.ErrUnauthenticated):
@@ -104,6 +135,31 @@ func (h *handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, msg = http.StatusNotFound, "not_found", err.Error()
 	case errors.Is(err, auth.ErrConflict):
 		status, code, msg = http.StatusConflict, "conflict", err.Error()
+	case errors.Is(err, store.ErrNotFound), errors.Is(err, credential.ErrNotFound):
+		status, code, msg = http.StatusNotFound, "not_found", "not found"
+	case errors.Is(err, store.ErrRevisionConflict):
+		status, code, msg = http.StatusConflict, "revision_conflict", "the draft was changed in the meantime; reload it and apply your change again"
+	case errors.Is(err, credential.ErrNameTaken):
+		status, code, msg = http.StatusConflict, "conflict", err.Error()
+	case errors.Is(err, store.ErrExecutionFinished):
+		status, code, msg = http.StatusConflict, "execution_finished", "the execution is not running"
+	case errors.Is(err, store.ErrNotPublished), errors.Is(err, runner.ErrInvalidInput), errors.Is(err, runner.ErrTrigger),
+		errors.Is(err, credential.ErrUnknownType), errors.Is(err, credential.ErrInvalidData):
+		status, code, msg = http.StatusBadRequest, "invalid", err.Error()
+	case errors.Is(err, credential.ErrNoMasterKey):
+		status, code, msg = http.StatusServiceUnavailable, "credentials_unavailable", "credentials are not configured on this server (COCON_MASTER_KEY)"
+	case errors.As(err, &invWf):
+		writeJSON(w, http.StatusUnprocessableEntity, struct {
+			apiError
+			Issues workflow.Issues `json:"issues"`
+		}{apiError{Code: "invalid_workflow", Message: invWf.Error()}, invWf.issues})
+		return
+	case errors.As(err, &ve):
+		writeJSON(w, http.StatusUnprocessableEntity, struct {
+			apiError
+			Issues workflow.Issues `json:"issues"`
+		}{apiError{Code: "invalid_workflow", Message: "the workflow has validation errors"}, ve.Issues})
+		return
 	case errors.As(err, &inv):
 		status, code, msg = http.StatusBadRequest, "invalid", inv.Msg
 	case errors.As(err, &bad):
