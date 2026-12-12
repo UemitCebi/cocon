@@ -21,6 +21,7 @@ import (
 
 	"cocon.xebi.io/internal/engine/graph"
 	"cocon.xebi.io/internal/expression"
+	"cocon.xebi.io/internal/schema"
 	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/tracing"
 	"cocon.xebi.io/internal/workflow"
@@ -347,7 +348,7 @@ func (w *Worker) buildInput(ctx context.Context, c store.Claim, rc store.RunCont
 	}
 	nvars, _ := expression.Normalize(vars).(map[string]any)
 	in := &input{ports: map[string][]sdk.Item{}, params: node.Params, state: rc.PrevState, log: log,
-		itemPort: firstInput(impl),
+		itemPort: firstInput(impl), paramSchema: w.engine.registry.ParamSchema(node.Type),
 		tenantID: c.TenantID, workflowID: rc.Execution.WorkflowID, creds: node.Def.Credentials,
 		slots: impl.Describe().Credentials, vault: w.engine.vault,
 		vars: nvars,
@@ -395,25 +396,26 @@ func firstInput(n sdk.Node) string {
 
 // input implements sdk.Input for a run.
 type input struct {
-	ports      map[string][]sdk.Item
-	params     map[string]expression.Value
-	itemPort   string          // item indexes in Param refer to this input port
-	vars       map[string]any  // normalized execution variables
-	execution  map[string]any  // execution context for expressions
-	ctx        context.Context // the run's context (timeout, cancellation)
-	tenantID   uuid.UUID
-	workflowID uuid.UUID
-	creds      map[string]workflow.CredentialRef // slot -> credential (from the definition)
-	slots      []sdk.CredentialSlot              // accepted types per slot
-	vault      CredentialResolver
-	credMu     sync.Mutex
-	resolved   map[string]sdk.Credential
-	redact     redactor
-	itemMu     sync.Mutex       // Param may be called concurrently
-	itemJSON   []map[string]any // normalized item JSON per index, filled lazily
-	info       sdk.ExecutionInfo
-	state      json.RawMessage
-	log        *slog.Logger
+	ports       map[string][]sdk.Item
+	params      map[string]expression.Value
+	itemPort    string          // item indexes in Param refer to this input port
+	vars        map[string]any  // normalized execution variables
+	execution   map[string]any  // execution context for expressions
+	ctx         context.Context // the run's context (timeout, cancellation)
+	tenantID    uuid.UUID
+	workflowID  uuid.UUID
+	creds       map[string]workflow.CredentialRef // slot -> credential (from the definition)
+	slots       []sdk.CredentialSlot              // accepted types per slot
+	vault       CredentialResolver
+	credMu      sync.Mutex
+	resolved    map[string]sdk.Credential
+	redact      redactor
+	paramSchema *schema.Validator // the node type's parameter schema
+	itemMu      sync.Mutex        // Param may be called concurrently
+	itemJSON    []map[string]any  // normalized item JSON per index, filled lazily
+	info        sdk.ExecutionInfo
+	state       json.RawMessage
+	log         *slog.Logger
 }
 
 func (in *input) Items(port string) iter.Seq2[int, sdk.Item] {
@@ -465,6 +467,15 @@ func (in *input) eval(name string, v expression.Value, env expression.Env) (any,
 	}
 	if err != nil {
 		return nil, true, sdk.WithCode(sdk.Permanent(fmt.Errorf("parameter %s: %w", name, err)), "expression")
+	}
+	// Expressions were skipped by the save-time schema check; check the value now.
+	if problems := in.paramSchema.Property(name).Validate(r, false); len(problems) > 0 {
+		p := problems[0]
+		where := name
+		if p.Path != "" {
+			where += "." + p.Path
+		}
+		return nil, true, sdk.WithCode(sdk.Permanent(fmt.Errorf("parameter %s: %s", where, p.Message)), "invalid_param")
 	}
 	return r, true, nil
 }

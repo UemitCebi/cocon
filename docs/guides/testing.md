@@ -9,12 +9,13 @@ summary: How to run and write tests, and what the CI expects to be green.
 ## Running the tests
 
 ```bash
-task test                 # all tests incl. integration (needs Docker), with -race
+task test                 # all tests incl. integration (needs Docker), with -race; also the pkg/sdk module
 task test:unit            # unit tests only (-short)
 task test:chaos           # chaos tests: real processes killed/paused mid-run (needs Docker)
 task test:golden:update   # regenerate golden workflow results, then review the diff
 task bench                # engine benchmarks; compare with docs/reference/benchmarks.md
 go test ./internal/store -run TestTenantIsolation -v   # a single test
+(cd pkg/sdk && go test ./...)                         # the node SDK is its own module: ./... from the root skips it
 ```
 
 ## What CI enforces

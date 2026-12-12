@@ -139,8 +139,8 @@ spikes/             time-boxed experiments (queue, sandbox)
 
 ## Writing a node
 
-Every node implements one small interface from `pkg/sdk` (import path
-`cocon.xebi.io/pkg/sdk`):
+Every node implements one small interface from `pkg/sdk`, a separate Go
+module (`cocon.xebi.io/pkg/sdk`, standard library only, still v0):
 
 ```go
 type Node interface {
@@ -150,7 +150,9 @@ type Node interface {
 ```
 
 Most nodes process one item at a time, and `sdk.PerItem` does the looping,
-lineage and per-item error handling for you. Here is a trimmed version of the
+lineage and per-item error handling for you. Nodes always see numbers as
+`json.Number` (use `sdk.Int64`/`sdk.Float64`), and their `Params` JSON Schema
+is enforced when a workflow is saved. Here is a trimmed version of the
 built-in Set node:
 
 ```go
@@ -225,8 +227,8 @@ cocon is licensed under the [GNU Affero General Public License v3.0](LICENSE)
 version to users over a network, you must publish your changes under the same
 license.
 
-The node SDK in [`pkg/sdk`](pkg/sdk) is licensed under the
-[Apache License 2.0](pkg/sdk/LICENSE). Nodes and plugins built against it can
+The node SDK in [`pkg/sdk`](pkg/sdk) is its own Go module and is licensed
+under the [Apache License 2.0](pkg/sdk/LICENSE). Nodes and plugins built against it can
 use any license, including a proprietary one.
 
 The reasoning is in [ADR 0017](docs/decisions/0017-licensing.md).

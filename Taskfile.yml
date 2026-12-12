@@ -19,11 +19,15 @@ tasks:
 
   test:
     desc: Run all tests (integration tests need Docker)
-    cmds: [go test -race ./...]
+    cmds:
+      - go test -race ./...
+      - cd pkg/sdk && go test -race ./...
 
   test:unit:
     desc: Run unit tests only
-    cmds: [go test -short ./...]
+    cmds:
+      - go test -short ./...
+      - cd pkg/sdk && go test -short ./...
 
   test:chaos:
     desc: Kill, pause and replace real cocon processes mid-run (needs Docker)
@@ -42,6 +46,7 @@ tasks:
     cmds:
       - go vet ./...
       - golangci-lint run
+      - cd pkg/sdk && go vet ./... && golangci-lint run
 
   generate:
     desc: Regenerate sqlc code

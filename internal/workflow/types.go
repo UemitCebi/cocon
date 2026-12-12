@@ -56,6 +56,10 @@ type TypeInfo struct {
 	OutputsFor func(params map[string]any) ([]string, error)
 	// ValidateParams, if set, checks a node's raw params at save time.
 	ValidateParams func(params map[string]any) error
+	// CheckParams, if set, checks raw params against the node type's
+	// parameter schema at save time; values with expressions are checked
+	// when the node runs (ADR 0022).
+	CheckParams func(params map[string]any) []ParamProblem
 	// CredentialSlots the node type accepts (node.credentials keys).
 	CredentialSlots []CredentialSlot
 	// RunAlways selects run policy Always: the node runs even with zero input
@@ -64,6 +68,13 @@ type TypeInfo struct {
 	// Idempotent: re-running after a crash is safe, so an expired lease is
 	// requeued; otherwise the run is marked interrupted (ADR 0005).
 	Idempotent bool
+}
+
+// ParamProblem is a schema violation in a node's params; Path is relative to
+// params ("rules[0].output").
+type ParamProblem struct {
+	Path    string
+	Message string
 }
 
 // TypeResolver looks up node types by reference.
