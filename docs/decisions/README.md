@@ -19,6 +19,7 @@ Copy [`_template.md`](_template.md) to `NNNN-short-title.md` (next number).
 Newest first.
 
 - [0018 Credential encryption and guarded outbound HTTP](0018-credentials-and-outbound-http.md) — accepted
+- [0017 AGPL-3.0 for the engine, Apache-2.0 for the node SDK](0017-licensing.md) — accepted
 - [0016 Expression syntax and evaluation semantics](0016-expression-semantics.md) — accepted
 - [0015 Code node runs on modernc.org/quickjs](0015-code-node-modernc-quickjs.md) — accepted
 - [0014 Job queue on the node_runs table](0014-job-queue-implementation.md) — accepted
