@@ -74,7 +74,7 @@ UI, real-time co-editing, SSO, plugin marketplace, AI agent, n8n importer, hoste
 **Goal:** a manually triggered workflow with a handful of nodes runs end-to-end, durably persisted and inspectable, through API and CLI, in a multi-tenant setup.
 
 ### 4.1 In scope
-- Tenants, users, groups, projects, folders (data model + API; basic RBAC enforcement).
+- Tenants, users, projects (data model + API; basic RBAC enforcement). Groups, folders and personal projects moved to later slices ([ADR 0021](decisions/0021-defer-folders-groups-personal-projects.md)).
 - Workflow CRUD + versioning, draft/publish, rollback.
 - Manual trigger via API, with an optional input payload.
 - Durable execution engine (§6): DAG traversal, typed items, branching/merging, error handling, retries, crash recovery.
@@ -98,7 +98,7 @@ Each item names the automated tests that prove it.
 - [x] Code node cannot exceed CPU/memory/time limits or reach the network/filesystem. *`TestTimeoutAndCancel` (busy loops; the VM runs on one goroutine, so CPU is bounded by the time limit), `TestMemoryLimit`, `TestUserErrors` (stack), `TestNoHostAccess`, `TestFreshVMPerInvocation`.*
 - [x] Rolling back to a previous version publishes it as the new live version. *`TestWorkflowsExecutionsCredentials`.*
 
-Still open from §4.1: folders (groups are deferred by [ADR 0019](decisions/0019-authentication-and-authorization.md)).
+Slice 1 is complete. Folders, groups and personal projects follow in slices 3 and 4 ([ADR 0021](decisions/0021-defer-folders-groups-personal-projects.md)).
 
 ---
 
@@ -449,10 +449,10 @@ Expected load: **a few thousand executions per month** at the start (≈ 0.1/min
 | Slice | Content |
 |---|---|
 | **0 — Foundations & spikes** | Repo, CI, Compose, migrations, RLS skeleton, OpenAPI skeleton, CLI. **Spikes:** own queue vs River vs DBOS (done, ADR 0014); goja vs QuickJS-WASM vs modernc QuickJS for the Code node (done, ADR 0015). Write ADRs. |
-| **1 — Pilot** | §4: engine, typed items, expressions, Code node, ~15 nodes, manual trigger, versions/draft/publish/rollback, tenants/projects/groups/RBAC basics, credentials |
+| **1 — Pilot** ✅ | §4: engine, typed items, expressions, Code node, ~15 nodes, manual trigger, versions/draft/publish/rollback, tenants/projects/RBAC basics, credentials |
 | **2 — Production triggers** | Webhook, schedule, durable Wait/approval, error workflows, sub-workflows, LLM node, declarative nodes, integrations #3–#9, retention |
-| **3 — UI** | SvelteKit editor (Svelte Flow), schema-driven forms, execution viewer, version diff |
-| **4 — Teams & governance** | Fork/reference, Git sync, audit log UI, SSO (OIDC), cocon Agent (build + RAG) |
+| **3 — UI** | SvelteKit editor (Svelte Flow), schema-driven forms, execution viewer, version diff, folders |
+| **4 — Teams & governance** | Groups, personal projects, fork/reference, Git sync, audit log UI, SSO (OIDC), cocon Agent (build + RAG) |
 | **5 — Ecosystem & scale** | WASM plugins + registry, agent maintain/report, MCP server, NATS, chunked streaming, real-time co-editing, n8n importer |
 
 ---
@@ -487,6 +487,8 @@ Significant decisions are recorded as ADRs in [`decisions/`](decisions/README.md
 | D24 | Expression syntax and semantics (`{{ }}`, typed lone segments, strict conditions) | [ADR 0016](decisions/0016-expression-semantics.md) |
 | D25 | Credential envelope encryption, project-scoped credentials, dial-time SSRF guard | [ADR 0018](decisions/0018-credentials-and-outbound-http.md) |
 | D26 | Per-tenant users, argon2id, opaque hashed bearer tokens, permission strings checked in the API | [ADR 0019](decisions/0019-authentication-and-authorization.md) |
+| D27 | Observability: Prometheus, OTel traces, structured logs | [ADR 0020](decisions/0020-observability.md) |
+| D28 | Folders to slice 3, groups and personal projects to slice 4 | [ADR 0021](decisions/0021-defer-folders-groups-personal-projects.md) |
 
 ---
 
