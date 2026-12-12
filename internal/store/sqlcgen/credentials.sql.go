@@ -54,6 +54,35 @@ func (q *Queries) GetCredentialForWorkflow(ctx context.Context, arg GetCredentia
 	return i, err
 }
 
+const getCredentialMeta = `-- name: GetCredentialMeta :one
+SELECT id, tenant_id, project_id, name, type, created_at, updated_at FROM credentials WHERE id = $1
+`
+
+type GetCredentialMetaRow struct {
+	ID        uuid.UUID `json:"id"`
+	TenantID  uuid.UUID `json:"tenant_id"`
+	ProjectID uuid.UUID `json:"project_id"`
+	Name      string    `json:"name"`
+	Type      string    `json:"type"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+func (q *Queries) GetCredentialMeta(ctx context.Context, id uuid.UUID) (GetCredentialMetaRow, error) {
+	row := q.db.QueryRow(ctx, getCredentialMeta, id)
+	var i GetCredentialMetaRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ProjectID,
+		&i.Name,
+		&i.Type,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getCredentialSealed = `-- name: GetCredentialSealed :one
 SELECT id, tenant_id, project_id, name, type, tenant_key_id, ciphertext, wrapped_key, created_at, updated_at FROM credentials WHERE id = $1
 `

@@ -131,13 +131,28 @@ type User struct {
 }
 
 type Workflow struct {
-	ID                 uuid.UUID   `json:"id"`
-	TenantID           uuid.UUID   `json:"tenant_id"`
-	ProjectID          uuid.UUID   `json:"project_id"`
-	Name               string      `json:"name"`
-	PublishedVersionID pgtype.Text `json:"published_version_id"`
-	CreatedAt          time.Time   `json:"created_at"`
-	UpdatedAt          time.Time   `json:"updated_at"`
+	ID                 uuid.UUID          `json:"id"`
+	TenantID           uuid.UUID          `json:"tenant_id"`
+	ProjectID          uuid.UUID          `json:"project_id"`
+	Name               string             `json:"name"`
+	PublishedVersionID pgtype.Text        `json:"published_version_id"`
+	CreatedAt          time.Time          `json:"created_at"`
+	UpdatedAt          time.Time          `json:"updated_at"`
+	Draft              []byte             `json:"draft"`
+	DraftRevision      int32              `json:"draft_revision"`
+	DraftUpdatedAt     pgtype.Timestamptz `json:"draft_updated_at"`
+	DraftUpdatedBy     pgtype.UUID        `json:"draft_updated_by"`
+	CreatedBy          pgtype.UUID        `json:"created_by"`
+}
+
+type WorkflowPublication struct {
+	ID         uuid.UUID   `json:"id"`
+	TenantID   uuid.UUID   `json:"tenant_id"`
+	WorkflowID uuid.UUID   `json:"workflow_id"`
+	VersionID  string      `json:"version_id"`
+	Action     string      `json:"action"`
+	ActorID    pgtype.UUID `json:"actor_id"`
+	CreatedAt  time.Time   `json:"created_at"`
 }
 
 type WorkflowVersion struct {
@@ -149,4 +164,5 @@ type WorkflowVersion struct {
 	Definition []byte      `json:"definition"`
 	Message    pgtype.Text `json:"message"`
 	CreatedAt  time.Time   `json:"created_at"`
+	AuthorID   pgtype.UUID `json:"author_id"`
 }

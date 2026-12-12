@@ -269,7 +269,7 @@ func (q *Queries) GetNodeRunOutput(ctx context.Context, arg GetNodeRunOutputPara
 }
 
 const getWorkflowVersion = `-- name: GetWorkflowVersion :one
-SELECT workflow_id, id, tenant_id, parent_id, kind, definition, message, created_at FROM workflow_versions WHERE workflow_id = $1 AND id = $2
+SELECT workflow_id, id, tenant_id, parent_id, kind, definition, message, created_at, author_id FROM workflow_versions WHERE workflow_id = $1 AND id = $2
 `
 
 type GetWorkflowVersionParams struct {
@@ -289,6 +289,7 @@ func (q *Queries) GetWorkflowVersion(ctx context.Context, arg GetWorkflowVersion
 		&i.Definition,
 		&i.Message,
 		&i.CreatedAt,
+		&i.AuthorID,
 	)
 	return i, err
 }
@@ -382,9 +383,11 @@ func (q *Queries) InsertNodeRunOutput(ctx context.Context, arg InsertNodeRunOutp
 }
 
 const insertWorkflowVersion = `-- name: InsertWorkflowVersion :exec
-INSERT INTO workflow_versions (workflow_id, id, tenant_id, parent_id, kind, definition, message)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT (workflow_id, id) DO NOTHING
+INSERT INTO workflow_versions (workflow_id, id, tenant_id, parent_id, kind, definition, message, author_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (workflow_id, id) DO UPDATE
+SET kind = 'published', parent_id = excluded.parent_id, message = excluded.message, author_id = excluded.author_id
+WHERE excluded.kind = 'published' AND workflow_versions.kind <> 'published'
 `
 
 type InsertWorkflowVersionParams struct {
@@ -395,9 +398,12 @@ type InsertWorkflowVersionParams struct {
 	Kind       string      `json:"kind"`
 	Definition []byte      `json:"definition"`
 	Message    pgtype.Text `json:"message"`
+	AuthorID   pgtype.UUID `json:"author_id"`
 }
 
-// Content-addressed: saving identical content again is a no-op.
+// Content-addressed: saving identical content again is a no-op, except that
+// publishing content that so far existed only as a draft snapshot promotes
+// it to a published version (with the publisher's parent, author, message).
 func (q *Queries) InsertWorkflowVersion(ctx context.Context, arg InsertWorkflowVersionParams) error {
 	_, err := q.db.Exec(ctx, insertWorkflowVersion,
 		arg.WorkflowID,
@@ -407,6 +413,7 @@ func (q *Queries) InsertWorkflowVersion(ctx context.Context, arg InsertWorkflowV
 		arg.Kind,
 		arg.Definition,
 		arg.Message,
+		arg.AuthorID,
 	)
 	return err
 }

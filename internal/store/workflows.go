@@ -29,6 +29,11 @@ const (
 // SaveVersion stores a definition as an immutable, content-addressed version
 // and returns its ID. Saving identical content again returns the same ID.
 func (s *Store) SaveVersion(ctx context.Context, tenantID, workflowID uuid.UUID, def *workflow.Definition, kind VersionKind, parentID, message string) (string, error) {
+	return s.SaveVersionAs(ctx, tenantID, workflowID, def, kind, parentID, message, uuid.Nil)
+}
+
+// SaveVersionAs is SaveVersion with an author (uuid.Nil: none).
+func (s *Store) SaveVersionAs(ctx context.Context, tenantID, workflowID uuid.UUID, def *workflow.Definition, kind VersionKind, parentID, message string, author uuid.UUID) (string, error) {
 	id, err := def.VersionID()
 	if err != nil {
 		return "", err
@@ -41,6 +46,7 @@ func (s *Store) SaveVersion(ctx context.Context, tenantID, workflowID uuid.UUID,
 		return q.InsertWorkflowVersion(ctx, sqlcgen.InsertWorkflowVersionParams{
 			WorkflowID: workflowID, ID: id, TenantID: tenantID, Kind: string(kind), Definition: canonical,
 			ParentID: pgtype.Text{String: parentID, Valid: parentID != ""}, Message: pgtype.Text{String: message, Valid: message != ""},
+			AuthorID: optUUID(author),
 		})
 	})
 	if err != nil {
@@ -90,5 +96,5 @@ func (s *Store) Execution(ctx context.Context, tenantID, executionID uuid.UUID) 
 		e, err = q.GetExecution(ctx, executionID)
 		return err
 	})
-	return e, err
+	return e, notFound(err)
 }
