@@ -40,7 +40,7 @@ func TestValidateIssues(t *testing.T) {
 		{"bad type", func(d *workflow.Definition) { d.Nodes[1].Type = "set" }, workflow.CodeInvalidFormat, "nodes[1].type", workflow.SeverityError},
 		{"unknown type", func(d *workflow.Definition) { d.Nodes[1].Type = "acme.thing@1" }, workflow.CodeUnknownType, "nodes[1].type", workflow.SeverityError},
 		{"no trigger", func(d *workflow.Definition) { d.Nodes[0].Type = "core.noop@1" }, workflow.CodeNoTrigger, "nodes", workflow.SeverityError},
-		{"empty credential", func(d *workflow.Definition) { d.Nodes[1].Credentials = map[string]string{"auth": ""} }, workflow.CodeRequired, "nodes[1].credentials.auth", workflow.SeverityError},
+		{"empty credential", func(d *workflow.Definition) { d.Nodes[1].Credentials = map[string]workflow.CredentialRef{"auth": {}} }, workflow.CodeRequired, "nodes[1].credentials.auth.id", workflow.SeverityError},
 		{"bad onError", func(d *workflow.Definition) { d.Nodes[1].Settings.OnError = "ignore" }, workflow.CodeInvalidValue, "nodes[1].settings.onError", workflow.SeverityError},
 		{"trigger errorOutput", func(d *workflow.Definition) { d.Nodes[0].Settings.OnError = "errorOutput" }, workflow.CodeInvalidValue, "nodes[0].settings.onError", workflow.SeverityError},
 		{"retry attempts", func(d *workflow.Definition) { d.Nodes[1].Settings.Retry = &workflow.Retry{MaxAttempts: 11} }, workflow.CodeInvalidValue, "nodes[1].settings.retry.maxAttempts", workflow.SeverityError},

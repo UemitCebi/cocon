@@ -132,13 +132,13 @@ JSON, ID-keyed (stable references, good for diffs and future CRDT co-editing), U
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "name": "Sync new leads",
   "nodes": [
     { "id": "n_trigger", "type": "core.manualTrigger@1", "name": "Start", "params": {} },
     { "id": "n_http", "type": "http.request@1", "name": "Fetch leads",
       "params": { "method": "GET", "url": "{{ env.CRM_URL + '/leads' }}" },
-      "credentials": { "auth": "cred_123" },
+      "credentials": { "auth": { "id": "cred_123" } },
       "settings": { "retry": { "maxAttempts": 3, "backoff": "exponential" }, "onError": "stop" } },
     { "id": "n_if", "type": "core.if@1", "name": "Is new?",
       "params": { "condition": "{{ json.status == 'new' }}" } }
@@ -214,7 +214,7 @@ Durable primitives on top of this (slice 2):
 
 ### 6.4 Expressions **[DECIDED]**
 - `expr-lang/expr`: safe, fast, typed, compiled once per version and cached. Syntax and semantics: [ADR 0016](decisions/0016-expression-semantics.md).
-- Context: `json` (current item), `nodes["Name"]`, `vars`, `env`, `execution`, `now`, helper functions (dates, strings, JSON path).
+- Context: `json` (current item), `nodes["<node id>"]`, `vars`, `env`, `execution`, `now`, helper functions (dates, strings, JSON path).
 - Schemas (§5.1) drive autocomplete and type checking at design time.
 - Anything beyond expressions → Code node.
 
@@ -489,11 +489,12 @@ Significant decisions are recorded as ADRs in [`decisions/`](decisions/README.md
 | D26 | Per-tenant users, argon2id, opaque hashed bearer tokens, permission strings checked in the API | [ADR 0019](decisions/0019-authentication-and-authorization.md) |
 | D27 | Observability: Prometheus, OTel traces, structured logs | [ADR 0020](decisions/0020-observability.md) |
 | D28 | Folders to slice 3, groups and personal projects to slice 4 | [ADR 0021](decisions/0021-defer-folders-groups-personal-projects.md) |
+| D29 | One-way doors: version content hash, upgrades on load, node refs by id, credential refs as objects, own date API, one value domain, SDK module | [ADR 0022](decisions/0022-one-way-doors.md) |
 
 ---
 
 ## 16. Risks
 - **Scope vs. solo developer:** the biggest risk. Slice 1 is deliberately engine + API only; spikes in slice 0 settle the risky choices early.
 - **Integration breadth** (n8n has 400+ nodes): countered by declarative/OpenAPI-generated nodes and HTTP + Code nodes.
-- **One-way doors:** definition format, expression language, item model and SDK contract. Review them carefully before slice 1 ends.
+- **One-way doors:** definition format, expression language, item model and SDK contract. Reviewed at the end of slice 1 ([review](reference/one-way-doors-review.md), [ADR 0022](decisions/0022-one-way-doors.md)).
 - **Multi-tenant security:** sandboxing and RLS must be tested continuously, not assumed.

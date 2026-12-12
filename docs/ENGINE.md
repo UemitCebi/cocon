@@ -62,7 +62,7 @@ All tables carry `tenant_id` and are protected by RLS (`tenant_id = current_sett
 ```sql
 -- immutable, content-addressed
 workflow_versions (
-  id            text PRIMARY KEY,         -- sha256 of canonical definition JSON
+  id            text PRIMARY KEY,         -- sha256 of the canonical executable content (ADR 0022)
   tenant_id     uuid NOT NULL,
   workflow_id   uuid NOT NULL,
   parent_id     text NULL,
@@ -241,7 +241,7 @@ type State struct { Runs map[RunKey]RunInfo /* status, port item counts */ ; Can
 type Action interface{ isAction() } // Enqueue{Node, Scope, Inputs, AvailableAt} | Skip{…} | Pending{…} | FinishExecution{Status, Error}
 func Plan(g *Graph, s State) []Action
 ```
-It needs only item **counts** per port, never payloads, so loading state stays cheap. Deterministic: actions follow scope order, then topological order (ties by definition order).
+It needs only item **counts** per port, never payloads, so loading state stays cheap. Deterministic: actions follow scope order, then topological order (ties by node id, ADR 0022).
 
 *Implemented in slice 1* (`internal/engine/planner`, see its [module page](architecture/modules/engine-planner.md)). Actions are `Enqueue{Key, Inputs, Iteration}`, `Skip{Key, Inputs}` and `Finish{Status, Reason}`; skips cascade within one call; a stalled execution finishes as `failed` with a reason instead of succeeding.
 
@@ -277,7 +277,7 @@ It needs only item **counts** per port, never payloads, so loading state stays c
 - `Item.JSON` is `map[string]any` decoded with numbers preserved: integers that fit int64 → `int64`, others → `float64`, out of range → `json.Number`. This avoids silently corrupting large IDs (a classic JS/n8n issue).
 - *Implemented in slice 1:* all numbers decode as `json.Number` (`sdk.DecodeJSON`), which is exact and simpler; typed access goes through `ParamInto` and, later, expressions. Node state is decoded the same way.
 - Evaluate `encoding/json/v2` (if stable in the Go version at project start) for speed and stricter semantics.
-- Canonical JSON (sorted keys) for content hashes of definitions.
+- Canonical JSON for content hashes of definitions: RFC 8785 with exact number normalization, over the executable content only (no workflow name, no `ui`); the bytes are stored in `workflow_versions.content` ([ADR 0022](decisions/0022-one-way-doors.md)).
 
 ### 6.2 Input assembly
 `inputs` refs → load `node_run_outputs` rows (following `output_source`) → concatenate per port → iterator over items. Slice 1 loads fully into memory; the `iter.Seq` API allows chunked streaming later.
@@ -286,9 +286,9 @@ It needs only item **counts** per port, never payloads, so loading state stays c
 `vars` are **immutable during an execution**: defined in workflow settings (static values or expressions evaluated at start against trigger input and `env`) and stored on the execution row. *Slice 1 so far:* static values only (`settings.vars`); expressions in vars are rejected by validation. Mutable variables written by nodes are deferred: parallel branches writing the same key are inherently nondeterministic.
 
 ### 6.4 Expression context
-`json`, `binary`, `item` (index, lineage), `nodes["Name"].json` (paired item via lineage, falling back to the first item; `.all()` for all items), `vars`, `env` (tenant/project-scoped variables, non-secret), `execution` (`id`, `mode`, `startedAt`), `now()`, helpers (date, string, math, JSON path). Compiled per version, evaluated per item. Evaluation errors are node errors pointing at the parameter path.
+`json`, `binary`, `item` (index, lineage), `nodes["<node id>"].json` (by node id, [ADR 0022](decisions/0022-one-way-doors.md); paired item via lineage, falling back to the first item; `.all()` for all items), `vars`, `env` (tenant/project-scoped variables, non-secret), `execution` (`id`, `mode`, `startedAt`), `now()`, helpers (date, string, math, JSON path). Compiled per version, evaluated per item. Evaluation errors are node errors pointing at the parameter path.
 
-*Implemented in slice 1* (`internal/expression`, [ADR 0016](decisions/0016-expression-semantics.md)): `json`, `item.index`, `vars` (static `settings.vars`), `execution` and expr's builtins; `now()`/`date()` use the workflow time zone. `nodes["Name"]`, `binary` and `env` are not implemented yet.
+*Implemented in slice 1* (`internal/expression`, [ADR 0016](decisions/0016-expression-semantics.md)): `json`, `item.index`, `vars` (static `settings.vars`), `execution` and expr's builtins; `now()`/`date()` use the workflow time zone. `nodes[...]`, `binary` and `env` are not implemented yet.
 
 ### 6.5 Schema inference
 After a node run, the engine infers a JSON Schema per port from up to N items (union of shapes, types, optional fields) and stores it. The API exposes "latest known schema per node and port" for autocomplete. A node's declared output schema takes precedence.
@@ -437,7 +437,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 3. Schema + migrations + RLS + repositories (sqlc).
 4. Worker: claim, execute, commit, heartbeat, sweeper. *(done)*
 5. SDK + core nodes (Set, IF, Switch, Filter, Merge, NoOp, Stop, SplitOut, Aggregate, Loop). *(done except IF, Switch, Filter, which need expressions)*
-6. Expressions. *(done, without `nodes["Name"]` and `env`; IF, Switch, Filter added)*
+6. Expressions. *(done, without `nodes[...]` and `env`; IF, Switch, Filter added)*
 7. HTTP node + credentials + SSRF client. *(done; OAuth2 client credentials, concurrency, pagination and binary responses later)*
 8. Postgres node. *(done; batch mode, transactions across items and output schemas later)*
 9. Code node. *(done; `require`/`fetch` host functions and binary data later)*

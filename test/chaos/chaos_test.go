@@ -228,7 +228,7 @@ func (e *env) waitRunning(id uuid.UUID, node, worker string) {
 }
 
 func wf(nodes []string, conns ...string) string {
-	return `{"schemaVersion":1,"name":"chaos","settings":{},"nodes":[` + strings.Join(nodes, ",") + `],"connections":[` + strings.Join(conns, ",") + `]}`
+	return `{"schemaVersion":2,"name":"chaos","settings":{},"nodes":[` + strings.Join(nodes, ",") + `],"connections":[` + strings.Join(conns, ",") + `]}`
 }
 
 func node(id, typ, params string) string {

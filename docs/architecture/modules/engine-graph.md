@@ -23,7 +23,7 @@ Package `cocon.xebi.io/internal/engine/graph`.
 
 ## Interfaces / contracts
 
-- `Graph.Nodes` is in deterministic topological order over forward edges; ties are broken by definition order. `Node.Order` is the index.
+- `Graph.Nodes` is in deterministic topological order over forward edges; ties are broken by node id, so the order of the `nodes` array does not affect execution ([ADR 0022](../../decisions/0022-one-way-doors.md)). `Compile` does not compute version ids. `Node.Order` is the index.
 - `Node.In[port]` / `Node.Out[port]` list edges in definition connection order — this is the fan-in concatenation order ([ADR 0013](../../decisions/0013-graph-execution-semantics.md)).
 - `Graph.Settings` carries the workflow settings; `Node.Params` holds the compiled parameters ([expression](expression.md), compiled once per version with the workflow time zone).
 - `Node.RunAlways` combines the type's run policy, the node's `alwaysRun` setting and Loop nodes (always run); `Node.Depth` is the number of enclosing loops (used to resolve scopes); `Node.Idempotent` comes from the node type.

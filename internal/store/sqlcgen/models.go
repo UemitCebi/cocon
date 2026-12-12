@@ -168,4 +168,5 @@ type WorkflowVersion struct {
 	Message    pgtype.Text `json:"message"`
 	CreatedAt  time.Time   `json:"created_at"`
 	AuthorID   pgtype.UUID `json:"author_id"`
+	Content    pgtype.Text `json:"content"`
 }

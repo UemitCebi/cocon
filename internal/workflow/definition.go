@@ -11,10 +11,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
+	"strings"
 )
 
-// SchemaVersion is the only definition schema version this build understands.
-const SchemaVersion = 1
+// SchemaVersion is the definition schema version this build writes. Older
+// versions are upgraded on parse (see upgrades).
+//
+// History:
+//   - 1: initial format.
+//   - 2: credential references are objects ({"id": …}) instead of bare ids (ADR 0022).
+const SchemaVersion = 2
 
 // Definition is a workflow graph as stored in a version.
 type Definition struct {
@@ -28,12 +35,19 @@ type Definition struct {
 
 // Node is one step of a workflow: an instance of a node type with parameters.
 type Node struct {
-	ID          string            `json:"id"`
-	Type        string            `json:"type"` // "<namespace>.<name>@<version>", e.g. "http.request@1"
-	Name        string            `json:"name"`
-	Params      map[string]any    `json:"params,omitempty"`
-	Credentials map[string]string `json:"credentials,omitempty"` // slot -> credential id
-	Settings    NodeSettings      `json:"settings"`
+	ID          string                   `json:"id"`
+	Type        string                   `json:"type"` // "<namespace>.<name>@<version>", e.g. "http.request@1"
+	Name        string                   `json:"name"`
+	Params      map[string]any           `json:"params,omitempty"`
+	Credentials map[string]CredentialRef `json:"credentials,omitempty"` // slot -> credential
+	Settings    NodeSettings             `json:"settings"`
+}
+
+// CredentialRef points a node's credential slot at a stored credential. It is
+// an object so that later fields (a portable name for Git sync, remapping
+// between environments) can be added without changing the format (ADR 0022).
+type CredentialRef struct {
+	ID string `json:"id"`
 }
 
 // Connection is a directed edge from an output port to an input port.
@@ -70,9 +84,62 @@ type Retry struct {
 	MaxDelay     string `json:"maxDelay,omitempty"`     // Go duration; default 1m
 }
 
+// upgrades holds the definition upgrade chain: upgrades[v] turns a raw
+// schemaVersion v document into a v+1 document. Stored versions are never
+// rewritten; they are upgraded in memory on load (ADR 0022). Defaults are
+// frozen per schemaVersion: changing one needs a new schemaVersion whose
+// upgrade writes the old value in explicitly.
+var upgrades = map[int]func(json.RawMessage) (json.RawMessage, error){
+	1: upgradeV1,
+}
+
+// upgradeV1 turns credential references from "slot": "<id>" into
+// "slot": {"id": "<id>"}.
+func upgradeV1(data json.RawMessage) (json.RawMessage, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
+	var doc map[string]any
+	if err := dec.Decode(&doc); err != nil {
+		return nil, err
+	}
+	nodes, _ := doc["nodes"].([]any)
+	for _, n := range nodes {
+		node, _ := n.(map[string]any)
+		creds, _ := node["credentials"].(map[string]any)
+		for slot, ref := range creds {
+			if id, ok := ref.(string); ok {
+				creds[slot] = map[string]any{"id": id}
+			}
+		}
+	}
+	doc["schemaVersion"] = 2
+	return json.Marshal(doc)
+}
+
 // Parse decodes a definition strictly: unknown fields are rejected and numbers
 // in params are kept exact (json.Number), so large integer IDs survive.
+// Documents of an older schemaVersion are upgraded first.
 func Parse(data []byte) (*Definition, error) {
+	var head struct {
+		SchemaVersion int `json:"schemaVersion"`
+	}
+	if err := json.Unmarshal(data, &head); err != nil {
+		return nil, fmt.Errorf("workflow: parse definition: %w", err)
+	}
+	for v := head.SchemaVersion; v < SchemaVersion; v++ {
+		up, ok := upgrades[v]
+		if v < 1 {
+			ok = false
+		}
+		if !ok {
+			return nil, fmt.Errorf("workflow: unsupported schemaVersion %d (want %d)", head.SchemaVersion, SchemaVersion)
+		}
+		next, err := up(data)
+		if err != nil {
+			return nil, fmt.Errorf("workflow: upgrade schemaVersion %d: %w", v, err)
+		}
+		data = next
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	dec.UseNumber()
@@ -89,26 +156,42 @@ func Parse(data []byte) (*Definition, error) {
 	return &def, nil
 }
 
-// Canonical returns the canonical JSON encoding: struct fields in declaration
-// order, map keys sorted, no insignificant whitespace. Two definitions with
-// the same content always produce identical bytes.
+// Canonical returns the whole definition in canonical JSON (CanonicalJSON):
+// two definitions with the same content produce identical bytes.
 func (d *Definition) Canonical() ([]byte, error) {
-	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(d); err != nil {
-		return nil, fmt.Errorf("workflow: encode definition: %w", err)
-	}
-	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+	return CanonicalJSON(d)
+}
+
+// Content returns the executable content of the definition in canonical JSON:
+// schemaVersion, nodes (sorted by id), connections (in order, which is
+// meaningful: fan-in concatenation follows it) and settings. The workflow name
+// and the ui layout are not part of it, so renaming a workflow or moving nodes
+// does not make a new version (ADR 0022). Content parses as a definition
+// without name and ui.
+func (d *Definition) Content() ([]byte, error) {
+	nodes := slices.Clone(d.Nodes)
+	slices.SortStableFunc(nodes, func(a, b Node) int { return strings.Compare(a.ID, b.ID) })
+	return CanonicalJSON(struct {
+		SchemaVersion int          `json:"schemaVersion"`
+		Nodes         []Node       `json:"nodes"`
+		Connections   []Connection `json:"connections"`
+		Settings      Settings     `json:"settings"`
+	}{d.SchemaVersion, nodes, d.Connections, d.Settings})
 }
 
 // VersionID returns the content address of the definition: "sha256:<hex>" of
-// its canonical encoding (ADR 0009).
+// Content (ADR 0009, ADR 0022). It is computed when a version is written and
+// stored with it; loading a version never recomputes it.
 func (d *Definition) VersionID() (string, error) {
-	b, err := d.Canonical()
+	b, err := d.Content()
 	if err != nil {
 		return "", err
 	}
-	sum := sha256.Sum256(b)
-	return "sha256:" + hex.EncodeToString(sum[:]), nil
+	return ContentID(b), nil
+}
+
+// ContentID is the version ID of canonical content bytes.
+func ContentID(content []byte) string {
+	sum := sha256.Sum256(content)
+	return "sha256:" + hex.EncodeToString(sum[:])
 }

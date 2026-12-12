@@ -276,7 +276,7 @@ func (e *env) nodeRun(id uuid.UUID, node string) sqlcgen.NodeRun {
 }
 
 func wf(nodes, conns string) string {
-	return `{"schemaVersion":1,"name":"wf","settings":{},"nodes":[` + nodes + `],"connections":[` + conns + `]}`
+	return `{"schemaVersion":2,"name":"wf","settings":{},"nodes":[` + nodes + `],"connections":[` + conns + `]}`
 }
 
 func node(id, typ, params, settings string) string {
@@ -453,7 +453,7 @@ func TestEndToEnd(t *testing.T) {
 	})
 
 	t.Run("expressions route and transform items", func(t *testing.T) {
-		def := `{"schemaVersion":1,"name":"expr","settings":{"timezone":"Europe/Berlin","vars":{"vip":100}},"nodes":[` +
+		def := `{"schemaVersion":2,"name":"expr","settings":{"timezone":"Europe/Berlin","vars":{"vip":100}},"nodes":[` +
 			strings.Join([]string{trigger,
 				node("label", "core.set@1", `{"fields":{"label":"{{ upper(json.name) }} #{{ item.index }}","double":"{{ json.amount * 2 }}","idCopy":"{{ json.id }}","mode":"{{ execution.mode }}"}}`, ""),
 				node("big", "core.if@1", `{"condition":"{{ json.amount >= vars.vip }}"}`, ""),
@@ -482,7 +482,7 @@ func TestEndToEnd(t *testing.T) {
 	})
 
 	t.Run("code node sees items, vars and execution; user errors fail the node", func(t *testing.T) {
-		def := `{"schemaVersion":1,"name":"code","settings":{"vars":{"rate":0.19}},"nodes":[` +
+		def := `{"schemaVersion":2,"name":"code","settings":{"vars":{"rate":0.19}},"nodes":[` +
 			strings.Join([]string{trigger,
 				node("calc", "core.code@1", `{"code":"console.log('items', items.length);\nreturn items.map(i => ({ json: { gross: Math.round(i.json.net * (1 + $vars.rate) * 100) / 100, mode: $execution.mode } }));"}`, ""),
 				node("bad", "core.code@1", `{"mode":"perItem","code":"\nreturn { json: { x: item.json.missing.deep } };"}`, "")}, ",") +
@@ -524,7 +524,7 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatal(err)
 		}
 		httpNode := func(path string) string {
-			return fmt.Sprintf(`{"id":"h","name":"h","type":"http.request@1","params":{"url":"%s%s?user={{ json.name }}"},"credentials":{"auth":%q},"settings":{}}`, srv.URL, path, cred.ID)
+			return fmt.Sprintf(`{"id":"h","name":"h","type":"http.request@1","params":{"url":"%s%s?user={{ json.name }}"},"credentials":{"auth":{"id":%q}},"settings":{}}`, srv.URL, path, cred.ID)
 		}
 		w, v := e.deploy(wf(trigger+","+httpNode("/ok"), conn("t", "main", "h", "main")))
 		id := e.start(w, v, `[{"name":"ada"},{"name":"bob"}]`)
@@ -551,7 +551,7 @@ func TestEndToEnd(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		w, v := e.deploy(wf(trigger+fmt.Sprintf(`,{"id":"h","name":"h","type":"http.request@1","params":{"url":"http://127.0.0.1:1/"},"credentials":{"auth":%q},"settings":{}}`, cred.ID), conn("t", "main", "h", "main")))
+		w, v := e.deploy(wf(trigger+fmt.Sprintf(`,{"id":"h","name":"h","type":"http.request@1","params":{"url":"http://127.0.0.1:1/"},"credentials":{"auth":{"id":%q}},"settings":{}}`, cred.ID), conn("t", "main", "h", "main")))
 		id := e.start(w, v, `{}`)
 		ex := e.wait(id)
 		if nr := e.nodeRun(id, "h"); ex.Status != "failed" || !strings.Contains(string(nr.Error), "not found") {
