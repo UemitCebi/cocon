@@ -21,12 +21,16 @@ humans can use the map below.
 
 - [api module](architecture/modules/api.md) — HTTP API — handlers, middleware and the OpenAPI contract.
 - [cli module](architecture/modules/cli.md) — The cocon binary — command tree, server roles, configuration loading and logging.
+- [credential module](architecture/modules/credential.md) — Credential vault — create/update/rename/delete/list encrypted credentials per project, lazy tenant keys, decryption for workflow runs with secrets for redaction.
+- [crypto module](architecture/modules/crypto.md) — Envelope encryption primitives — master key parsing, tenant key wrapping, AES-256-GCM sealing of credential data with associated data.
 - [engine/graph module](architecture/modules/engine-graph.md) — Compiles a workflow definition into an immutable graph — topological order, fan-in order, loop bodies and scopes, graph validation.
 - [engine/planner module](architecture/modules/engine-planner.md) — Pure scheduling function — given the compiled graph and persisted run state, decides which node runs to enqueue, skip, or whether the execution finishes.
 - [engine/registry module](architecture/modules/engine-registry.md) — Installed node types — registration at startup, lookup by type@version for validation and execution, descriptions for the API.
 - [engine/runner module](architecture/modules/engine-runner.md) — Executes workflows — starting executions, the worker (claim, execute with timeout and heartbeat, retry/onError, commit) and the crash sweeper.
 - [expression module](architecture/modules/expression.md) — Parameter expressions — {{ }} parsing, expr-lang compilation, typed vs text evaluation, evaluation context, number normalization.
+- [netguard module](architecture/modules/netguard.md) — Guarded HTTP client for node traffic — blocks internal and special-purpose IP ranges at dial time (DNS rebinding safe), configurable allow-list, redirect checks.
 - [nodes/core module](architecture/modules/nodes-core.md) — Built-in core nodes — manual trigger, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
+- [nodes/httpnode module](architecture/modules/nodes-httpnode.md) — HTTP Request node (http.request@1) and the HTTP auth credential types httpBasic, httpBearer, httpHeader, httpQuery.
 - [sdk package](architecture/modules/sdk.md) — Public node SDK (pkg/sdk) — the Node interface, items, input/output, error classification, per-item helper and test doubles.
 - [store module](architecture/modules/store.md) — Postgres access — tenant-scoped transactions with RLS, migrations, workflows/versions, executions and the node run queue.
 - [workflow module](architecture/modules/workflow.md) — Workflow definition format — strict parsing, canonical encoding, content-addressed version IDs, structural validation.
@@ -50,6 +54,7 @@ humans can use the map below.
 - [0014 Job queue on the node_runs table](decisions/0014-job-queue-implementation.md) — The engine uses its own Postgres queue on the node_runs table (SKIP LOCKED claim, lease fencing, execution row lock, LISTEN/NOTIFY), not River or DBOS.
 - [0015 Code node runs on modernc.org/quickjs](decisions/0015-code-node-modernc-quickjs.md) — The JavaScript Code node uses modernc.org/quickjs (QuickJS transpiled to pure Go) with a fresh VM per invocation; QuickJS-WASM (fastschema/qjs) and goja were rejected after the slice 0 spike.
 - [0016 Expression syntax and evaluation semantics](decisions/0016-expression-semantics.md) — {{ … }} segments in string parameters; a lone segment keeps its type, mixed text renders a string; context json/item/vars/execution; JSON numbers become int or float64; strict boolean conditions; errors are permanent.
+- [0017 Credential encryption and guarded outbound HTTP](decisions/0017-credentials-and-outbound-http.md) — Credentials use three-level envelope encryption (data key → tenant key → master key, AES-256-GCM, bound to tenant/credential/type), are project-scoped and redacted; all node HTTP goes through a client that blocks internal ranges at dial time.
 - [Architecture Decision Records](decisions/README.md) — Index of ADRs — the append-only log of why the system is the way it is.
 
 ### Guides — how to work on it

@@ -292,7 +292,7 @@ It needs only item **counts** per port, never payloads, so loading state stays c
 After a node run, the engine infers a JSON Schema per port from up to N items (union of shapes, types, optional fields) and stores it. The API exposes "latest known schema per node and port" for autocomplete. A node's declared output schema takes precedence.
 
 ### 6.6 Redaction
-Credential values are never part of items. Nodes must not emit them. The engine additionally scrubs known secret values from errors/logs before persisting.
+Credential values are never part of items. Nodes must not emit them. The engine additionally scrubs known secret values from errors/logs before persisting. *Implemented:* the worker replaces secret field values of credentials used by the run (raw and JSON-escaped, ≥ 4 characters) with `[redacted]` in persisted errors and outputs.
 
 ---
 
@@ -355,6 +355,8 @@ func Permanent(err error) error
 ### 7.1 Credential types
 Defined like nodes: `Type`, JSON Schema of fields (marked `secret`), optional `Test(ctx)` method ("Test connection"). Slice 1 types: `httpBasic`, `httpBearer`, `httpHeader`, `httpQuery`, `oauth2ClientCredentials`, `postgres`, `llmProvider` (slice 2).
 
+*Implemented so far:* `sdk.CredentialType` (fields with `Secret`/`Required`, `Validate`), node slots `Description.Credentials`, `Input.Credential(slot)`; types `httpBasic`, `httpBearer`, `httpHeader`, `httpQuery`. Storage and encryption: [ADR 0017](decisions/0017-credentials-and-outbound-http.md). `Test(ctx)` and `oauth2ClientCredentials` are not implemented yet.
+
 ### 7.2 Code node contract
 ```js
 // input: items = [{ json, binary }], globals: $vars, $execution, console
@@ -371,7 +373,7 @@ return items.map(i => ({ json: { ...i.json, total: i.json.price * i.json.qty } }
 | Node | Mode | Policy | Idem. | Notes |
 |---|---|---|---|---|
 | `core.manualTrigger@1` | — | — | ✓ | Emits API input payload as items (object → 1 item, array → n items). |
-| `http.request@1` | PerItem | AnyItems | per method (GET/HEAD/PUT/DELETE ✓, POST/PATCH ✗) | Method, URL, query, headers, body (json/form/raw), auth via credential, response mode (json/text/binary-later), pagination (later), `concurrency`, timeout, idempotency-key option, SSRF-guarded client. |
+| `http.request@1` | PerItem | AnyItems | ✗ (implemented: always non-idempotent; per-method later) | Method, URL, query, headers, body (json/form/raw), auth via credential, response mode (json/text/binary-later), pagination (later), `concurrency`, timeout, idempotency-key option, SSRF-guarded client. |
 | `postgres.query@1` | PerItem or Batch | AnyItems | SELECT ✓, writes ✗ | Operations: execute query (parameterized only, `$1` bound from expressions), insert, update, upsert. Output schema from table metadata. |
 | `core.set@1` | PerItem | AnyItems | ✓ | Assign fields (dot paths), keep/drop other fields. |
 | `core.if@1` | PerItem | AnyItems | ✓ | Condition (expression or condition builder) → `true` / `false`. |
@@ -427,7 +429,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 4. Worker: claim, execute, commit, heartbeat, sweeper. *(done)*
 5. SDK + core nodes (Set, IF, Switch, Filter, Merge, NoOp, Stop, SplitOut, Aggregate, Loop). *(done except IF, Switch, Filter, which need expressions)*
 6. Expressions. *(done, without `nodes["Name"]` and `env`; IF, Switch, Filter added)*
-7. HTTP node + credentials + SSRF client.
+7. HTTP node + credentials + SSRF client. *(done; OAuth2 client credentials, concurrency, pagination and binary responses later)*
 8. Postgres node.
 9. Code node (after the sandbox spike).
 10. API + CLI, retry-from-node, cancellation.

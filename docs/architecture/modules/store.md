@@ -28,6 +28,7 @@ Package `github.com/UemitCebi/cocon/internal/store`; generated queries in `…/i
 - `worker.go` — what a worker needs per claim: `LoadRunContext` (run, execution, input refs, previous loop iteration's state), `LoadOutputItems` (follows `output_source`), `ListenNodeRuns` (reconnecting `LISTEN cocon_node_runs`, coalesced wake-ups).
 - `storetest/` — test helpers: `Setup` starts Postgres 18 in a container, creates the roles, migrates as `cocon_owner` and connects as `cocon_app`; `Tenant`, `Project`, `WithUser`.
 - `migrate.go` — `Migrator` over embedded `migrations/*.sql` (goose provider API).
+- `queries/credentials.sql` — tenant keys and sealed credentials (used by [credential](credential.md)); `GetCredentialForWorkflow` enforces the project boundary.
 - `migrations/` — SQL migrations, numbered `NNNNN_name.sql`, with `-- +goose Up/Down`.
 - `queries/` — SQL for sqlc; `sqlcgen/` is generated (`task generate`), never edit it.
 - `deploy/postgres/init/01-roles.sql` — creates the `cocon_app` role (also used by integration tests).

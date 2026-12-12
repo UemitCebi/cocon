@@ -36,6 +36,10 @@ lets the pure planner enqueue the next ready nodes → repeat until terminal.
 - [engine/graph](modules/engine-graph.md) — compiled graph: order, fan-in, loops and scopes.
 - [engine/planner](modules/engine-planner.md) — pure scheduling: enqueue, skip, finish.
 - [expression](modules/expression.md) — `{{ }}` parameter expressions.
+- [crypto](modules/crypto.md) — envelope encryption primitives.
+- [credential](modules/credential.md) — encrypted credential vault.
+- [netguard](modules/netguard.md) — guarded outbound HTTP client.
+- [nodes/httpnode](modules/nodes-httpnode.md) — HTTP Request node and HTTP credential types.
 - [engine/registry](modules/engine-registry.md) — installed node types.
 - [engine/runner](modules/engine-runner.md) — start/cancel, workers, crash sweeper.
 - [nodes/core](modules/nodes-core.md) — built-in core nodes.

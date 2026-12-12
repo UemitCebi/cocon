@@ -23,6 +23,7 @@ Package `github.com/UemitCebi/cocon/pkg/sdk`.
 - `errors.go` — `Retryable`, `Permanent`, `IsRetryable`.
 - `peritem.go` — `PerItem`, `PerItemRoute` (route items unchanged to ports) and `ErrorItem`.
 - `json.go` — `DecodeJSON` (numbers stay exact).
+- `credential.go` — `CredentialType`/`CredentialField` (validation, secret values), `CredentialSlot`, `Credential` (`String`, `Decode`; never prints its data), `ErrNoCredential`.
 - `sdktest/` — in-memory `Input`/`Output` for unit-testing nodes.
 
 ## Interfaces / contracts
@@ -31,6 +32,7 @@ Package `github.com/UemitCebi/cocon/pkg/sdk`.
 - `Description` carries `RunAlways` (run even with no input items, e.g. Merge, Loop) and `Idempotent` (the sweeper may re-run it after a crash, ADR 0013).
 - `Input.Param(name, itemIndex)` returns the parameter for item `itemIndex` of the first input port, with expressions evaluated ([ADR 0016](../../decisions/0016-expression-semantics.md)). `State()` is the node-private state written by the previous iteration (`Output.SetState`), used by Loop.
 - `DynamicOutputs` (optional): node types whose output ports depend on params (Switch) implement `OutputPorts(params)`; validation uses it instead of `Description.Outputs`.
+- `Input.Credential(slot)` returns the decrypted credential assigned in the definition (`node.credentials`); `ErrNoCredential` if none. Slots and accepted types come from `Description.Credentials`.
 - `Output.LoopDone()` is only meaningful for `KindLoop` nodes: it marks the final run, whose `done` items continue after the loop.
 - **Errors:** explicit `Retryable`/`Permanent` wins; unclassified network timeouts are retryable, everything else permanent. Retries follow the node's `settings.retry`.
 - `PerItem` loops over `main`, sets lineage, and applies `onError` per item (`continue` → error item on `main`, `errorOutput` → error item on port `error`, `stop` → the whole run fails).
