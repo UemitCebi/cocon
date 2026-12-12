@@ -118,12 +118,17 @@ type Output interface {
 // ExecutionInfo identifies the run.
 type ExecutionInfo struct {
 	ExecutionID string
+	WorkflowID  string
+	Mode        string // execution mode, e.g. "manual"
 	NodeID      string
 	NodeName    string
 	Scope       string
 	Iteration   int // Loop nodes: 1-based iteration, else 0
 	Attempt     int // 1-based retry attempt
 	OnError     string
+	// Vars are the workflow's static variables (settings.vars), the same
+	// values expressions see as vars. Treat as read-only.
+	Vars map[string]any
 }
 
 // IdempotencyKey is stable across attempts of the same run; pass it to APIs
