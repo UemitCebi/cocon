@@ -16,6 +16,7 @@ import (
 	"cocon.xebi.io/internal/credential"
 	"cocon.xebi.io/internal/engine/registry"
 	"cocon.xebi.io/internal/engine/runner"
+	"cocon.xebi.io/internal/mcpserver"
 	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/version"
 )
@@ -42,6 +43,9 @@ type Deps struct {
 	Events *store.ExecutionEvents
 	// Webhooks configures the webhook endpoint (zero values get defaults).
 	Webhooks WebhookConfig
+	// MCPRunWait bounds how long MCP run tools wait for an execution
+	// (default 60s).
+	MCPRunWait time.Duration
 }
 
 // HTTPObserver records API requests. route is the matched ServeMux pattern
@@ -78,9 +82,15 @@ func NewHandler(log *slog.Logger, d Deps) http.Handler {
 		for _, r := range h.routes() {
 			mux.Handle(strings.TrimSpace(r.method+" "+r.path), r.handler)
 		}
+		// The MCP server for agents (ADR 0029); its tools call the routes
+		// above in-process with the agent's token.
+		mux.Handle(mcpRoute, mcpserver.New(mcpserver.Config{API: mux, Authenticate: d.Auth.Authenticate, Log: log, RunWait: d.MCPRunWait}))
 	}
 	return recoverer(log, accessLog(log, d.HTTP, mux))
 }
+
+// mcpRoute is the MCP endpoint (Streamable HTTP; POST in stateless mode).
+const mcpRoute = "/mcp"
 
 // opsRoutes are the public operational routes registered above.
 var opsRoutes = []string{"GET /healthz", "GET /readyz", "GET /v1/version"}

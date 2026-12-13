@@ -158,7 +158,7 @@ Engineers and their agents author, test and operate workflows from repositories 
 - Workflows as code ([ADR 0027](decisions/0027-workflows-as-code.md)): workflow keys, portable references, atomic deploy and plan, export; CLI `validate`, `plan`, `deploy`, `pull`.
 - Test fixtures ([ADR 0028](decisions/0028-test-fixtures.md)): pinned nodes, assertions on outputs, safe by default, run on the server in hidden scratch workflows; CLI `test`; fixtures recorded from executions (`test --record`).
 - Agent tokens ([ADR 0029](decisions/0029-agent-tokens-and-mcp.md)): issued by a person for one project with capabilities `invoke`, `diagnose`, `author`, never more than the issuer's role, enforced for every API route.
-- MCP server on those tokens (ADR 0029); traces of agent actions recorded from the start (raw material for crystallization, §10.3).
+- MCP server on those tokens (ADR 0029): stateless Streamable HTTP at `/mcp`, tools by capability, one `run_<key>` tool per published workflow ([guide](guides/agents-mcp.md)). Traces of agent actions are recorded from the start (raw material for crystallization, §10.3) with the audit log.
 - Audit log (API) and approval policies.
 
 #### Definition of Done (3)

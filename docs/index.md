@@ -31,6 +31,7 @@ humans can use the map below.
 - [engine/registry module](architecture/modules/engine-registry.md) — Installed node types — registration at startup, lookup by type@version for validation and execution, descriptions for the API.
 - [engine/runner module](architecture/modules/engine-runner.md) — Executes workflows — starting executions, the worker (claim, execute with timeout and heartbeat, retry/onError, commit) and the crash sweeper.
 - [expression module](architecture/modules/expression.md) — Parameter expressions — {{ }} parsing, expr-lang compilation, typed vs text evaluation, evaluation context, number normalization.
+- [mcpserver module](architecture/modules/mcpserver.md) — The MCP server for agents (ADR 0029) — a stateless Streamable HTTP endpoint at /mcp on the API server, built on the official Go SDK, that accepts agent tokens only and offers tools by capability (read, author, run_<key> per published workflow); tools call the REST API in-process with the agent's token.
 - [metrics module](architecture/modules/metrics.md) — Prometheus metrics — worker, sweeper and HTTP observers, queue gauges per tenant from queue_stats(), the /metrics listener.
 - [netguard module](architecture/modules/netguard.md) — Guarded HTTP client for node traffic — blocks internal and special-purpose IP ranges at dial time (DNS rebinding safe), configurable allow-list, redirect checks.
 - [nodes/codenode module](architecture/modules/nodes-codenode.md) — Code node (core.code@1) — user JavaScript in a fresh modernc QuickJS VM per invocation, with memory/time/stack limits, no host access and user errors as data.
@@ -85,6 +86,7 @@ humans can use the map below.
 
 ### Guides — how to work on it
 
+- [Connecting an agent (MCP)](guides/agents-mcp.md) — How to give a coding agent (Claude Code, Cursor, any MCP client) scoped access to a cocon project — issue an agent token with the right capabilities, connect it to the /mcp endpoint, and what the agent can and cannot do.
 - [Deployment guide](guides/deployment.md) — How the project is built and released to its environments.
 - [Development guide](guides/development.md) — How to set up, run, and contribute to the project locally.
 - [Testing guide](guides/testing.md) — How to run and write tests, and what the CI expects to be green.

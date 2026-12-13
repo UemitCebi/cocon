@@ -74,7 +74,8 @@ node.
 | Utility nodes (date & time, CSV/JSON/XML files, crypto, compression) and declarative nodes (Slack) | ✅ |
 | Workflows as code: `cocon validate`, `plan`, `deploy`, `pull` for a repository of workflow files ([guide](docs/guides/workflows-as-code.md)) | ✅ |
 | Test fixtures: pinned nodes, assertions, safe by default, `cocon test` ([guide](docs/guides/workflows-as-code.md#testing)) | ✅ |
-| MCP server, UI, plugins | 🗺️ [roadmap](#roadmap) |
+| Agent tokens (invoke, diagnose, author) and an MCP server for agents ([guide](docs/guides/agents-mcp.md)) | ✅ |
+| Audit log, approval policies, UI, plugins | 🗺️ [roadmap](#roadmap) |
 
 ## Quick start
 

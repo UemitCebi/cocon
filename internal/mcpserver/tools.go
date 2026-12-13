@@ -1,0 +1,400 @@
+package mcpserver
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"cocon.xebi.io/internal/auth"
+)
+
+// tools holds what tool handlers of one request need.
+type tools struct {
+	cfg     Config
+	p       auth.Principal
+	api     apiCall
+	project string
+}
+
+// Tool inputs. Optional fields carry omitempty, so the inferred schema
+// does not require them.
+type (
+	noInput    struct{}
+	workflowIn struct {
+		WorkflowID string `json:"workflowId" jsonschema:"the workflow ID"`
+	}
+	executionsIn struct {
+		WorkflowID string `json:"workflowId" jsonschema:"the workflow ID"`
+		Status     string `json:"status,omitempty" jsonschema:"only executions with this status: running, waiting, succeeded, failed or cancelled"`
+		Limit      int    `json:"limit,omitempty" jsonschema:"at most this many (1-100, default 20), newest first"`
+	}
+	executionIn struct {
+		ExecutionID string `json:"executionId" jsonschema:"the execution ID"`
+	}
+	nodeOutputIn struct {
+		ExecutionID string `json:"executionId" jsonschema:"the execution ID"`
+		NodeID      string `json:"nodeId" jsonschema:"the node ID"`
+		Scope       string `json:"scope,omitempty" jsonschema:"the run's scope inside loops; empty for top-level runs"`
+	}
+	nodeTypesIn struct {
+		Types []string `json:"types,omitempty" jsonschema:"node types to describe in full, e.g. http.request@1; without, a summary of all types"`
+	}
+	workflowItem struct {
+		Key        string         `json:"key" jsonschema:"the workflow key, e.g. billing/sync-invoices"`
+		Definition map[string]any `json:"definition" jsonschema:"the workflow definition in source form"`
+	}
+	validateIn struct {
+		Key        string         `json:"key" jsonschema:"the workflow key, e.g. billing/sync-invoices"`
+		Definition map[string]any `json:"definition" jsonschema:"the workflow definition in source form"`
+	}
+	deployIn struct {
+		Workflows []workflowItem `json:"workflows" jsonschema:"the workflows to save as drafts"`
+		DryRun    bool           `json:"dryRun,omitempty" jsonschema:"only plan: show what would change"`
+	}
+	fixtureItem struct {
+		Key     string         `json:"key" jsonschema:"the key of the workflow under test"`
+		Name    string         `json:"name" jsonschema:"the fixture name"`
+		Fixture map[string]any `json:"fixture" jsonschema:"the fixture: trigger, input, pin, live, timeout, expect"`
+	}
+	testsIn struct {
+		Workflows []workflowItem `json:"workflows" jsonschema:"the workflows in source form, including those the tested ones reference"`
+		Fixtures  []fixtureItem  `json:"fixtures" jsonschema:"the fixtures to run"`
+	}
+	runIn struct {
+		Input any `json:"input,omitempty" jsonschema:"the trigger items: a JSON object or an array of objects"`
+	}
+)
+
+var readOnly = &mcp.ToolAnnotations{ReadOnlyHint: true}
+
+// addReadTools adds the reading tools; invoke-only tokens get the execution
+// tools for their runs.
+func (t tools) addReadTools(s *mcp.Server, all bool) {
+	mcp.AddTool(s, &mcp.Tool{Name: "get_execution", Annotations: readOnly,
+		Description: "An execution: status, error, and every node run with its status, error and item counts per port."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in executionIn) (*mcp.CallToolResult, any, error) {
+			return t.get(ctx, "/v1/executions/%s", in.ExecutionID)
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "get_node_output", Annotations: readOnly,
+		Description: "The input references, output items per port and attempts of one node run of an execution."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in nodeOutputIn) (*mcp.CallToolResult, any, error) {
+			if _, err := uuid.Parse(in.ExecutionID); err != nil {
+				return nil, nil, fmt.Errorf("executionId must be a UUID")
+			}
+			path := "/v1/executions/" + in.ExecutionID + "/node-runs/" + url.PathEscape(in.NodeID)
+			if in.Scope != "" {
+				path += "?scope=" + url.QueryEscape(in.Scope)
+			}
+			return t.result(t.api.do(ctx, "GET", path, nil))
+		})
+	if !all {
+		return
+	}
+	mcp.AddTool(s, &mcp.Tool{Name: "list_workflows", Annotations: readOnly,
+		Description: "The project's workflows: ID, key, name, whether published and active."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, any, error) {
+			return t.result(t.api.do(ctx, "GET", "/v1/projects/"+t.project+"/workflows", nil))
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "get_workflow", Annotations: readOnly,
+		Description: "A workflow with its draft definition and the draft's validation issues."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in workflowIn) (*mcp.CallToolResult, any, error) {
+			return t.get(ctx, "/v1/workflows/%s", in.WorkflowID)
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "list_executions", Annotations: readOnly,
+		Description: "A workflow's executions, newest first."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in executionsIn) (*mcp.CallToolResult, any, error) {
+			if _, err := uuid.Parse(in.WorkflowID); err != nil {
+				return nil, nil, fmt.Errorf("workflowId must be a UUID")
+			}
+			q := url.Values{}
+			if in.Status != "" {
+				q.Set("status", in.Status)
+			}
+			q.Set("limit", fmt.Sprint(cmpOr(in.Limit, 20)))
+			return t.result(t.api.do(ctx, "GET", "/v1/workflows/"+in.WorkflowID+"/executions?"+q.Encode(), nil))
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "describe_node_types", Annotations: readOnly,
+		Description: "The installed node types. Without types: type, name, category and description of each. With types: their full description, including ports, parameter schema and credential slots."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in nodeTypesIn) (*mcp.CallToolResult, any, error) {
+			return t.nodeTypes(ctx, in.Types)
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "record_fixture", Annotations: readOnly,
+		Description: "Turns a finished execution into a test fixture: trigger items as input, nodes with side effects pinned, every other node expected to do what it did. Review the warnings, and replace personal data and secrets before storing it."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in executionIn) (*mcp.CallToolResult, any, error) {
+			return t.get(ctx, "/v1/executions/%s/fixture", in.ExecutionID)
+		})
+}
+
+// addAuthorTools adds the tools that change drafts and test them.
+func (t tools) addAuthorTools(s *mcp.Server) {
+	mcp.AddTool(s, &mcp.Tool{Name: "export_workflows", Annotations: readOnly,
+		Description: "The project's drafts in source form (credentials by name, workflow references as \"key:<key>\"), ready to change and deploy."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, any, error) {
+			return t.result(t.api.do(ctx, "GET", "/v1/projects/"+t.project+"/export", nil))
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "validate_workflow", Annotations: readOnly,
+		Description: "Validates one workflow in source form against the project (credential names, key references, node parameters) without changing anything."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in validateIn) (*mcp.CallToolResult, any, error) {
+			body := map[string]any{"workflows": []workflowItem{{Key: in.Key, Definition: in.Definition}}, "dryRun": true}
+			raw, err := t.api.do(ctx, "POST", "/v1/projects/"+t.project+"/deploy", body)
+			var ae *apiError
+			if errorsAs(err, &ae) && ae.Status == 422 {
+				return t.result(ae.Body, nil) // the plan with issues is the answer
+			}
+			return t.result(raw, err)
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "deploy",
+		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: ptr(false)},
+		Description: "Saves workflows in source form as drafts, by key, in one transaction (new keys create workflows). Never publishes: a person publishes. With dryRun it only plans."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in deployIn) (*mcp.CallToolResult, any, error) {
+			raw, err := t.api.do(ctx, "POST", "/v1/projects/"+t.project+"/deploy", map[string]any{"workflows": in.Workflows, "dryRun": in.DryRun})
+			var ae *apiError
+			if errorsAs(err, &ae) && ae.Status == 422 {
+				return t.errorResult("some workflows have validation errors; nothing was saved", ae.Body)
+			}
+			return t.result(raw, err)
+		})
+	mcp.AddTool(s, &mcp.Tool{Name: "run_tests",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false)},
+		Description: "Runs test fixtures against workflows in source form without deploying them. Nodes that reach other systems must be pinned in the fixture. Returns pass or fail per fixture with the failed assertions and the execution ID."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in testsIn) (*mcp.CallToolResult, any, error) {
+			raw, err := t.api.do(ctx, "POST", "/v1/projects/"+t.project+"/tests", map[string]any{"workflows": in.Workflows, "fixtures": in.Fixtures})
+			var ae *apiError
+			if errorsAs(err, &ae) && ae.Status == 422 {
+				return t.errorResult("some workflows have validation errors; no fixture was run", ae.Body)
+			}
+			return t.result(raw, err)
+		})
+}
+
+// workflowSummary is a workflow as the list endpoint returns it.
+type workflowSummary struct {
+	ID                 string  `json:"id"`
+	Key                *string `json:"key"`
+	Name               string  `json:"name"`
+	PublishedVersionID *string `json:"publishedVersionId"`
+}
+
+// addRunTools adds one run_<key> tool per published workflow the token
+// may invoke.
+func (t tools) addRunTools(ctx context.Context, s *mcp.Server) error {
+	var list struct {
+		Items []workflowSummary `json:"items"`
+	}
+	if err := t.api.into(ctx, "GET", "/v1/projects/"+t.project+"/workflows", nil, &list); err != nil {
+		return err
+	}
+	for _, w := range list.Items {
+		id, err := uuid.Parse(w.ID)
+		if err != nil || w.PublishedVersionID == nil || !t.p.MayInvoke(id) {
+			continue
+		}
+		name, label := ToolName(w), w.ID
+		if w.Key != nil {
+			label = *w.Key
+		}
+		mcp.AddTool(s, &mcp.Tool{Name: name, Title: w.Name,
+			Annotations: &mcp.ToolAnnotations{OpenWorldHint: ptr(true)},
+			Description: fmt.Sprintf("Runs the published workflow %q (%s) and returns its status and the output of its last nodes. "+
+				"Runs longer than %s return the execution ID; follow up with get_execution.", w.Name, label, t.cfg.RunWait)},
+			func(ctx context.Context, _ *mcp.CallToolRequest, in runIn) (*mcp.CallToolResult, any, error) {
+				return t.run(ctx, w.ID, in.Input)
+			})
+	}
+	return nil
+}
+
+// ToolName is the run tool of a workflow: run_<key> with "/" as "_" (keys
+// have no "_", so names stay unique), or run_<id> without a key.
+func ToolName(w workflowSummary) string {
+	if w.Key != nil && len(*w.Key) <= 120 {
+		return "run_" + strings.ReplaceAll(*w.Key, "/", "_")
+	}
+	return "run_" + strings.ReplaceAll(w.ID, "-", "")
+}
+
+// maxOutputItems bounds the items per port a run tool returns.
+const maxOutputItems = 100
+
+type runResult struct {
+	ExecutionID string                                 `json:"executionId"`
+	Status      string                                 `json:"status"`
+	Error       json.RawMessage                        `json:"error,omitempty"`
+	Outputs     map[string]map[string][]map[string]any `json:"outputs,omitempty"`
+	Truncated   bool                                   `json:"truncated,omitempty"`
+	Message     string                                 `json:"message,omitempty"`
+}
+
+// run starts the published version, waits up to RunWait and returns the
+// outputs of the last nodes (nodes without outgoing connections).
+func (t tools) run(ctx context.Context, workflowID string, input any) (*mcp.CallToolResult, any, error) {
+	body := map[string]any{}
+	if input != nil {
+		body["input"] = input
+	}
+	var started struct {
+		ExecutionID string `json:"executionId"`
+		VersionID   string `json:"versionId"`
+	}
+	if err := t.api.into(ctx, "POST", "/v1/workflows/"+workflowID+"/executions", body, &started); err != nil {
+		return nil, nil, err
+	}
+	res := runResult{ExecutionID: started.ExecutionID}
+	waitCtx, cancel := context.WithTimeout(ctx, t.cfg.RunWait)
+	defer cancel()
+	var ex struct {
+		Status   string          `json:"status"`
+		Error    json.RawMessage `json:"error"`
+		NodeRuns []struct {
+			NodeID string `json:"nodeId"`
+			Scope  string `json:"scope"`
+			Status string `json:"status"`
+		} `json:"nodeRuns"`
+	}
+	tick := time.NewTicker(t.cfg.Poll)
+	defer tick.Stop()
+	for {
+		if err := t.api.into(ctx, "GET", "/v1/executions/"+started.ExecutionID, nil, &ex); err != nil {
+			return nil, nil, err
+		}
+		if ex.Status != "running" {
+			break
+		}
+		select {
+		case <-waitCtx.Done():
+			res.Status, res.Message = "running", "still running; follow up with get_execution"
+			return t.json(res)
+		case <-tick.C:
+		}
+	}
+	res.Status, res.Error = ex.Status, ex.Error
+	if ex.Status == "waiting" {
+		res.Message = "waiting durably (a wait or an approval); follow up with get_execution"
+		return t.json(res)
+	}
+	var version struct {
+		Definition struct {
+			Nodes []struct {
+				ID string `json:"id"`
+			} `json:"nodes"`
+			Connections []struct {
+				From string `json:"from"`
+			} `json:"connections"`
+		} `json:"definition"`
+	}
+	if err := t.api.into(ctx, "GET", "/v1/workflows/"+workflowID+"/versions/"+url.PathEscape(started.VersionID), nil, &version); err != nil {
+		return nil, nil, err
+	}
+	// Last nodes: nodes of the version without outgoing connections.
+	last := map[string]bool{}
+	for _, n := range version.Definition.Nodes {
+		last[n.ID] = true
+	}
+	for _, c := range version.Definition.Connections {
+		delete(last, c.From)
+	}
+	for _, run := range ex.NodeRuns {
+		if run.Scope != "" || run.Status != "succeeded" || !last[run.NodeID] {
+			continue
+		}
+		var nr struct {
+			Outputs map[string][]map[string]any `json:"outputs"`
+		}
+		if err := t.api.into(ctx, "GET", "/v1/executions/"+started.ExecutionID+"/node-runs/"+url.PathEscape(run.NodeID), nil, &nr); err != nil {
+			return nil, nil, err
+		}
+		for port, items := range nr.Outputs {
+			if len(items) > maxOutputItems {
+				nr.Outputs[port], res.Truncated = items[:maxOutputItems], true
+			}
+		}
+		if res.Outputs == nil {
+			res.Outputs = map[string]map[string][]map[string]any{}
+		}
+		res.Outputs[run.NodeID] = nr.Outputs
+	}
+	if res.Truncated {
+		res.Message = fmt.Sprintf("outputs cut to %d items per port; get_node_output has all", maxOutputItems)
+	}
+	return t.json(res)
+}
+
+// nodeTypes summarizes the node types, or describes the named ones fully.
+func (t tools) nodeTypes(ctx context.Context, types []string) (*mcp.CallToolResult, any, error) {
+	var all struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := t.api.into(ctx, "GET", "/v1/node-types", nil, &all); err != nil {
+		return nil, nil, err
+	}
+	ref := func(d map[string]any) string { return fmt.Sprintf("%v@%v", d["type"], d["version"]) }
+	if len(types) == 0 {
+		out := make([]map[string]any, len(all.Items))
+		for i, d := range all.Items {
+			out[i] = map[string]any{"type": ref(d), "displayName": d["displayName"], "category": d["category"], "description": d["description"]}
+		}
+		return t.json(map[string]any{"items": out})
+	}
+	var out []map[string]any
+	for _, d := range all.Items {
+		if slices.Contains(types, ref(d)) {
+			out = append(out, d)
+		}
+	}
+	if len(out) == 0 {
+		return nil, nil, fmt.Errorf("no node type matches %s; call describe_node_types without types for the list", strings.Join(types, ", "))
+	}
+	return t.json(map[string]any{"items": out})
+}
+
+// get calls GET pathf with one UUID argument, checked first so that tool
+// input never reaches the path unescaped.
+func (t tools) get(ctx context.Context, pathf, id string) (*mcp.CallToolResult, any, error) {
+	if _, err := uuid.Parse(id); err != nil {
+		return nil, nil, fmt.Errorf("%q is not a UUID", id)
+	}
+	return t.result(t.api.do(ctx, "GET", fmt.Sprintf(pathf, id), nil))
+}
+
+// result turns an API answer into a tool result; API errors become tool
+// errors with the API's message, so the agent can correct itself.
+func (t tools) result(raw json.RawMessage, err error) (*mcp.CallToolResult, any, error) {
+	if err != nil {
+		return nil, nil, err
+	}
+	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: indent(raw)}}}, nil, nil
+}
+
+func (t tools) errorResult(msg string, body json.RawMessage) (*mcp.CallToolResult, any, error) {
+	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: msg + "\n" + indent(body)}}}, nil, nil
+}
+
+func (t tools) json(v any) (*mcp.CallToolResult, any, error) {
+	b, err := json.Marshal(v)
+	return t.result(b, err)
+}
+
+func indent(raw []byte) string {
+	var buf bytes.Buffer
+	if json.Indent(&buf, raw, "", "  ") != nil {
+		return string(raw)
+	}
+	return buf.String()
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func cmpOr(n, def int) int {
+	if n == 0 {
+		return def
+	}
+	return n
+}

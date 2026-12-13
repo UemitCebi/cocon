@@ -1,0 +1,51 @@
+---
+title: mcpserver module
+status: current
+summary: The MCP server for agents (ADR 0029) — a stateless Streamable HTTP endpoint at /mcp on the API server, built on the official Go SDK, that accepts agent tokens only and offers tools by capability (read, author, run_<key> per published workflow); tools call the REST API in-process with the agent's token.
+related_code:
+  - internal/mcpserver
+---
+
+# mcpserver
+
+## Responsibility
+
+Lets agents (Claude Code, Cursor, orchestrators) use cocon through MCP
+([ADR 0029](../../decisions/0029-agent-tokens-and-mcp.md), SPEC §10.2). The
+package holds no business logic and no permission checks of its own.
+Every tool calls the [api](api.md) routes in-process with the agent's
+token, so the agent token rules of [auth](auth.md) apply exactly as they
+do over HTTP.
+
+## Key files
+
+Package `cocon.xebi.io/internal/mcpserver`.
+
+- `server.go`:
+  - `New(Config)` returns the `/mcp` handler. It authenticates the bearer token, refuses everything but agent tokens (401, or 403 with a hint), limits bodies to 16 MiB, and serves `mcp.NewStreamableHTTPHandler` in stateless JSON mode.
+  - The per-request server factory builds the tool list from the token's capabilities.
+  - `instructions` is the server's guide for agents.
+- `tools.go`: tool inputs (schemas are inferred from the structs; `omitempty` marks optional fields), the read, author and run tools, `ToolName`, and the result helpers.
+- `inproc.go`: `apiCall` (an in-process request to the API with the agent's token) and `apiError`.
+- The tests are in the api package (`internal/api/mcp_integration_test.go`, `TestMCP`), because they need the full server. They use the SDK's own client.
+
+## Interfaces / contracts
+
+- **Endpoint:** `POST /mcp`, Streamable HTTP, stateless: no sessions and no SSE. GET answers 405. Any API replica can serve any request. Mounted by `api.NewHandler`.
+- **Tools by capability:**
+  - **All tokens with `invoke`, `diagnose` or `author`:** `get_execution`, `get_node_output`.
+  - **`diagnose` or `author`:** `list_workflows`, `get_workflow`, `list_executions`, `describe_node_types` (a summary, or full descriptions for the named types), `record_fixture`.
+  - **`author`:** `export_workflows`, `validate_workflow` (a dry-run deploy of one workflow; the plan with issues is the answer), `deploy` (drafts by key, optional `dryRun`; it has no publish parameter), `run_tests`.
+  - **`invoke`:** one `run_<key>` tool per published workflow the token may invoke. `/` becomes `_` (keys contain no `_`, so names stay unique); workflows without a key get `run_<id>`.
+- **`run_<key>`:**
+  - It starts the published version and polls until the execution stops running, for at most `RunWait` (60 s).
+  - It returns the status, the error, and the outputs of the version's last nodes: nodes without outgoing connections, top-level runs only, at most 100 items per port (`truncated`).
+  - A run still running or waiting durably returns its execution ID and a hint to use `get_execution`.
+- **Errors:** an API error becomes a tool error (`isError`) with the API's message and code. Validation failures of `deploy` and `run_tests` include the plan with its issues. IDs are parsed as UUIDs before they reach a path; node IDs and scopes are escaped.
+
+## Gotchas
+
+- `tools/list` runs again on every request, because the server is stateless. The run tools need one workflow listing per request.
+- A new API capability reaches agents only when a tool here maps it.
+- Tool names change when a workflow's key changes; agents list tools again.
+- In-process calls skip the access log; the `/mcp` request itself is logged. The audit log of agent actions comes in its own change.
