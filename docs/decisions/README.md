@@ -18,6 +18,7 @@ Copy [`_template.md`](_template.md) to `NNNN-short-title.md` (next number).
 
 Newest first.
 
+- [0023 Trigger model, webhooks, schedules and durable waits](0023-triggers-and-durable-waits.md) — accepted
 - [0022 One-way doors settled before slice 2](0022-one-way-doors.md) — accepted
 - [0021 Folders, groups and personal projects move to the UI and teams slices](0021-defer-folders-groups-personal-projects.md) — accepted
 - [0020 Observability — Prometheus metrics, OTel traces, structured logs](0020-observability.md) — accepted

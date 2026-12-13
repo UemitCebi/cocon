@@ -100,6 +100,41 @@ Each item names the automated tests that prove it.
 
 Slice 1 is complete. Folders, groups and personal projects follow in slices 3 and 4 ([ADR 0021](decisions/0021-defer-folders-groups-personal-projects.md)).
 
+### 4.3 Slice 2 — production use
+Slice 2 is split into three parts, each finished by its own Definition of Done.
+
+**2a — Triggers and durable waiting** ([ADR 0023](decisions/0023-triggers-and-durable-waits.md))
+- Workflows are switched active or inactive; active workflows fire their live published version.
+- Webhook trigger (`/v1/hooks/{tenant}/{path}`, header/basic/HMAC authentication, response modes, body limit, rate limit, deduplication) and Respond to Webhook node.
+- Schedule trigger (cron or interval, workflow time zone, catch-up once, overlap policy).
+- Durable Wait (duration, until a time, until resumed) and Approval; execution status `waiting`; resume API and resume URLs.
+- Execution modes `webhook` and `schedule`; the transaction round trip saved by sending `set_config` with `BEGIN`.
+
+**2b — Workflow plumbing**
+- Error workflows (`settings.errorWorkflow`, Error Trigger node).
+- Sub-workflows (Execute Sub-Workflow node; the parent waits durably; same project, published version).
+- `saveData` enforced and a tenant retention job.
+- Binary data (`Item.Binary`) with a blob store (filesystem, then S3) and offload of large outputs.
+
+**2c — Nodes**
+- LLM node (BYOK, `llmProvider` credential, [ADR 0012](decisions/0012-llm-byok.md)); OAuth2 client credentials for HTTP-based nodes.
+- Slack, SMTP, S3, SFTP, IMAP trigger.
+- Utility nodes: Date & Time, CSV/JSON/XML, Crypto/Hash, Compression.
+- Declarative node format (HTTP request template, parameter schema, credential slot, response mapping), with Slack rebuilt declaratively as proof.
+- Microsoft 365 moves to slice 3: it needs the OAuth2 authorization-code flow, which belongs with the UI.
+
+#### Definition of Done (2a)
+- [ ] An active workflow with a webhook trigger runs on an HTTP request; inactive, unpublished or unknown webhooks answer 404; deactivation stops new runs.
+- [ ] Webhook authentication (header, basic, HMAC plain and Stripe-style) rejects wrong requests with 401 before anything is stored.
+- [ ] Response modes: `immediately` (202), `lastNode` and `responseNode` return the workflow's answer; a timeout falls back to 202.
+- [ ] Body limit (413), rate limit (429) and deduplication (same execution id, nothing started) work.
+- [ ] A schedule fires in the workflow's time zone, once after downtime, never twice with two schedulers, and skips while the previous execution runs.
+- [ ] A Wait of hours holds no worker: the run is `waiting`, the execution `waiting`, and a worker restart in between does not matter.
+- [ ] An approval waits until resumed through the API or the resume URL; approve and reject take the matching port; timeouts go to `rejected`.
+- [ ] Cancelling a waiting execution cancels it; tenants cannot resume or trigger each other's executions.
+- [ ] Publishing or rolling back an active workflow changes what the next firing runs.
+
+
 ---
 
 ## 5. Data Model
@@ -184,7 +219,7 @@ Flow:
 3. **In one transaction:** store the node run's output, then compute newly ready successor nodes and enqueue them.
 4. A worker crash → lease expires → another worker re-runs the node from its persisted input.
 
-Durable primitives on top of this (slice 2):
+Durable primitives on top of this (slice 2, [ADR 0023](decisions/0023-triggers-and-durable-waits.md)):
 - **Durable timers:** Wait node stores `wake_at`; no goroutine is held for minutes or days.
 - **Signals:** "wait for webhook / human approval" stores a resume token; an incoming request resumes the execution.
 - **Retry from failed node:** a new linked execution that reuses the completed runs' outputs and reruns the node and everything downstream ([ENGINE.md §5.8](ENGINE.md#58-retry-from-node--draft-runs)).
@@ -278,7 +313,7 @@ Recommended top integrations, driven by that pattern:
 | 5 | **S3-compatible storage** (AWS S3, MinIO, Cloudflare R2, Hetzner, …) | file storage | 2 |
 | 6 | **SFTP / FTP** | file exchange with B2B partners (still very common) | 2 |
 | 7 | **Email: SMTP send, IMAP trigger** | notify / inbound | 2 |
-| 8 | **Microsoft 365: Teams, Outlook, OneDrive/SharePoint, Excel** | notify / files | 2–3 |
+| 8 | **Microsoft 365: Teams, Outlook, OneDrive/SharePoint, Excel** | notify / files | 3 (needs the OAuth2 sign-in flow) |
 | 9 | **Slack** | notify | 2 |
 | 10 | **SMS via Twilio** (or a generic SMS provider abstraction) | notify | 3 |
 | 11 | **LLM** (provider-agnostic) | generate/classify/extract | 2 (§10) |
@@ -450,8 +485,8 @@ Expected load: **a few thousand executions per month** at the start (≈ 0.1/min
 |---|---|
 | **0 — Foundations & spikes** | Repo, CI, Compose, migrations, RLS skeleton, OpenAPI skeleton, CLI. **Spikes:** own queue vs River vs DBOS (done, ADR 0014); goja vs QuickJS-WASM vs modernc QuickJS for the Code node (done, ADR 0015). Write ADRs. |
 | **1 — Pilot** ✅ | §4: engine, typed items, expressions, Code node, ~15 nodes, manual trigger, versions/draft/publish/rollback, tenants/projects/RBAC basics, credentials |
-| **2 — Production triggers** | Webhook, schedule, durable Wait/approval, error workflows, sub-workflows, LLM node, declarative nodes, integrations #3–#9, retention |
-| **3 — UI** | SvelteKit editor (Svelte Flow), schema-driven forms, execution viewer, version diff, folders |
+| **2 — Production use** | §4.3. **2a:** activation, webhook, schedule, durable Wait/approval. **2b:** error workflows, sub-workflows, retention, binary data. **2c:** LLM node, declarative nodes, integrations #5–#7 and #9, utility nodes |
+| **3 — UI** | SvelteKit editor (Svelte Flow), schema-driven forms, execution viewer, version diff, folders, OAuth2 sign-in flow, Microsoft 365 |
 | **4 — Teams & governance** | Groups, personal projects, fork/reference, Git sync, audit log UI, SSO (OIDC), cocon Agent (build + RAG) |
 | **5 — Ecosystem & scale** | WASM plugins + registry, agent maintain/report, MCP server, NATS, chunked streaming, real-time co-editing, n8n importer |
 
@@ -490,6 +525,8 @@ Significant decisions are recorded as ADRs in [`decisions/`](decisions/README.md
 | D27 | Observability: Prometheus, OTel traces, structured logs | [ADR 0020](decisions/0020-observability.md) |
 | D28 | Folders to slice 3, groups and personal projects to slice 4 | [ADR 0021](decisions/0021-defer-folders-groups-personal-projects.md) |
 | D29 | One-way doors: version content hash, upgrades on load, node refs by id, credential refs as objects, own date API, one value domain, SDK module | [ADR 0022](decisions/0022-one-way-doors.md) |
+| D30 | Slice 2 in three parts (2a triggers and waits, 2b plumbing, 2c nodes); Microsoft 365 to slice 3 | §4.3 |
+| D31 | Explicit activation; webhooks, schedules and durable waits | [ADR 0023](decisions/0023-triggers-and-durable-waits.md) |
 
 ---
 

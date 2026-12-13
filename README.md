@@ -14,7 +14,7 @@ node.
 > This is a solo project. **Slice 1 (engine MVP) is complete**: a workflow
 > with HTTP, branching, Code and Postgres nodes can be created, published and
 > run through the HTTP API, durably and per tenant. Slice 2 (production
-> triggers) is next.
+> use) is in progress, starting with webhooks, schedules and durable waits.
 > Nothing here is ready for production yet, and APIs and formats will change.
 
 ---
@@ -209,8 +209,8 @@ in the same change as the code. The
 |---|---|
 | **0: Foundations** ✅ | Repo, CI, Compose, migrations, RLS skeleton, CLI, queue and sandbox spikes |
 | **1: Pilot** ✅ | Engine, typed items, expressions, Code node, ~15 nodes, versions with draft/publish/rollback, tenants/projects/RBAC basics, credentials |
-| **2: Production triggers** | Webhooks, schedules, durable waits and approvals, sub-workflows, LLM node (bring your own key), declarative nodes |
-| **3: UI** | SvelteKit editor, schema-driven forms, execution viewer, version diff, folders |
+| **2: Production use** 🚧 | 2a: webhooks, schedules, durable waits and approvals. 2b: error workflows, sub-workflows, retention, binary data. 2c: LLM node (bring your own key), declarative nodes, Slack, email, S3, SFTP |
+| **3: UI** | SvelteKit editor, schema-driven forms, execution viewer, version diff, folders, Microsoft 365 |
 | **4: Teams & governance** | Groups, personal projects, fork/reference across projects, Git sync, audit log, SSO (OIDC), the cocon Agent |
 | **5: Ecosystem & scale** | WASM plugins, MCP server, NATS, chunked streaming, real-time co-editing |
 
