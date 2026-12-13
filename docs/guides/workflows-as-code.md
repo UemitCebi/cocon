@@ -52,7 +52,7 @@ The remote commands read the server from `COCON_URL` (or `--url`) and a personal
 | `cocon plan [dir] [--publish] [--detailed-exitcode]` | Server dry run: per workflow, `draft` is create, update or unchanged; `publish` and `activation` are shown when they apply. Lists project workflows that are not in the repository. With `--detailed-exitcode` it exits 2 when changes are pending. |
 | `cocon deploy [dir] [--publish] [-m message]` | Applies everything **in one transaction**: new workflows, drafts, and with `--publish` new published versions and the activation from `cocon.json`. If the project changed since the server planned the deploy, or a workflow is invalid, nothing is applied. Workflows not in the repository are never deleted. |
 | `cocon pull [dir] [--project name] [--set-keys=true]` | Writes the project's drafts to `workflows/<key>.json` and writes `cocon.json` with the project and the active workflows. Workflows without a key get one derived from their name. |
-| `cocon test [dir] [--key k]` | Runs every fixture in `tests/` on the server against the workflow files as they are, without deploying them. Prints PASS or FAIL per fixture and exits 1 if any failed. See [Testing](#testing). |
+| `cocon test [dir] [--key k]` | Runs every fixture in `tests/` on the server against the workflow files as they are, without deploying them. Prints PASS or FAIL per fixture and exits 1 if any failed. `--record <executionId> --name n` writes a fixture from a past execution instead. See [Testing](#testing). |
 | `cocon run <file>` | Runs one file locally against the database (development). It also accepts names and keys, resolved in its local project. |
 
 Permissions: `deploy` needs `workflow:write`, plus `workflow:publish` for `--publish` and activation. `test` needs `workflow:write`, plus `credential:use` when nodes that run for real have credentials.
@@ -91,6 +91,25 @@ FAIL  billing/sync-invoices/duplicate (91ms)
 
 1 passed, 1 failed
 ```
+
+### Recording a fixture
+
+Instead of writing a fixture by hand, record one from an execution:
+
+```sh
+cocon test . --record 01939d2e-… --name new-invoice
+```
+
+This writes `tests/<key>/new-invoice.json`:
+- the run's trigger items become `input`;
+- nodes with side effects are pinned with what they emitted;
+- every other node is expected to emit exactly what it emitted.
+
+The command prints warnings for what a replay cannot reproduce, for example a pinned node that failed or ran in a loop.
+
+**Review the file before you commit it.** It holds the execution's real data. Replace personal data and secrets with placeholders, both in `input` and `pin` and in the expectations. Fields that change on every run (timestamps, generated IDs) need editing too: remove them and use `"match": "subset"`.
+
+### Where tests run
 
 Each fixture runs as an execution with mode `test` in a hidden scratch workflow of its key. Real workflows, their versions and their execution history stay untouched; the failed execution can be inspected through the API.
 

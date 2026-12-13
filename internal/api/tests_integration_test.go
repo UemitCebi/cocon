@@ -99,6 +99,41 @@ func TestRunTests(t *testing.T) {
 	bad := bundle(t, "sales/leads", strings.Replace(testedLeads, `"name":"crm"`, `"name":"nope"`, 1), "ops/alert", testedAlert)
 	c.want(c.do("POST", path, owner, map[string]any{"workflows": bad, "fixtures": fixtures[:1]}), 422, "invalid workflow")
 
+	// Record: a real execution becomes a fixture that passes when replayed.
+	deployed := entries(c.want(c.do("POST", "/v1/projects/"+pid+"/deploy", owner, map[string]any{"workflows": wfs}), 200, "deploy"))
+	leadsID := deployed["sales/leads"]["workflowId"].(string)
+	run := c.want(c.do("POST", "/v1/workflows/"+leadsID+"/executions", owner, map[string]any{"version": "draft", "input": []any{map[string]any{"q": 1}}}), 202, "run")
+	execID := str(run, "executionId")
+	deadline := time.Now().Add(20 * time.Second)
+	for st := ""; st != "failed"; st = str(c.want(c.do("GET", "/v1/executions/"+execID, owner, nil), 200, "poll"), "status") {
+		if time.Now().After(deadline) {
+			t.Fatalf("execution did not fail: %s", st)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	c.want(c.do("GET", "/v1/executions/"+results["tags-new"]["executionId"].(string)+"/fixture", owner, nil), 409, "test runs are not recorded")
+	rec := c.want(c.do("GET", "/v1/executions/"+execID+"/fixture", owner, nil), 200, "record")
+	if str(rec, "key") != "sales/leads" || !strings.Contains(jsonStr(t, rec.body["warnings"]), "fetch failed in this run") {
+		t.Errorf("recording %v", rec.body)
+	}
+	fx := rec.body["fixture"].(map[string]any)
+	if jsonStr(t, fx["input"]) != `[{"q":1}]` || jsonStr(t, fx["expect"].(map[string]any)["nodes"].(map[string]any)["check"]) != `{"ran":false}` {
+		t.Errorf("fixture %v", fx)
+	}
+	// The failure is not reproduced by the pinned node (it emits nothing,
+	// so check is skipped as before): only the status differs.
+	replay := c.want(c.do("POST", path, owner, map[string]any{"workflows": wfs, "fixtures": []any{
+		map[string]any{"key": "sales/leads", "name": "recorded", "fixture": fx}}}), 200, "replay")
+	if got := jsonStr(t, replay.body["results"]); !strings.Contains(got, `"failures":[{"message":"execution succeeded, want failed"}]`) {
+		t.Errorf("replay %s", got)
+	}
+	fx["expect"] = map[string]any{"nodes": map[string]any{"fetch": map[string]any{"ran": true}}}
+	replay = c.want(c.do("POST", path, owner, map[string]any{"workflows": wfs, "fixtures": []any{
+		map[string]any{"key": "sales/leads", "name": "recorded", "fixture": fx}}}), 200, "edited replay")
+	if replay.body["passed"] != true {
+		t.Errorf("edited replay %v", replay.body)
+	}
+
 	// The pinned type is rejected outside test runs.
 	hand := strings.Replace(testedLeads, `"type":"http.request@1"`, `"type":"test.pinned@1"`, 1)
 	c.want(c.do("POST", "/v1/projects/"+pid+"/deploy", owner, map[string]any{"workflows": bundle(t, "sales/leads", hand, "ops/alert", testedAlert)}), 422, "pinned in deploy")

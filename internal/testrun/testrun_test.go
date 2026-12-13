@@ -165,3 +165,53 @@ func TestCheck(t *testing.T) {
 		t.Errorf("failures:\n%s\nwant:\n%s", strings.Join(msgs, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+func TestRecordRuns(t *testing.T) {
+	def, reg := setup(t)
+	items := func(xs ...map[string]any) []map[string]any { return xs }
+	runs := []testrun.RecordedRun{
+		{NodeID: "t", Status: "succeeded", Outputs: map[string][]map[string]any{"main": items(map[string]any{"q": "x"})}},
+		{NodeID: "fetch", Status: "succeeded", Outputs: map[string][]map[string]any{"main": items(map[string]any{"id": json.Number("1"), "status": "new"})}},
+		{NodeID: "check", Status: "succeeded", Outputs: map[string][]map[string]any{
+			"true": items(map[string]any{"id": json.Number("1"), "status": "new"}), "false": {}}},
+		{NodeID: "tag", Status: "succeeded", Outputs: map[string][]map[string]any{"main": items(map[string]any{"id": json.Number("1"), "tagged": true})}},
+	}
+	rec, err := testrun.RecordRuns(def, reg, "succeeded", runs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := rec.Fixture
+	if f.Trigger != "t" || string(f.Input) != `[{"q":"x"}]` || len(f.Pin["fetch"]["main"]) != 1 || len(rec.Warnings) != 0 {
+		t.Errorf("recorded %+v, warnings %v", f, rec.Warnings)
+	}
+	if merge := f.Expect.Nodes["merge"]; merge.Ran == nil || *merge.Ran {
+		t.Errorf("merge did not run: %+v", merge)
+	}
+	if check := f.Expect.Nodes["check"]; *check.Ports["false"].Count != 0 || len(check.Ports["true"].Items) != 1 {
+		t.Errorf("check %+v", check)
+	}
+	// The recorded fixture is valid as written to a file.
+	raw, err := json.Marshal(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back := fixture(t, string(raw))
+	if _, err := testrun.NewCase("k", "n", def, back, reg); err != nil {
+		t.Errorf("recorded fixture does not prepare: %v\n%s", err, raw)
+	}
+	if fails := testrun.Check(back.Expect, testrun.Observed{Status: "succeeded", Nodes: map[string]*testrun.ObservedNode{
+		"fetch": {Ran: true}, "check": {Ran: true, Outputs: map[string][]map[string]any{"true": runs[2].Outputs["true"]}},
+		"tag": {Ran: true, Outputs: runs[3].Outputs},
+	}}); len(fails) != 0 {
+		t.Errorf("replay of the same run fails: %v", fails)
+	}
+
+	// A side-effect node that ran twice or failed is reported.
+	runs = append(runs, testrun.RecordedRun{NodeID: "fetch", Status: "failed", Error: "boom"})
+	if rec, err = testrun.RecordRuns(def, reg, "failed", runs); err != nil || len(rec.Warnings) != 1 || !strings.Contains(rec.Warnings[0], "ran 2 times") {
+		t.Errorf("warnings %v %v", rec, err)
+	}
+	if _, err := testrun.RecordRuns(def, reg, "succeeded", runs[1:]); err == nil {
+		t.Error("recorded without a trigger run")
+	}
+}

@@ -1,7 +1,7 @@
 ---
 title: testrun module
 status: current
-summary: Workflow test fixtures (ADR 0028) — the fixture format, the test.pinned@1 stand-in node, test copies with pinned nodes and the side-effect rule, assertions, and the runner that executes fixtures as mode "test" executions of hidden scratch workflows.
+summary: Workflow test fixtures (ADR 0028) — the fixture format, the test.pinned@1 stand-in node, test copies with pinned nodes and the side-effect rule, assertions, the runner that executes fixtures as mode "test" executions of hidden scratch workflows, and recording fixtures from executions.
 related_code:
   - internal/testrun
 ---
@@ -25,6 +25,7 @@ Package `cocon.xebi.io/internal/testrun`.
 - `prepare.go`: `Prepare` builds the test copy; `HasSideEffects`.
 - `assert.go`: `Observed`, `Check`, `Failure`.
 - `runner.go`: `Case`/`NewCase` (prepare and compile), `Runner.Run`, `Result`.
+- `record.go`: `Record` (loads an execution) and `RecordRuns` (pure), `Recording`, `ErrNotRecordable`.
 - `testrun_test.go`: parsing, preparation and the side-effect rule, assertions. The end-to-end path is tested in the api (`TestRunTests`) and cli (`TestTestCommand`).
 
 ## Interfaces / contracts
@@ -47,10 +48,18 @@ Package `cocon.xebi.io/internal/testrun`.
   6. Node runs and their output items are collected and checked.
 
   Workers run the executions; the runner only starts and waits.
+- **`Record(ctx, store, registry, tenant, execution)`** makes a fixture from a finished execution:
+  - Refused with `ErrNotRecordable`: test runs, executions that are not `succeeded` or `failed`, pruned data, outputs that were not saved (`saveData`), unknown node types, no trigger run or several.
+  - The trigger that ran becomes `trigger`; its `main` items become `input` (the engine stores the start input as the trigger's output).
+  - Nodes with side effects are pinned with the outputs of their first run that was not skipped (the `error` port left out), or with nothing if they did not run, and get a `ran` expectation.
+  - Every other node gets `ran: false` if it did not run; otherwise its first error, and per port its items (exact) or `count: 0`.
+  - `expect.status` is the execution's status.
+  - Warnings name what a replay cannot reproduce: a side-effect node that ran several times (pinned items repeat every run) or failed (pinned nodes never fail), and binary data (left out).
 
 ## Gotchas
 
 - Only nodes are pinned, never HTTP traffic: a new connector is safe in tests only if its category is `action`.
 - A pinned node inside a loop body emits its items on every iteration.
+- Recorded expectations are exact. Fields that change on every run (timestamps, random IDs) need editing: drop them and use `"match": "subset"`, or assert `count` only.
 - `test.pinned@1` must be registered wherever fixtures run (`cocon serve`'s registry has it). Validation outside tests (`issuesOf`, `cocon validate`) rejects it through `RejectPinned`.
 - Scratch workflows are filtered out of workflow listings, exports and deploys by `test_of IS NULL`. Their executions never start error workflows (`QueueErrorTrigger` skips mode `test`).

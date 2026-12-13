@@ -180,7 +180,10 @@ func TestFreshVMPerInvocation(t *testing.T) {
 }
 
 func TestLogCaps(t *testing.T) {
-	res, err := run(t, `for (let i = 0; i < 2000; i++) console.log("x".repeat(10000)); return [];`, codenode.Input{})
+	// A generous limit: the loop is heavy under -race on shared CI runners,
+	// and the test is about log caps, not time.
+	res, err := codenode.QuickJS{}.Run(context.Background(), `for (let i = 0; i < 2000; i++) console.log("x".repeat(10000)); return [];`,
+		codenode.Input{}, codenode.Limits{MemoryMB: codenode.DefaultLimits.MemoryMB, Timeout: 20 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}

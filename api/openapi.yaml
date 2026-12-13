@@ -870,6 +870,33 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/executions/{id}/fixture:
+    get:
+      summary: A test fixture recorded from a finished execution (execution:read; ADR 0028)
+      description: >-
+        The trigger's items become the input, nodes with side effects are pinned
+        with the items they emitted, and every other node is expected to do what
+        it did. Warnings name what the fixture cannot reproduce. The fixture holds
+        the execution's real data.
+      operationId: recordFixture
+      tags: [executions]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: The recorded fixture
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [key, fixture, warnings]
+                properties:
+                  key: { type: string, nullable: true, description: "the workflow's key" }
+                  fixture: { $ref: "#/components/schemas/Fixture" }
+                  warnings: { type: array, items: { type: string } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /v1/executions/{id}/cancel:
     post:
       summary: Request cancellation (execution:cancel)
