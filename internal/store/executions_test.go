@@ -304,6 +304,29 @@ func TestLeasesAndRecovery(t *testing.T) {
 			t.Fatalf("nothing may run after cancel, got %+v", more)
 		}
 	})
+
+	t.Run("cancel while a run starts to wait", func(t *testing.T) {
+		// The cancel arrives while the node runs; the node then asks to
+		// wait. The run must be cancelled rather than left waiting, or the
+		// execution would stay live until the wait ends.
+		f := newFixture(t, st, "cancelwait", []string{"t:trigger", "w:set"}, "t.main>w.main")
+		id := f.start(t, 1)
+		c, _ := st.ClaimNodeRuns(ctx, "w", 1, time.Minute, 100, uuid.Nil)
+		if err := st.CancelExecution(ctx, f.tenant, id, f.plan); err != nil {
+			t.Fatal(err)
+		}
+		res := f.work(t, c[0])
+		res.Wait = &store.Wait{Until: time.Now().Add(time.Hour), Resumable: true}
+		if err := st.CompleteNodeRun(ctx, c[0], res, f.plan); err != nil {
+			t.Fatal(err)
+		}
+		if got := execStatus(t, f, id); got != "cancelled" {
+			t.Fatalf("status %s, want cancelled", got)
+		}
+		if nr, _ := st.NodeRun(ctx, f.tenant, c[0].NodeRunID); nr.Status != "cancelled" {
+			t.Fatalf("run status %s, want cancelled", nr.Status)
+		}
+	})
 }
 
 func TestClaimFairnessAndConcurrency(t *testing.T) {

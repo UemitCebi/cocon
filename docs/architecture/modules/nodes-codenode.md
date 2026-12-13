@@ -19,7 +19,7 @@ Package `cocon.xebi.io/internal/nodes/codenode`.
 
 - `sandbox.go` — `Sandbox` interface, `QuickJS` implementation, `Limits`/`DefaultLimits`, `CodeError`, `ErrTimeout`, `ErrMemoryLimit`; the JS prelude, harness and finalizer.
 - `codenode.go` — `Code` node (`New()`, `NewWith(sandbox, limits)`), `ValidateParams`.
-- `codenode_test.go` — transforms, return shapes, error lines, limits (time, memory, stack), host access, VM isolation, node behaviour, save-time rejection through `graph.Compile` (on a `schemaVersion` 2 definition).
+- `codenode_test.go` — transforms, return shapes, error lines, limits (time, memory, stack), host access, VM isolation, node behaviour, save-time rejection through `graph.Compile` (on a `schemaVersion` 2 definition). Heavy tests set their own time limit instead of `DefaultLimits`, because `-race` on shared CI runners is slow.
 
 ## Interfaces / contracts
 
