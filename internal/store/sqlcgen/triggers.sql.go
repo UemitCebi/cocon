@@ -75,6 +75,22 @@ func (q *Queries) DeleteStaleWebhooks(ctx context.Context, arg DeleteStaleWebhoo
 	return err
 }
 
+const errorTriggerHandled = `-- name: ErrorTriggerHandled :exec
+UPDATE error_triggers SET handled_at = now(), error_execution_id = $2, failure = $3
+WHERE execution_id = $1
+`
+
+type ErrorTriggerHandledParams struct {
+	ExecutionID      uuid.UUID   `json:"execution_id"`
+	ErrorExecutionID pgtype.UUID `json:"error_execution_id"`
+	Failure          pgtype.Text `json:"failure"`
+}
+
+func (q *Queries) ErrorTriggerHandled(ctx context.Context, arg ErrorTriggerHandledParams) error {
+	_, err := q.db.Exec(ctx, errorTriggerHandled, arg.ExecutionID, arg.ErrorExecutionID, arg.Failure)
+	return err
+}
+
 const getDelivery = `-- name: GetDelivery :one
 SELECT execution_id FROM webhook_deliveries WHERE workflow_id = $1 AND node_id = $2 AND key = $3
 `
@@ -90,6 +106,25 @@ func (q *Queries) GetDelivery(ctx context.Context, arg GetDeliveryParams) (uuid.
 	var execution_id uuid.UUID
 	err := row.Scan(&execution_id)
 	return execution_id, err
+}
+
+const getErrorTrigger = `-- name: GetErrorTrigger :one
+SELECT execution_id, tenant_id, error_workflow_id, created_at, handled_at, error_execution_id, failure FROM error_triggers WHERE execution_id = $1
+`
+
+func (q *Queries) GetErrorTrigger(ctx context.Context, executionID uuid.UUID) (ErrorTrigger, error) {
+	row := q.db.QueryRow(ctx, getErrorTrigger, executionID)
+	var i ErrorTrigger
+	err := row.Scan(
+		&i.ExecutionID,
+		&i.TenantID,
+		&i.ErrorWorkflowID,
+		&i.CreatedAt,
+		&i.HandledAt,
+		&i.ErrorExecutionID,
+		&i.Failure,
+	)
+	return i, err
 }
 
 const getExecutionResponse = `-- name: GetExecutionResponse :one
@@ -161,6 +196,25 @@ func (q *Queries) InsertExecutionResponse(ctx context.Context, arg InsertExecuti
 		arg.Body,
 	)
 	return err
+}
+
+const lastFailedNode = `-- name: LastFailedNode :one
+SELECT node_id, error FROM node_runs
+WHERE execution_id = $1 AND status IN ('failed', 'interrupted')
+ORDER BY finished_at DESC NULLS LAST, created_at DESC
+LIMIT 1
+`
+
+type LastFailedNodeRow struct {
+	NodeID string `json:"node_id"`
+	Error  []byte `json:"error"`
+}
+
+func (q *Queries) LastFailedNode(ctx context.Context, executionID uuid.UUID) (LastFailedNodeRow, error) {
+	row := q.db.QueryRow(ctx, lastFailedNode, executionID)
+	var i LastFailedNodeRow
+	err := row.Scan(&i.NodeID, &i.Error)
+	return i, err
 }
 
 const lastMainOutput = `-- name: LastMainOutput :one
@@ -276,6 +330,43 @@ func (q *Queries) LockDueSchedule(ctx context.Context, arg LockDueScheduleParams
 		&i.LastRunAt,
 	)
 	return i, err
+}
+
+const lockErrorTrigger = `-- name: LockErrorTrigger :one
+SELECT execution_id, tenant_id, error_workflow_id, created_at, handled_at, error_execution_id, failure FROM error_triggers WHERE execution_id = $1 AND handled_at IS NULL
+FOR UPDATE SKIP LOCKED
+`
+
+func (q *Queries) LockErrorTrigger(ctx context.Context, executionID uuid.UUID) (ErrorTrigger, error) {
+	row := q.db.QueryRow(ctx, lockErrorTrigger, executionID)
+	var i ErrorTrigger
+	err := row.Scan(
+		&i.ExecutionID,
+		&i.TenantID,
+		&i.ErrorWorkflowID,
+		&i.CreatedAt,
+		&i.HandledAt,
+		&i.ErrorExecutionID,
+		&i.Failure,
+	)
+	return i, err
+}
+
+const queueErrorTrigger = `-- name: QueueErrorTrigger :exec
+INSERT INTO error_triggers (execution_id, tenant_id, error_workflow_id)
+SELECT e.id, e.tenant_id, (v.definition -> 'settings' ->> 'errorWorkflow')::uuid
+FROM executions e
+JOIN workflow_versions v ON v.workflow_id = e.workflow_id AND v.id = e.version_id
+WHERE e.id = $1 AND e.status = 'failed' AND e.mode <> 'error'
+  AND (v.definition -> 'settings' ->> 'errorWorkflow') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+ON CONFLICT DO NOTHING
+`
+
+// Called in the transaction that finished the execution (ADR 0024). Error
+// runs never trigger an error workflow.
+func (q *Queries) QueueErrorTrigger(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, queueErrorTrigger, id)
+	return err
 }
 
 const scheduleFired = `-- name: ScheduleFired :exec

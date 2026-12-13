@@ -11,7 +11,7 @@ import (
 func TestValidateValid(t *testing.T) {
 	def := workflowtest.Def([]string{"t:trigger", "i:if", "a:set", "b:set", "m:merge"},
 		"t.main>i.main", "i.true>a.main", "i.false>b.main", "a.main>m.input1", "b.main>m.input2")
-	def.Settings = workflow.Settings{Timezone: "Europe/Berlin", SaveData: "errorsOnly", Timeout: "30m"}
+	def.Settings = workflow.Settings{Timezone: "Europe/Berlin", SaveData: "errorsOnly", Timeout: "30m", ErrorWorkflow: "0193b0c4-1c2d-7e3f-8a9b-0c1d2e3f4a5b"}
 	def.Nodes[2].Settings = workflow.NodeSettings{OnError: "continue", Timeout: "10s",
 		Retry: &workflow.Retry{MaxAttempts: 3, Backoff: "fixed", InitialDelay: "2s", MaxDelay: "1m"}}
 	if issues := workflow.Validate(def, workflowtest.Types()); len(issues) != 0 {
@@ -32,6 +32,7 @@ func TestValidateIssues(t *testing.T) {
 		{"bad timezone", func(d *workflow.Definition) { d.Settings.Timezone = "Mars/Base" }, workflow.CodeInvalidValue, "settings.timezone", workflow.SeverityError},
 		{"bad saveData", func(d *workflow.Definition) { d.Settings.SaveData = "some" }, workflow.CodeInvalidValue, "settings.saveData", workflow.SeverityError},
 		{"bad timeout", func(d *workflow.Definition) { d.Settings.Timeout = "forever" }, workflow.CodeInvalidValue, "settings.timeout", workflow.SeverityError},
+		{"bad errorWorkflow", func(d *workflow.Definition) { d.Settings.ErrorWorkflow = "wf-1" }, workflow.CodeInvalidValue, "settings.errorWorkflow", workflow.SeverityError},
 		{"missing id", func(d *workflow.Definition) { d.Nodes[1].ID = "" }, workflow.CodeRequired, "nodes[1].id", workflow.SeverityError},
 		{"bad id", func(d *workflow.Definition) { d.Nodes[1].ID = "a b" }, workflow.CodeInvalidFormat, "nodes[1].id", workflow.SeverityError},
 		{"duplicate id", func(d *workflow.Definition) { d.Nodes[1].ID = "t" }, workflow.CodeDuplicate, "nodes[1].id", workflow.SeverityError},

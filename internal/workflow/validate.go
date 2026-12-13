@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"cocon.xebi.io/internal/expression"
 )
 
@@ -132,6 +134,11 @@ func (v *validator) workflowSettings(s Settings) {
 		v.add(SeverityError, CodeInvalidValue, "settings.saveData", "must be all, errorsOnly or none")
 	}
 	v.duration("settings.timeout", s.Timeout, maxNodeTimeout)
+	if s.ErrorWorkflow != "" {
+		if _, err := uuid.Parse(s.ErrorWorkflow); err != nil || len(s.ErrorWorkflow) != 36 {
+			v.add(SeverityError, CodeInvalidValue, "settings.errorWorkflow", "must be a workflow ID")
+		}
+	}
 	for _, k := range slices.Sorted(maps.Keys(s.Vars)) {
 		if containsExpression(s.Vars[k]) {
 			v.add(SeverityError, CodeInvalidValue, "settings.vars."+k, "variables are static values; expressions are not supported here yet")

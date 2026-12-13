@@ -135,7 +135,7 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 - [x] Publishing or rolling back an active workflow changes what the next firing runs. *`TestWebhooks` (republish and rollback while active), `TestSchedules` (republish keeps or resets the next run).*
 
 #### Definition of Done (2b)
-- [ ] A failed execution starts its error workflow once, with the failed execution's details; cancelled executions and failing error workflows do not. A broken error workflow setting is recorded, not retried forever.
+- [x] A failed execution starts its error workflow once, with the failed execution's details; cancelled executions and failing error workflows do not. A broken error workflow setting is recorded, not retried forever. *`TestErrorWorkflows` (`internal/engine/runner`).*
 - [ ] Execute Sub-Workflow runs a published workflow of the same project, once or per item; the parent waits durably and gets the children's output; a failed child fails the node; depth over 10 is refused.
 - [ ] A crash between starting children and suspending the parent neither loses nor duplicates children; cancelling the parent cancels its children.
 - [ ] `saveData: errorsOnly` and `none` drop item payloads after the grace period, keeping statuses and errors; tenant retention prunes payloads and deletes old executions in batches.

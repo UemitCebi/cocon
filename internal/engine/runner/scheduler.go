@@ -2,14 +2,18 @@ package runner
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"time"
+
+	"github.com/google/uuid"
 
 	"cocon.xebi.io/internal/store"
 )
 
-// Scheduler fires due schedule triggers and wakes durable waits whose time
-// has come (ADR 0023). Several schedulers may run against one database: each
+// Scheduler fires due schedule triggers, wakes durable waits whose time
+// has come (ADR 0023) and starts error workflows of failed executions (ADR
+// 0024). Several schedulers may run against one database: each
 // due schedule is claimed with SKIP LOCKED in the transaction that starts
 // its execution, and waking is idempotent.
 type Scheduler struct {
@@ -46,6 +50,29 @@ func (s *Scheduler) Run(ctx context.Context) error {
 func (s *Scheduler) Tick(ctx context.Context) {
 	s.fireSchedules(ctx)
 	s.wakeWaits(ctx)
+	s.fireErrorTriggers(ctx)
+}
+
+func (s *Scheduler) fireErrorTriggers(ctx context.Context) {
+	due, err := s.engine.store.DueErrorTriggers(ctx, s.batch)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.log.Error("listing error triggers failed", "err", err)
+		}
+		return
+	}
+	for _, d := range due {
+		log := s.log.With("tenant_id", d.TenantID, "execution_id", d.ExecutionID)
+		id, err := s.engine.FireErrorTrigger(ctx, d)
+		switch {
+		case errors.Is(err, store.ErrErrorWorkflow):
+			log.Warn("error workflow not started", "err", err)
+		case err != nil && ctx.Err() == nil:
+			log.Error("starting error workflow failed", "err", err)
+		case id != uuid.Nil:
+			log.Info("error workflow started", "error_execution_id", id)
+		}
+	}
 }
 
 func (s *Scheduler) wakeWaits(ctx context.Context) {
