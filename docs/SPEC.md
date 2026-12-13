@@ -6,8 +6,8 @@ summary: Vision, scope, data model, node system, access control, AI features, st
 
 # cocon — Workflow Automation Engine
 
-**Status:** Draft v0.3 — spec phase, no code yet · Engine design: [ENGINE.md](ENGINE.md)
-**Date:** 2026-12-11
+**Status:** Draft v0.4: slices 1, 2a and 2b are built; positioning revised in [ADR 0026](decisions/0026-positioning.md). Engine design: [ENGINE.md](ENGINE.md)
+**Date:** 2026-12-13
 **Working name:** `cocon` (work in progress)
 **Team:** solo, experimental, no target date
 
@@ -21,23 +21,28 @@ Markers:
 
 ## 1. Vision & Motivation
 
-A multi-tenant workflow automation platform in the spirit of n8n: node-based, visual, with a strong "data flows through nodes" model. Its reasons to exist:
+**Agents decide, cocon executes** ([ADR 0026](decisions/0026-positioning.md)). cocon is reliable, secure automation for engineers, with AI agents as the main authors and callers of workflows. Workflows are the deterministic, credential-safe, auditable layer between agents (or schedules and webhooks) and real systems.
 
-- **Fair pricing / licensing:** core collaboration features (projects, groups, roles, versioning, publishing, Git sync) are part of the base product, not paywalled.
-- **Modern foundation:** Node-RED is developer/IoT-focused, single-process and weak on multi-user. cocon is horizontally scalable, multi-tenant and API-first.
-- **Low floor, high ceiling:** as approachable as n8n for less technical users, as powerful as code for engineers (§3).
-- **AI-native operations:** an agent that doesn't only *build* workflows but *maintains, explains and reports* on them (§10).
-- **Easy operation:** one static Go binary + Postgres. Runs locally in Docker Compose, Kubernetes later.
+- **Primary user:** engineers and platform teams. They set up cocon, define what agents may do, and review and approve drafts. Agents write drafts and invoke workflows through scoped capabilities.
+- **Main workload: engineers' glue work.** This means data syncs, ingestion pipelines, and connecting proprietary systems with your own: the repeated manual work nobody wants to own a cron server for. It must be excellent, but it is not the differentiator.
+- **Differentiator 1, governance for agent-driven automation:** capability-scoped tokens, approval policies, an audit log of agent actions, and credentials agents never hold. Network scope and tenant isolation come built in.
+- **Differentiator 2, crystallization:** repeated agent work becomes a reviewed, deterministic workflow, promoted on evidence and flagged when it regresses (§10.3).
+- **Foundation:** one static Go binary plus Postgres, self-hosted, fair licensing (AGPL engine, Apache SDK). Durable execution, and draft/publish with content-addressed versions.
 
 ### 1.1 Goals
-1. Workflows are directed graphs of nodes, stored as versioned, diffable JSON.
-2. Durable execution: every run is persisted, inspectable, resumable after crashes, retryable from the failed node.
+1. Workflows are directed graphs of nodes, stored as versioned, diffable JSON. They live as files in the engineer's repository as well as in the server (workflows as code).
+2. Durable execution: every run is persisted, inspectable, resumable after crashes, and retryable from the failed node.
 3. Tenant isolation from day one.
-4. One node SDK, three ways to build nodes: built-in Go, declarative (no code), WASM plugins (§7).
-5. API-first: the UI, the CLI and the AI agent all use the same public API.
+4. One node SDK, three ways to build nodes: built-in Go, declarative (no code, safe for agents to write), and WASM plugins (§7).
+5. API-first: the CLI, the MCP server, agents and a later UI all use the same public API.
+6. Nothing an agent does is unscoped, unaudited or unapproved where approval is required.
 
-### 1.2 Non-Goals (first slice)
-UI, real-time co-editing, SSO, plugin marketplace, AI agent, n8n importer, hosted SaaS/billing. All **[LATER]**.
+### 1.2 Non-Goals
+- A visual builder for non-technical users. A review and observability UI is planned; a canvas editor is optional and later.
+- An in-workflow agent framework (agent nodes with memory and tool loops). Agents live outside cocon and call in; the LLM node covers single judgment steps.
+- A catalog of a thousand hosted connectors. Breadth comes from declarative and generated nodes plus HTTP.
+- Holding credentials for third-party cloud agents.
+- Also later: real-time co-editing, SSO, a plugin marketplace, an n8n importer, and a hosted SaaS with billing.
 
 ---
 
@@ -61,9 +66,9 @@ UI, real-time co-editing, SSO, plugin marketplace, AI agent, n8n importer, hoste
 
 ## 3. Product Principles
 
-1. **Low floor:** every node is usable through forms. Expressions are optional. Field pickers and autocomplete based on known data schemas (§5.1). Readable error messages with the failing item shown.
-2. **High ceiling:** Code node, expressions, workflows-as-code (JSON/YAML + CLI + Git), full API, custom nodes.
-3. **Nothing runs by accident:** editing never affects production; only publishing does. Rollback is one click.
+1. **Built for engineers and their agents:** definitions are files that tools can read, diff, validate and test. Errors are precise and name the failing item. Every parameter has an enforced schema, so an agent's mistakes are caught when it saves, not at 3 a.m.
+2. **High ceiling:** Code node, expressions, workflows as code (JSON + CLI + Git), full API, custom nodes.
+3. **Nothing runs by accident:** editing never affects production; only publishing does. Agents create drafts; publishing needs a person, or a policy that allows it explicitly. Rollback is one step.
 4. **Boring infrastructure:** every extra stateful component must justify itself with a concrete feature.
 5. **Licensing hygiene:** take inspiration from n8n (Sustainable Use License) and Node-RED (Apache 2.0) concepts and UX only; never copy code or node descriptions. Prefer permissively licensed dependencies (MIT/BSD/Apache) so all future license options (OSS, open core, SaaS) stay open.
 
@@ -121,7 +126,8 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 - Slack, SMTP, S3, SFTP, IMAP trigger.
 - Utility nodes: Date & Time, CSV/JSON/XML, Crypto/Hash, Compression.
 - Declarative node format (HTTP request template, parameter schema, credential slot, response mapping), with Slack rebuilt declaratively as proof.
-- Microsoft 365 moves to slice 3: it needs the OAuth2 authorization-code flow, which belongs with the UI.
+- Microsoft 365 moves to slice 5: it needs the OAuth2 authorization-code flow, which belongs with the UI.
+- **Re-cut by [ADR 0026](decisions/0026-positioning.md):** 2c closes with the utility nodes and the declarative format (Slack). The LLM node, OAuth2 client credentials, SMTP, S3, SFTP and IMAP move to slice 4 (glue work), after slice 3 (agent-ready).
 
 #### Definition of Done (2a)
 - [x] An active workflow with a webhook trigger runs on an HTTP request; inactive, unpublished or unknown webhooks answer 404; deactivation stops new runs. *`TestWebhooks` (`internal/api`).*
@@ -145,8 +151,7 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 #### Definition of Done (2c)
 - [x] Utility nodes: Date & Time (time zones, calendar arithmetic, patterns), Extract from File and Convert to File (CSV, JSON, XML, text; CSV injection defused, no XML entities), Crypto (hash, HMAC, UUID, random bytes) and Compression (gzip, zip; entry and size limits). *`TestDateTime`, `TestExtractCSV`, `TestExtractJSONXMLText`, `TestConvertToFile`, `TestCrypto`, `TestCompression`, `TestRegistry` (`internal/nodes/util`).*
 - [x] Declarative node format: a node defined as data (HTTP request template, parameter schema, credential slot, response mapping) runs like a Go node; Slack is rebuilt declaratively. *`TestSlackPostMessage`, `TestSlackErrors`, `TestSlackListChannelsPaginates`, `TestSlackGetUserPerItem`, `TestGenericFeatures`, `TestEscapedPathHeaderAndAuth`, `TestLoadRejects`, `TestRegistryAndValidateParams` (`internal/nodes/declarative`), `TestExtraNames` (`internal/expression`).*
-- [ ] LLM node with BYOK `llmProvider` credentials ([ADR 0012](decisions/0012-llm-byok.md)); OAuth2 client credentials for HTTP-based nodes.
-- [ ] SMTP, S3 and SFTP nodes and an IMAP trigger.
+- *Moved to slice 4 ([ADR 0026](decisions/0026-positioning.md)):* LLM node with BYOK `llmProvider` credentials ([ADR 0012](decisions/0012-llm-byok.md)); OAuth2 client credentials; SMTP, S3 and SFTP nodes and an IMAP trigger.
 
 
 ---
@@ -396,21 +401,35 @@ Slice 1: email/password (argon2id) + personal API tokens (hashed), as decided in
 - Token usage recorded per node run and per agent action (cost visibility for the tenant).
 - **[LATER, SaaS]** Optional platform-provided models (operator key, metered per tenant), coexisting with BYOK.
 
-### 10.1 LLM node (slice 2)
+### 10.1 LLM node
 - Provider-agnostic via BYOK credentials (§10.0).
-- Modes: generate text, **structured output** (returns typed items matching a JSON Schema, fits §5.1 well), classify, extract.
-- Credentials per provider; token usage and cost recorded per node run.
-- **[LATER]** Tool use: let the LLM call other workflows (callable workflows, §9.3) as tools.
+- Modes: generate text, **structured output** (typed items matching a JSON Schema, which fits §5.1), classify, extract.
+- Token usage and cost are recorded per node run.
+- It covers single judgment steps inside deterministic workflows. An in-workflow agent framework is a non-goal (§1.2).
 
-### 10.2 cocon Agent — "AI operations for workflows" (slice 4–5)
-Different from n8n's "build an AI agent inside a workflow". This agent works *on* the workflows:
-- **Build:** create/modify workflows from a description. Changes always land as **drafts**; a human reviews the diff and publishes. The draft/publish gate makes AI changes safe.
-- **Maintain:** watch failing executions, diagnose ("API returned 401 since Tuesday, credential probably expired"), propose fix drafts.
+### 10.2 Agents as authors and callers (MCP)
+Agents live outside cocon (Claude Code, Cursor, orchestrators) and work through an **MCP server** with **capability-scoped tokens** ([ADR 0026](decisions/0026-positioning.md)):
+- **Invoke capabilities:** run workflow X with input matching its schema, and nothing else. Published workflows become MCP tools.
+- **Author capabilities:** create and change drafts in project P, validate them, run them against test fixtures (dry run), and read executions and errors for diagnosis. Publishing needs a person, or an approval policy that allows it.
+- **Approval policies** per action class, for example: steps of node type Y need a human (durable approval, ADR 0023).
+- **Audit log** of every agent action: who, which capability, what changed or ran.
+- Agents never see credentials: nodes resolve them at run time and errors are redacted.
+- n8n's MCP server already lets agents build workflows (2026). The difference is governance: scoped capabilities, approvals, audit, self-hosted.
+
+### 10.3 Crystallization
+Repeated agent work becomes deterministic workflows. The pattern is shown by research such as Progressive Crystallization and TraceCompiler (see ADR 0026); no workflow product owns it yet.
+- Record an agent's actions through cocon (MCP tool calls and their results) as a trace.
+- Propose a workflow draft from repeated traces, with fixtures taken from the observed data.
+- Promote it on evidence (successful runs, tests) after human review. Flag it, or fall back to the agent, when it regresses.
+- This comes after the MCP server, fixtures and the audit log, which provide its raw material.
+
+### 10.4 cocon Agent (later)
+Our own agent focuses on what an external assistant cannot do continuously:
+- **Maintain:** watch failing executions, diagnose them ("API returned 401 since Tuesday, the credential probably expired"), and propose fix drafts.
 - **Report:** periodic summaries per project (runs, failures, slowest nodes, cost, LLM usage).
-- **Knowledge retrieval over workflows:** "Which workflows write to the CRM?", "What happens when an order is cancelled?". RAG over workflow definitions, node docs, execution history and errors; embeddings in **pgvector** (stays Postgres-only).
+- **Knowledge retrieval over workflows:** "Which workflows write to the CRM?" Embeddings in **pgvector** (Postgres-only).
 
-Prerequisites already in the design: API-first, typed schemas, readable JSON format, version diffs, draft/publish.
-**[LATER]** Expose cocon as an **MCP server** so external AI assistants can discover, run and edit workflows (with RBAC), and expose callable workflows as MCP tools.
+Building workflows from a description is covered by external agents through MCP (§10.2) and does not need our own agent.
 
 ---
 
@@ -495,14 +514,17 @@ Expected load: **a few thousand executions per month** at the start (≈ 0.1/min
 
 ## 14. Roadmap
 
+Re-cut after slice 2b by [ADR 0026](decisions/0026-positioning.md). The remaining 2c items moved into slices 3 and 4.
+
 | Slice | Content |
 |---|---|
-| **0 — Foundations & spikes** | Repo, CI, Compose, migrations, RLS skeleton, OpenAPI skeleton, CLI. **Spikes:** own queue vs River vs DBOS (done, ADR 0014); goja vs QuickJS-WASM vs modernc QuickJS for the Code node (done, ADR 0015). Write ADRs. |
-| **1 — Pilot** ✅ | §4: engine, typed items, expressions, Code node, ~15 nodes, manual trigger, versions/draft/publish/rollback, tenants/projects/RBAC basics, credentials |
-| **2 — Production use** | §4.3. **2a:** activation, webhook, schedule, durable Wait/approval. **2b:** error workflows, sub-workflows, retention, binary data. **2c:** LLM node, declarative nodes, integrations #5–#7 and #9, utility nodes |
-| **3 — UI** | SvelteKit editor (Svelte Flow), schema-driven forms, execution viewer, version diff, folders, OAuth2 sign-in flow, Microsoft 365 |
-| **4 — Teams & governance** | Groups, personal projects, fork/reference, Git sync, audit log UI, SSO (OIDC), cocon Agent (build + RAG) |
-| **5 — Ecosystem & scale** | WASM plugins + registry, agent maintain/report, MCP server, NATS, chunked streaming, real-time co-editing, n8n importer |
+| **0 — Foundations & spikes** ✅ | Repo, CI, Compose, migrations, RLS skeleton, OpenAPI skeleton, CLI. **Spikes:** own queue vs River vs DBOS (ADR 0014); goja vs QuickJS-WASM vs modernc QuickJS for the Code node (ADR 0015). |
+| **1 — Pilot** ✅ | §4: engine, typed items, expressions, Code node, ~15 nodes, manual trigger, versions/draft/publish/rollback, tenants/projects/RBAC basics, credentials. |
+| **2 — Production use** ✅ | §4.3. **2a:** activation, webhook, schedule, durable Wait/approval. **2b:** error workflows, sub-workflows, retention, binary data. **2c (done part):** utility nodes, declarative nodes with Slack. |
+| **3 — Agent-ready** | Workflows as code (files, `cocon` CLI validate/plan/deploy, CI-friendly). Test fixtures and dry runs. MCP server with capability-scoped tokens (invoke, author, diagnose). Audit log (API). Approval policies. **Milestone:** a coding agent builds, tests and operates workflows within scopes set by an engineer. |
+| **4 — Glue work** | Incremental sync primitives (durable workflow state, watermarks, polling triggers, deduplication). Connectors: SMTP, S3 (also as a blob backend), SFTP, IMAP trigger; OAuth2 client credentials. LLM node (BYOK). OpenAPI-to-declarative-node generator. |
+| **5 — Review UI & crystallization** | Review and observability UI: diffs, executions, approvals, credentials, audit. OAuth2 authorization-code flow (Microsoft 365). Crystallization: traces to drafts, promotion on evidence, regression flags (§10.3). |
+| **6 — Teams & ecosystem** | Groups, personal projects, fork/reference, SSO (OIDC), WASM plugins + registry, cocon Agent (maintain, report, RAG), NATS, chunked streaming; canvas editor and n8n importer if still wanted. |
 
 ---
 
@@ -543,11 +565,14 @@ Significant decisions are recorded as ADRs in [`decisions/`](decisions/README.md
 | D31 | Explicit activation; webhooks, schedules and durable waits | [ADR 0023](decisions/0023-triggers-and-durable-waits.md) |
 | D32 | Error workflows via outbox, sub-workflows started with the parent's suspend, retention jobs, per-tenant blob store | [ADR 0024](decisions/0024-workflow-plumbing.md) |
 | D33 | Declarative nodes: JSON definitions with `{{ }}` templates, fixed auth schemes, cursor pagination; built in first, Slack as proof | [ADR 0025](decisions/0025-declarative-nodes.md) |
+| D34 | Positioning: agents decide, cocon executes. Engineers' glue work is the main workload; agent governance and crystallization are the differentiators; roadmap re-cut | [ADR 0026](decisions/0026-positioning.md) |
 
 ---
 
 ## 16. Risks
 - **Scope vs. solo developer:** the biggest risk. Slice 1 is deliberately engine + API only; spikes in slice 0 settle the risky choices early.
-- **Integration breadth** (n8n has 400+ nodes): countered by declarative/OpenAPI-generated nodes and HTTP + Code nodes.
+- **Integration breadth** (n8n has 400+ nodes): countered by declarative/OpenAPI-generated nodes (agents can write them safely) and HTTP + Code nodes.
+- **Competitors closing the gap** ([ADR 0026](decisions/0026-positioning.md)): n8n already builds workflows over MCP; Windmill is strong at code-first glue work; Temporal adds agent policy layers. cocon's defence is thorough, self-hosted governance plus crystallization, not being first.
+- **Thesis risk:** if coding agents cannot author and operate workflows well through MCP, the positioning is wrong. Slice 3 ends with that test, before any UI work.
 - **One-way doors:** definition format, expression language, item model and SDK contract. Reviewed at the end of slice 1 ([review](reference/one-way-doors-review.md), [ADR 0022](decisions/0022-one-way-doors.md)).
 - **Multi-tenant security:** sandboxing and RLS must be tested continuously, not assumed.

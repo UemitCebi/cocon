@@ -14,7 +14,7 @@ docs/ — this file tells agents how to FIND and MAINTAIN those docs.
 
 ## Project overview
 
-cocon (working name) is an experimental, multi-tenant workflow automation platform in the spirit of n8n: node-based workflows, durable execution, typed items, built in Go on Postgres. The project is in slice 1 (engine MVP): workflows run end to end on workers; API, expressions and integration nodes are in progress. The product spec is [`docs/SPEC.md`](docs/SPEC.md) (incl. its decision log, §15) and the engine design is [`docs/ENGINE.md`](docs/ENGINE.md); read both before designing or implementing anything, and do not contradict a decided item without discussing it first. Tenant isolation (Postgres RLS) and sandboxing of user code are security-critical.
+cocon (working name) is an experimental, multi-tenant workflow automation engine for engineers and their AI agents ("agents decide, cocon executes", ADR 0026): durable, versioned, credential-safe workflows for glue work (sync, ingestion, integration) and for scoped agent actions, built in Go on Postgres. Slices 1 and 2 (engine, triggers, durable waits, plumbing, utility and declarative nodes) are built; slice 3 (agent-ready: workflows as code, MCP server with scoped capabilities, fixtures, audit) is next. The product spec is [`docs/SPEC.md`](docs/SPEC.md) (incl. its decision log, §15) and the engine design is [`docs/ENGINE.md`](docs/ENGINE.md); read both before designing or implementing anything, and do not contradict a decided item without discussing it first. Tenant isolation (Postgres RLS) and sandboxing of user code are security-critical.
 
 ## Where the documentation lives
 
