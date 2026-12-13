@@ -206,6 +206,7 @@ func setupBlobs(cfg config.Config, st *store.Store, log *slog.Logger) error {
 		return err
 	}
 	st.SetBlobs(fs)
+	st.SetOffloadThreshold(cfg.OffloadThreshold)
 	return nil
 }
 

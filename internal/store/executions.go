@@ -44,6 +44,9 @@ type Output struct {
 	Count int
 	// Schema is the inferred JSON Schema of the items (optional, ENGINE.md §6.5).
 	Schema json.RawMessage
+	// Blob is set when the items were offloaded to the blob store; they are
+	// then not stored inline.
+	Blob string
 }
 
 // StartParams describe a new execution started by a trigger.
@@ -81,6 +84,9 @@ type Parent struct {
 func (s *Store) StartExecution(ctx context.Context, p StartParams, plan PlanFunc) error {
 	if err := checkOutputs([]Output{p.TriggerOutput}); err != nil {
 		return err // before opening a transaction
+	}
+	if err := s.offloadStart(ctx, &p); err != nil {
+		return err
 	}
 	return s.InTenant(ctx, p.TenantID, func(q *sqlcgen.Queries) error {
 		return startExecution(ctx, q, p, plan)
@@ -228,10 +234,20 @@ func (s *Store) CompleteNodeRun(ctx context.Context, c Claim, r Result, plan Pla
 	if r.Failed || r.Cancelled {
 		r.Children = nil
 	}
-	for _, p := range r.Children {
-		if err := checkOutputs([]Output{p.TriggerOutput}); err != nil {
+	for i := range r.Children {
+		if err := checkOutputs([]Output{r.Children[i].TriggerOutput}); err != nil {
 			return err
 		}
+		if err := s.offloadStart(ctx, &r.Children[i]); err != nil {
+			return err
+		}
+	}
+	if !r.Failed && !r.Cancelled {
+		ids, err := s.offload(ctx, c.TenantID, r.Outputs)
+		if err != nil {
+			return err
+		}
+		r.BlobIDs = append(r.BlobIDs, ids...)
 	}
 	if r.Wait != nil && !r.Cancelled && !r.Failed {
 		return s.suspend(ctx, c, *r.Wait, r.Children, r.Metrics, plan)
@@ -503,10 +519,14 @@ func insertOutputs(ctx context.Context, q *sqlcgen.Queries, tenantID, runID uuid
 		if len(items) == 0 {
 			items = json.RawMessage(`[]`)
 		}
+		size := len(items)
+		if o.Blob != "" {
+			items = nil
+		}
 		if err := q.InsertNodeRunOutput(ctx, sqlcgen.InsertNodeRunOutputParams{
 			NodeRunID: runID, Port: o.Port, TenantID: tenantID,
-			ItemCount: int32(o.Count), SizeBytes: int32(len(items)), Items: items, //nolint:gosec // bounded by MaxPortBytes
-			Schema: nullJSON(o.Schema),
+			ItemCount: int32(o.Count), SizeBytes: int32(size), Items: items, //nolint:gosec // bounded by MaxPortBytes
+			Schema: nullJSON(o.Schema), ItemsBlob: optText(o.Blob),
 		}); err != nil {
 			return fmt.Errorf("store: insert output %q: %w", o.Port, err)
 		}
@@ -662,5 +682,17 @@ func startChildren(ctx context.Context, q *sqlcgen.Queries, children []StartPara
 	if _, err := q.WakeParentRun(ctx, run); err != nil {
 		return fmt.Errorf("store: wake parent run: %w", err)
 	}
+	return nil
+}
+
+// offloadStart offloads a large trigger output of a new execution.
+func (s *Store) offloadStart(ctx context.Context, p *StartParams) error {
+	outs := []Output{p.TriggerOutput}
+	ids, err := s.offload(ctx, p.TenantID, outs)
+	if err != nil {
+		return err
+	}
+	p.TriggerOutput = outs[0]
+	p.BlobIDs = append(p.BlobIDs, ids...)
 	return nil
 }

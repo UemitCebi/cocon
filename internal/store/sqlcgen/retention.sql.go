@@ -49,8 +49,8 @@ func (q *Queries) MarkPruned(ctx context.Context, ids []uuid.UUID) (int64, error
 }
 
 const pruneOutputs = `-- name: PruneOutputs :exec
-UPDATE node_run_outputs SET items = NULL
-WHERE items IS NOT NULL AND node_run_id IN (SELECT nr.id FROM node_runs nr WHERE nr.execution_id = ANY($1::uuid[]))
+UPDATE node_run_outputs SET items = NULL, items_blob = NULL
+WHERE (items IS NOT NULL OR items_blob IS NOT NULL) AND node_run_id IN (SELECT nr.id FROM node_runs nr WHERE nr.execution_id = ANY($1::uuid[]))
 `
 
 func (q *Queries) PruneOutputs(ctx context.Context, ids []uuid.UUID) error {

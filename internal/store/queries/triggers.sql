@@ -39,7 +39,7 @@ SELECT * FROM execution_responses WHERE execution_id = $1;
 -- name: LastMainOutput :one
 -- Items of the node run that finished last with a main output (webhook
 -- response mode lastNode).
-SELECT o.items FROM node_runs nr
+SELECT o.items, o.items_blob FROM node_runs nr
 JOIN node_run_outputs o ON (o.node_run_id = nr.id OR o.node_run_id = nr.output_source)
 WHERE nr.execution_id = $1 AND nr.status = 'succeeded' AND o.port = 'main'
 ORDER BY nr.finished_at DESC, nr.created_at DESC, nr.id DESC

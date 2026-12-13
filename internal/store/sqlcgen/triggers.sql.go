@@ -218,20 +218,25 @@ func (q *Queries) LastFailedNode(ctx context.Context, executionID uuid.UUID) (La
 }
 
 const lastMainOutput = `-- name: LastMainOutput :one
-SELECT o.items FROM node_runs nr
+SELECT o.items, o.items_blob FROM node_runs nr
 JOIN node_run_outputs o ON (o.node_run_id = nr.id OR o.node_run_id = nr.output_source)
 WHERE nr.execution_id = $1 AND nr.status = 'succeeded' AND o.port = 'main'
 ORDER BY nr.finished_at DESC, nr.created_at DESC, nr.id DESC
 LIMIT 1
 `
 
+type LastMainOutputRow struct {
+	Items     []byte      `json:"items"`
+	ItemsBlob pgtype.Text `json:"items_blob"`
+}
+
 // Items of the node run that finished last with a main output (webhook
 // response mode lastNode).
-func (q *Queries) LastMainOutput(ctx context.Context, executionID uuid.UUID) ([]byte, error) {
+func (q *Queries) LastMainOutput(ctx context.Context, executionID uuid.UUID) (LastMainOutputRow, error) {
 	row := q.db.QueryRow(ctx, lastMainOutput, executionID)
-	var items []byte
-	err := row.Scan(&items)
-	return items, err
+	var i LastMainOutputRow
+	err := row.Scan(&i.Items, &i.ItemsBlob)
+	return i, err
 }
 
 const listSchedules = `-- name: ListSchedules :many

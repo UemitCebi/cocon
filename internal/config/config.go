@@ -63,6 +63,9 @@ type Config struct {
 	BlobDir string
 	// BlobMaxSize is the largest blob in bytes.
 	BlobMaxSize int64
+	// OffloadThreshold: node outputs larger than this many bytes are stored
+	// in the blob store instead of the database (0: never; needs BlobDir).
+	OffloadThreshold int
 }
 
 // Load reads the configuration using getenv (usually os.Getenv).
@@ -87,6 +90,7 @@ func Load(getenv func(string) string) (Config, error) {
 		WebhookResponseTimeout: 30 * time.Second,
 		BlobDir:                getenv("COCON_BLOB_DIR"),
 		BlobMaxSize:            256 << 20,
+		OffloadThreshold:       1 << 20,
 	}
 	var errs []error
 
@@ -164,6 +168,14 @@ func Load(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("COCON_BLOB_MAX_SIZE: must be a byte count between 1024 and %d, got %q", int64(16<<30), v))
 		} else {
 			cfg.BlobMaxSize = n
+		}
+	}
+	if v := getenv("COCON_OFFLOAD_THRESHOLD"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || (n != 0 && (n < 1024 || n > 16<<20)) {
+			errs = append(errs, fmt.Errorf("COCON_OFFLOAD_THRESHOLD: must be 0 or a byte count between 1024 and %d, got %q", 16<<20, v))
+		} else {
+			cfg.OffloadThreshold = n
 		}
 	}
 	if v := getenv("COCON_WEBHOOK_RATE_LIMIT"); v != "" {

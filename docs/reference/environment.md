@@ -30,6 +30,7 @@ host runs, copy `.env.example` to `.env`; Taskfile loads it.
 | `COCON_PUBLIC_URL` | no | `http://localhost:8080` | Externally reachable base URL of the API; used in webhook URLs shown by the API and in resume URLs (`execution.resumeUrl`). |
 | `COCON_BLOB_DIR` | no | — | Directory for binary data (files in items, [ADR 0024](../decisions/0024-workflow-plumbing.md)); shared by all cocon processes. Unset: binary data is disabled (webhook binary bodies stay inline as `bodyBase64`). |
 | `COCON_BLOB_MAX_SIZE` | no | `268435456` | Largest blob in bytes (1024 to 16 GiB). |
+| `COCON_OFFLOAD_THRESHOLD` | no | `1048576` | Node outputs larger than this (bytes) are stored in the blob store instead of the database; `0` never offloads. Needs `COCON_BLOB_DIR`. |
 | `COCON_WEBHOOK_MAX_BODY` | no | `1048576` | Largest webhook request body in bytes (1024 to 256 MiB); larger requests get 413. |
 | `COCON_WEBHOOK_RATE_LIMIT` | no | `600` | Default requests per minute per webhook and API process (a trigger's `rateLimitPerMinute` overrides it); excess gets 429. |
 | `COCON_WEBHOOK_RESPONSE_TIMEOUT` | no | `30s` | How long a webhook in response mode `lastNode` or `responseNode` waits for the answer before it gets 202 with the execution id (100ms–1h). |

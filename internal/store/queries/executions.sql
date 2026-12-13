@@ -45,8 +45,8 @@ INSERT INTO node_runs (id, tenant_id, execution_id, node_id, scope, iteration, s
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 
 -- name: InsertNodeRunOutput :exec
-INSERT INTO node_run_outputs (node_run_id, port, tenant_id, item_count, size_bytes, items, schema)
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+INSERT INTO node_run_outputs (node_run_id, port, tenant_id, item_count, size_bytes, items, schema, items_blob)
+VALUES ($1, $2, $3, $4, $5, $6, $7, sqlc.narg('items_blob'));
 
 -- name: GetNodeRun :one
 SELECT * FROM node_runs WHERE id = $1;

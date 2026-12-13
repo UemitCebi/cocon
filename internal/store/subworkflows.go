@@ -54,10 +54,12 @@ func (s *Store) ChildResults(ctx context.Context, tenantID, runID uuid.UUID) ([]
 		}
 		for _, r := range rows {
 			c := ChildResult{ExecutionID: r.ID, Status: r.Status, Error: r.Error}
-			items, err := q.LastMainOutput(ctx, r.ID)
+			o, err := q.LastMainOutput(ctx, r.ID)
 			switch {
 			case err == nil:
-				c.Items = items
+				if c.Items, err = s.outputItems(tenantID, o.Items, o.ItemsBlob); err != nil {
+					return err
+				}
 			case !errors.Is(err, pgx.ErrNoRows):
 				return fmt.Errorf("store: child output: %w", err)
 			}
