@@ -91,8 +91,9 @@ func newServer(t *testing.T, st *store.Store) (client, *auth.Service) {
 		RegisterCredentialTypes(httpnode.CredentialTypes()...))
 }
 
-// newServerWith is newServer with a caller-built node registry.
-func newServerWith(t *testing.T, st *store.Store, reg *registry.Registry) (client, *auth.Service) {
+// newServerWith is newServer with a caller-built node registry; opts adjust
+// the API dependencies (Events is run when set).
+func newServerWith(t *testing.T, st *store.Store, reg *registry.Registry, opts ...func(*api.Deps)) (client, *auth.Service) {
 	t.Helper()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	master, err := crypto.ParseMasterKey("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
@@ -102,9 +103,19 @@ func newServerWith(t *testing.T, st *store.Store, reg *registry.Registry) (clien
 	vault := credential.NewVault(st, master, reg)
 	engine := runner.New(st, reg, vault)
 	svc := auth.NewServiceWith(st, auth.Argon2Params{Memory: 1024, Time: 1, Threads: 1})
-	srv := httptest.NewServer(api.NewHandler(log, api.Deps{DB: st, Auth: svc, Store: st, Engine: engine, Vault: vault, Registry: reg}))
+	deps := api.Deps{DB: st, Auth: svc, Store: st, Engine: engine, Vault: vault, Registry: reg}
+	for _, o := range opts {
+		o(&deps)
+	}
+	srv := httptest.NewServer(api.NewHandler(log, deps))
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{}, 2)
+	done := make(chan struct{}, 3)
+	if deps.Events != nil {
+		go func() {
+			deps.Events.Run(ctx, func(error) {})
+			done <- struct{}{}
+		}()
+	}
 	for i := range 2 {
 		go func() {
 			_ = runner.NewWorker(engine, runner.WorkerConfig{ID: fmt.Sprint("w", i), Lease: 3 * time.Second, PollInterval: 100 * time.Millisecond}, log).Run(ctx)
@@ -116,6 +127,9 @@ func newServerWith(t *testing.T, st *store.Store, reg *registry.Registry) (clien
 		cancel()
 		<-done
 		<-done
+		if deps.Events != nil {
+			<-done
+		}
 	})
 	return client{t: t, srv: srv}, svc
 }

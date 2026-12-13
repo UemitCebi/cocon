@@ -15,3 +15,6 @@ SELECT * FROM projects ORDER BY name;
 
 -- name: GetProjectByName :one
 SELECT * FROM projects WHERE name = $1;
+
+-- name: GetTenant :one
+SELECT * FROM tenants WHERE id = $1;

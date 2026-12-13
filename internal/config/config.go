@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -46,6 +47,17 @@ type Config struct {
 	WorkerLease time.Duration
 	// SweepInterval is how often the scheduler role looks for expired leases.
 	SweepInterval time.Duration
+	// PublicURL is the externally reachable base URL of the API, used in
+	// webhook and resume URLs (default http://localhost:8080).
+	PublicURL string
+	// WebhookMaxBody is the largest accepted webhook request body in bytes.
+	WebhookMaxBody int64
+	// WebhookRateLimit is the default rate limit per webhook (requests per
+	// minute, per API process).
+	WebhookRateLimit int
+	// WebhookResponseTimeout bounds how long a webhook request waits for the
+	// workflow's answer before it gets 202 with the execution id.
+	WebhookResponseTimeout time.Duration
 }
 
 // Load reads the configuration using getenv (usually os.Getenv).
@@ -63,6 +75,11 @@ func Load(getenv func(string) string) (Config, error) {
 		WorkerConcurrency:    16,
 		WorkerLease:          30 * time.Second,
 		SweepInterval:        10 * time.Second,
+		PublicURL:            strings.TrimRight(orDefault(getenv("COCON_PUBLIC_URL"), "http://localhost:8080"), "/"),
+		WebhookMaxBody:       1 << 20,
+		WebhookRateLimit:     600,
+
+		WebhookResponseTimeout: 30 * time.Second,
 	}
 	var errs []error
 
@@ -123,11 +140,31 @@ func Load(getenv func(string) string) (Config, error) {
 			cfg.WorkerConcurrency = n
 		}
 	}
+	if u, err := url.Parse(cfg.PublicURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		errs = append(errs, fmt.Errorf("COCON_PUBLIC_URL: must be an http(s) URL, got %q", cfg.PublicURL))
+	}
+	if v := getenv("COCON_WEBHOOK_MAX_BODY"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 1024 || n > 256<<20 {
+			errs = append(errs, fmt.Errorf("COCON_WEBHOOK_MAX_BODY: must be a byte count between 1024 and %d, got %q", 256<<20, v))
+		} else {
+			cfg.WebhookMaxBody = n
+		}
+	}
+	if v := getenv("COCON_WEBHOOK_RATE_LIMIT"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 1_000_000 {
+			errs = append(errs, fmt.Errorf("COCON_WEBHOOK_RATE_LIMIT: must be requests per minute between 1 and 1000000, got %q", v))
+		} else {
+			cfg.WebhookRateLimit = n
+		}
+	}
 	for _, d := range []struct {
 		name string
 		dst  *time.Duration
 		min  time.Duration
-	}{{"COCON_WORKER_LEASE", &cfg.WorkerLease, 300 * time.Millisecond}, {"COCON_SWEEP_INTERVAL", &cfg.SweepInterval, 100 * time.Millisecond}} {
+	}{{"COCON_WORKER_LEASE", &cfg.WorkerLease, 300 * time.Millisecond}, {"COCON_SWEEP_INTERVAL", &cfg.SweepInterval, 100 * time.Millisecond},
+		{"COCON_WEBHOOK_RESPONSE_TIMEOUT", &cfg.WebhookResponseTimeout, 100 * time.Millisecond}} {
 		v := getenv(d.name)
 		if v == "" {
 			continue

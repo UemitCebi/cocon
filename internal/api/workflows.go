@@ -14,18 +14,21 @@ import (
 	"cocon.xebi.io/internal/engine/runner"
 	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/store/sqlcgen"
+	"cocon.xebi.io/internal/trigger"
 	"cocon.xebi.io/internal/workflow"
 )
 
 // Workflow is a workflow with its draft.
 type Workflow struct {
-	ID                 uuid.UUID       `json:"id"`
-	ProjectID          uuid.UUID       `json:"projectId"`
-	Name               string          `json:"name"`
-	PublishedVersionID *string         `json:"publishedVersionId"`
-	DraftRevision      int             `json:"draftRevision"`
-	DraftUpdatedAt     *time.Time      `json:"draftUpdatedAt,omitempty"`
-	Draft              json.RawMessage `json:"draft,omitempty"`
+	ID                 uuid.UUID `json:"id"`
+	ProjectID          uuid.UUID `json:"projectId"`
+	Name               string    `json:"name"`
+	PublishedVersionID *string   `json:"publishedVersionId"`
+	// Active workflows fire their triggers (ADR 0023).
+	Active         bool            `json:"active"`
+	DraftRevision  int             `json:"draftRevision"`
+	DraftUpdatedAt *time.Time      `json:"draftUpdatedAt,omitempty"`
+	Draft          json.RawMessage `json:"draft,omitempty"`
 	// Issues are the validation findings of the draft (errors block publish
 	// and draft runs; warnings do not).
 	Issues    workflow.Issues `json:"issues,omitempty"`
@@ -71,19 +74,20 @@ func parseDefinition(raw json.RawMessage) (*workflow.Definition, error) {
 
 // issuesOf compiles def and returns all findings.
 func (h *handlers) issuesOf(def *workflow.Definition) workflow.Issues {
+	_, triggerIssues := trigger.Collect(def)
 	g, err := graph.Compile(def, h.registry)
 	var ve *workflow.ValidationError
 	switch {
 	case errors.As(err, &ve):
-		return ve.Issues
+		return append(ve.Issues, triggerIssues...)
 	case err != nil:
-		return workflow.Issues{{Severity: workflow.SeverityError, Code: workflow.CodeInvalidValue, Path: "", Message: err.Error()}}
+		return append(workflow.Issues{{Severity: workflow.SeverityError, Code: workflow.CodeInvalidValue, Path: "", Message: err.Error()}}, triggerIssues...)
 	}
-	return g.Warnings
+	return append(g.Warnings, triggerIssues...)
 }
 
 func (h *handlers) toWorkflow(w sqlcgen.Workflow, withDraft bool) Workflow {
-	out := Workflow{ID: w.ID, ProjectID: w.ProjectID, Name: w.Name, DraftRevision: int(w.DraftRevision),
+	out := Workflow{ID: w.ID, ProjectID: w.ProjectID, Name: w.Name, Active: w.Active, DraftRevision: int(w.DraftRevision),
 		CreatedAt: w.CreatedAt, UpdatedAt: w.UpdatedAt}
 	if w.PublishedVersionID.Valid {
 		out.PublishedVersionID = &w.PublishedVersionID.String
@@ -132,7 +136,7 @@ func (h *handlers) listWorkflows(w http.ResponseWriter, r *http.Request, p auth.
 	}
 	out := make([]Workflow, len(rows))
 	for i, row := range rows {
-		out[i] = h.toWorkflow(sqlcgen.Workflow{ID: row.ID, ProjectID: row.ProjectID, Name: row.Name, PublishedVersionID: row.PublishedVersionID,
+		out[i] = h.toWorkflow(sqlcgen.Workflow{ID: row.ID, ProjectID: row.ProjectID, Name: row.Name, PublishedVersionID: row.PublishedVersionID, Active: row.Active,
 			DraftRevision: row.DraftRevision, DraftUpdatedAt: row.DraftUpdatedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}, false)
 	}
 	writeJSON(w, http.StatusOK, items(out))
@@ -249,7 +253,8 @@ func (h *handlers) publish(w http.ResponseWriter, r *http.Request, p auth.Princi
 		h.fail(w, r, err)
 		return
 	}
-	version, changed, err := h.store.Publish(r.Context(), p.TenantID, row.ID, int(row.DraftRevision), def, in.Message, p.UserID)
+	regs, _ := trigger.Collect(def) // errors were reported by compiledDraft
+	version, changed, err := h.store.Publish(r.Context(), p.TenantID, row.ID, int(row.DraftRevision), def, in.Message, p.UserID, regs)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -274,7 +279,14 @@ func (h *handlers) rollback(w http.ResponseWriter, r *http.Request, p auth.Princ
 		h.fail(w, r, err)
 		return
 	}
-	if err := h.store.Rollback(r.Context(), p.TenantID, row.ID, in.VersionID, p.UserID); err != nil {
+	regs, err := h.regsOf(r.Context(), p.TenantID, row.ID, in.VersionID)
+	if errors.Is(err, store.ErrNotFound) {
+		err = store.ErrNotPublished
+	}
+	if err == nil {
+		err = h.store.Rollback(r.Context(), p.TenantID, row.ID, in.VersionID, p.UserID, regs)
+	}
+	if err != nil {
 		h.fail(w, r, err)
 		return
 	}

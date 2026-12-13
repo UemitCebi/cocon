@@ -27,6 +27,7 @@ import (
 	"cocon.xebi.io/internal/nodes/core"
 	"cocon.xebi.io/internal/nodes/httpnode"
 	"cocon.xebi.io/internal/nodes/pgnode"
+	"cocon.xebi.io/internal/nodes/webhook"
 	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/tracing"
 	"cocon.xebi.io/internal/version"
@@ -90,13 +91,19 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 	engine, reg, vault := newEngine(cfg, st, log)
 	m := metrics.New(st, 0, log)
 	engine.SetObserver(m)
-	apiDeps := api.Deps{DB: st, Auth: auth.NewService(st), Store: st, Engine: engine, Vault: vault, Registry: reg, HTTP: m}
+	events := store.NewExecutionEvents(st)
+	apiDeps := api.Deps{DB: st, Auth: auth.NewService(st), Store: st, Engine: engine, Vault: vault, Registry: reg, HTTP: m, Events: events,
+		Webhooks: api.WebhookConfig{PublicURL: cfg.PublicURL, MaxBody: cfg.WebhookMaxBody, RateLimit: cfg.WebhookRateLimit, ResponseTimeout: cfg.WebhookResponseTimeout}}
 
 	g, ctx := errgroup.WithContext(ctx)
 	if cfg.MetricsAddr != "" {
 		g.Go(func() error { return m.Serve(ctx, cfg.MetricsAddr, log) })
 	}
 	if role == "api" || role == "all" {
+		g.Go(func() error {
+			events.Run(ctx, func(err error) { log.Warn("listening for execution events failed, retrying", "err", err) })
+			return nil
+		})
 		g.Go(func() error { return runHTTP(ctx, cfg, log, apiDeps) })
 	}
 	if role == "worker" || role == "all" {
@@ -107,8 +114,9 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 		})
 	}
 	if role == "scheduler" || role == "all" {
-		// The scheduler role runs the crash sweeper; cron and webhook triggers join it later.
+		// The scheduler role runs the crash sweeper and housekeeping.
 		g.Go(func() error { return runner.NewSweeper(engine, cfg.SweepInterval, log).Run(ctx) })
+		g.Go(func() error { return purgeDeliveries(ctx, st, log) })
 	}
 	err = g.Wait()
 	log.Info("cocon stopped")
@@ -148,7 +156,9 @@ func newRegistry(cfg config.Config) *registry.Registry {
 	return registry.New().
 		Register(core.All()...).
 		Register(httpnode.New(netguard.NewClient(policy, netguard.Options{})), pgnode.New(policy), codenode.New()).
+		Register(webhook.Trigger{}, webhook.Respond{}).
 		RegisterCredentialTypes(httpnode.CredentialTypes()...).
+		RegisterCredentialTypes(webhook.CredentialTypes()...).
 		RegisterCredentialTypes(pgnode.CredentialType())
 }
 
@@ -176,4 +186,22 @@ func workerID(cfg config.Config) string {
 		host = "cocon"
 	}
 	return fmt.Sprintf("%s-%d", host, os.Getpid())
+}
+
+// purgeDeliveries deletes webhook deduplication keys older than 24 h, hourly.
+func purgeDeliveries(ctx context.Context, st *store.Store, log *slog.Logger) error {
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		if n, err := st.PurgeDeliveries(ctx, 24*time.Hour); err != nil && ctx.Err() == nil {
+			log.Error("purging webhook deliveries failed", "err", err)
+		} else if n > 0 {
+			log.Info("purged webhook deliveries", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+		}
+	}
 }

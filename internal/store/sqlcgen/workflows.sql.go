@@ -16,7 +16,7 @@ import (
 const createWorkflowWithDraft = `-- name: CreateWorkflowWithDraft :one
 INSERT INTO workflows (id, tenant_id, project_id, name, draft, draft_revision, draft_updated_at, draft_updated_by, created_by)
 VALUES ($1, $2, $3, $4, $5, 1, now(), $6, $6)
-RETURNING id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by
+RETURNING id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active
 `
 
 type CreateWorkflowWithDraftParams struct {
@@ -51,12 +51,13 @@ func (q *Queries) CreateWorkflowWithDraft(ctx context.Context, arg CreateWorkflo
 		&i.DraftUpdatedAt,
 		&i.DraftUpdatedBy,
 		&i.CreatedBy,
+		&i.Active,
 	)
 	return i, err
 }
 
 const getWorkflow = `-- name: GetWorkflow :one
-SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by FROM workflows WHERE id = $1
+SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active FROM workflows WHERE id = $1
 `
 
 func (q *Queries) GetWorkflow(ctx context.Context, id uuid.UUID) (Workflow, error) {
@@ -75,12 +76,13 @@ func (q *Queries) GetWorkflow(ctx context.Context, id uuid.UUID) (Workflow, erro
 		&i.DraftUpdatedAt,
 		&i.DraftUpdatedBy,
 		&i.CreatedBy,
+		&i.Active,
 	)
 	return i, err
 }
 
 const getWorkflowForUpdate = `-- name: GetWorkflowForUpdate :one
-SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by FROM workflows WHERE id = $1 FOR UPDATE
+SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active FROM workflows WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetWorkflowForUpdate(ctx context.Context, id uuid.UUID) (Workflow, error) {
@@ -99,6 +101,7 @@ func (q *Queries) GetWorkflowForUpdate(ctx context.Context, id uuid.UUID) (Workf
 		&i.DraftUpdatedAt,
 		&i.DraftUpdatedBy,
 		&i.CreatedBy,
+		&i.Active,
 	)
 	return i, err
 }
@@ -270,7 +273,7 @@ func (q *Queries) ListVersions(ctx context.Context, workflowID uuid.UUID) ([]Lis
 }
 
 const listWorkflows = `-- name: ListWorkflows :many
-SELECT id, tenant_id, project_id, name, published_version_id, draft_revision, draft_updated_at, created_at, updated_at
+SELECT id, tenant_id, project_id, name, published_version_id, active, draft_revision, draft_updated_at, created_at, updated_at
 FROM workflows WHERE project_id = $1 ORDER BY name, id
 `
 
@@ -280,6 +283,7 @@ type ListWorkflowsRow struct {
 	ProjectID          uuid.UUID          `json:"project_id"`
 	Name               string             `json:"name"`
 	PublishedVersionID pgtype.Text        `json:"published_version_id"`
+	Active             bool               `json:"active"`
 	DraftRevision      int32              `json:"draft_revision"`
 	DraftUpdatedAt     pgtype.Timestamptz `json:"draft_updated_at"`
 	CreatedAt          time.Time          `json:"created_at"`
@@ -301,6 +305,7 @@ func (q *Queries) ListWorkflows(ctx context.Context, projectID uuid.UUID) ([]Lis
 			&i.ProjectID,
 			&i.Name,
 			&i.PublishedVersionID,
+			&i.Active,
 			&i.DraftRevision,
 			&i.DraftUpdatedAt,
 			&i.CreatedAt,

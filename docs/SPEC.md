@@ -124,10 +124,10 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 - Microsoft 365 moves to slice 3: it needs the OAuth2 authorization-code flow, which belongs with the UI.
 
 #### Definition of Done (2a)
-- [ ] An active workflow with a webhook trigger runs on an HTTP request; inactive, unpublished or unknown webhooks answer 404; deactivation stops new runs.
-- [ ] Webhook authentication (header, basic, HMAC plain and Stripe-style) rejects wrong requests with 401 before anything is stored.
-- [ ] Response modes: `immediately` (202), `lastNode` and `responseNode` return the workflow's answer; a timeout falls back to 202.
-- [ ] Body limit (413), rate limit (429) and deduplication (same execution id, nothing started) work.
+- [x] An active workflow with a webhook trigger runs on an HTTP request; inactive, unpublished or unknown webhooks answer 404; deactivation stops new runs. *`TestWebhooks` (`internal/api`).*
+- [x] Webhook authentication (header, basic, HMAC plain and Stripe-style) rejects wrong requests with 401 before anything is stored. *`TestAuthenticate` (`internal/nodes/webhook`), `TestWebhooks`.*
+- [x] Response modes: `immediately` (202), `lastNode` and `responseNode` return the workflow's answer; a timeout falls back to 202. *`TestWebhooks`, `TestRespond`.*
+- [x] Body limit (413), rate limit (429) and deduplication (same execution id, nothing started) work. *`TestWebhooks`, `TestRateLimiter`.*
 - [ ] A schedule fires in the workflow's time zone, once after downtime, never twice with two schedulers, and skips while the previous execution runs.
 - [ ] A Wait of hours holds no worker: the run is `waiting`, the execution `waiting`, and a worker restart in between does not matter.
 - [ ] An approval waits until resumed through the API or the resume URL; approve and reject take the matching port; timeouts go to `rejected`.
