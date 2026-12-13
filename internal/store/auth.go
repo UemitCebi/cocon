@@ -16,6 +16,11 @@ type TokenOwner struct {
 	UserID     uuid.UUID
 	Kind       string
 	TenantRole string
+	// Agent tokens (ADR 0029): the project, capabilities and invocable
+	// workflows (empty: all).
+	ProjectID    *uuid.UUID
+	Capabilities []string
+	Workflows    []uuid.UUID
 }
 
 // ErrTokenNotFound reports an unknown, revoked or expired token, or a disabled user.
@@ -26,8 +31,8 @@ var ErrTokenNotFound = errors.New("store: token not found")
 func (s *Store) AuthenticateToken(ctx context.Context, hash []byte) (TokenOwner, error) {
 	var o TokenOwner
 	err := s.pool.QueryRow(ctx,
-		`SELECT token_id, tenant_id, user_id, kind, tenant_role FROM authenticate_token($1)`, hash,
-	).Scan(&o.TokenID, &o.TenantID, &o.UserID, &o.Kind, &o.TenantRole)
+		`SELECT token_id, tenant_id, user_id, kind, tenant_role, project_id, capabilities, workflows FROM authenticate_token($1)`, hash,
+	).Scan(&o.TokenID, &o.TenantID, &o.UserID, &o.Kind, &o.TenantRole, &o.ProjectID, &o.Capabilities, &o.Workflows)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return TokenOwner{}, ErrTokenNotFound
 	}

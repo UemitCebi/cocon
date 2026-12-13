@@ -82,6 +82,9 @@ func (h *handlers) executionFor(r *http.Request, p auth.Principal, perm auth.Per
 	if _, err := h.auth.Authorize(r.Context(), p, wf.ProjectID, perm); err != nil {
 		return sqlcgen.Execution{}, err
 	}
+	if !p.MayUseWorkflow(wf.ID) {
+		return sqlcgen.Execution{}, store.ErrNotFound
+	}
 	return ex, nil
 }
 

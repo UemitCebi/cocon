@@ -14,12 +14,14 @@ type TokenKind string
 const (
 	KindSession  TokenKind = "session"
 	KindPersonal TokenKind = "personal"
+	KindAgent    TokenKind = "agent"
 )
 
 // Token prefixes let secret scanners recognize leaked cocon tokens.
 const (
 	SessionPrefix  = "ccs_"
 	PersonalPrefix = "cct_"
+	AgentPrefix    = "cca_"
 	secretBytes    = 32
 )
 
@@ -34,8 +36,11 @@ func NewToken(kind TokenKind) (secret string, hash []byte, err error) {
 		return "", nil, err
 	}
 	prefix := PersonalPrefix
-	if kind == KindSession {
+	switch kind {
+	case KindSession:
 		prefix = SessionPrefix
+	case KindAgent:
+		prefix = AgentPrefix
 	}
 	secret = prefix + base64.RawURLEncoding.EncodeToString(b)
 	return secret, HashToken(secret), nil
@@ -51,7 +56,7 @@ func HashToken(secret string) []byte {
 // LooksLikeToken reports whether s has a cocon token prefix and length; it
 // spares the database a lookup for obviously wrong values.
 func LooksLikeToken(s string) bool {
-	if !strings.HasPrefix(s, SessionPrefix) && !strings.HasPrefix(s, PersonalPrefix) {
+	if !strings.HasPrefix(s, SessionPrefix) && !strings.HasPrefix(s, PersonalPrefix) && !strings.HasPrefix(s, AgentPrefix) {
 		return false
 	}
 	return len(s) == len(SessionPrefix)+base64.RawURLEncoding.EncodedLen(secretBytes)

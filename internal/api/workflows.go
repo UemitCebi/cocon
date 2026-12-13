@@ -124,6 +124,9 @@ func (h *handlers) workflowFor(r *http.Request, p auth.Principal, perm auth.Perm
 	if _, err := h.auth.Authorize(r.Context(), p, w.ProjectID, perm); err != nil {
 		return sqlcgen.Workflow{}, err
 	}
+	if !p.MayUseWorkflow(w.ID) {
+		return sqlcgen.Workflow{}, store.ErrNotFound
+	}
 	return w, nil
 }
 
@@ -141,10 +144,13 @@ func (h *handlers) listWorkflows(w http.ResponseWriter, r *http.Request, p auth.
 		h.fail(w, r, err)
 		return
 	}
-	out := make([]Workflow, len(rows))
-	for i, row := range rows {
-		out[i] = h.toWorkflow(sqlcgen.Workflow{ID: row.ID, ProjectID: row.ProjectID, Name: row.Name, PublishedVersionID: row.PublishedVersionID, Active: row.Active,
-			DraftRevision: row.DraftRevision, DraftUpdatedAt: row.DraftUpdatedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, Key: row.Key}, false)
+	out := make([]Workflow, 0, len(rows))
+	for _, row := range rows {
+		if !p.MayUseWorkflow(row.ID) {
+			continue
+		}
+		out = append(out, h.toWorkflow(sqlcgen.Workflow{ID: row.ID, ProjectID: row.ProjectID, Name: row.Name, PublishedVersionID: row.PublishedVersionID, Active: row.Active,
+			DraftRevision: row.DraftRevision, DraftUpdatedAt: row.DraftUpdatedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, Key: row.Key}, false))
 	}
 	writeJSON(w, http.StatusOK, items(out))
 }
@@ -397,6 +403,9 @@ func (h *handlers) listPublications(w http.ResponseWriter, r *http.Request, p au
 // a draft snapshot) or a given version.
 func (h *handlers) startExecution(w http.ResponseWriter, r *http.Request, p auth.Principal) {
 	row, err := h.workflowFor(r, p, auth.WorkflowRun)
+	if err == nil && !p.MayInvoke(row.ID) {
+		err = auth.ErrForbidden
+	}
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -412,6 +421,10 @@ func (h *handlers) startExecution(w http.ResponseWriter, r *http.Request, p auth
 	}
 	ctx := r.Context()
 	version := in.Version
+	if p.IsAgent() && version != "" && version != "published" {
+		h.fail(w, r, &forbidden{msg: "agent tokens run published versions only; test drafts with fixtures (ADR 0029)"})
+		return
+	}
 	switch version {
 	case "", "published":
 		if !row.PublishedVersionID.Valid {

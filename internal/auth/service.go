@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/mail"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -202,8 +203,18 @@ func (s *Service) Authenticate(ctx context.Context, secret string) (Principal, e
 	}
 	// Best effort, throttled to once a minute by the query.
 	_ = s.store.InTenant(ctx, o.TenantID, func(q *sqlcgen.Queries) error { return q.TouchToken(ctx, o.TokenID) })
-	return Principal{TenantID: o.TenantID, UserID: o.UserID, TokenID: o.TokenID,
-		TokenKind: TokenKind(o.Kind), TenantRole: TenantRole(o.TenantRole)}, nil
+	pr := Principal{TenantID: o.TenantID, UserID: o.UserID, TokenID: o.TokenID,
+		TokenKind: TokenKind(o.Kind), TenantRole: TenantRole(o.TenantRole)}
+	if pr.TokenKind == KindAgent {
+		if o.ProjectID == nil || len(o.Capabilities) == 0 {
+			return Principal{}, ErrUnauthenticated // the table's check makes this impossible
+		}
+		pr.Scope = &AgentScope{ProjectID: *o.ProjectID, Workflows: o.Workflows}
+		for _, c := range o.Capabilities {
+			pr.Scope.Capabilities = append(pr.Scope.Capabilities, Capability(c))
+		}
+	}
+	return pr, nil
 }
 
 // Logout revokes the token used for the request.
@@ -278,6 +289,9 @@ func (s *Service) Me(ctx context.Context, p Principal) (User, error) {
 // ChangePassword sets the caller's password. The current password is
 // required once one is set. Other sessions of the user are revoked.
 func (s *Service) ChangePassword(ctx context.Context, p Principal, current, next string) error {
+	if p.IsAgent() {
+		return ErrForbidden
+	}
 	if err := ValidatePassword(next); err != nil {
 		return invalid("%s", err.Error())
 	}
@@ -315,6 +329,9 @@ func (s *Service) ChangePassword(ctx context.Context, p Principal, current, next
 
 // CreateToken creates a personal API token for the caller.
 func (s *Service) CreateToken(ctx context.Context, p Principal, name string, expires *time.Time) (string, Token, error) {
+	if p.IsAgent() {
+		return "", Token{}, ErrForbidden
+	}
 	name = strings.TrimSpace(name)
 	if name == "" || len(name) > 100 {
 		return "", Token{}, invalid("name is required (at most 100 characters)")
@@ -327,6 +344,9 @@ func (s *Service) CreateToken(ctx context.Context, p Principal, name string, exp
 
 // ListTokens lists the caller's active personal tokens.
 func (s *Service) ListTokens(ctx context.Context, p Principal) ([]Token, error) {
+	if p.IsAgent() {
+		return nil, ErrForbidden
+	}
 	var rows []sqlcgen.ListPersonalTokensRow
 	err := s.store.InTenant(ctx, p.TenantID, func(q *sqlcgen.Queries) (err error) {
 		rows, err = q.ListPersonalTokens(ctx, p.UserID)
@@ -342,6 +362,9 @@ func (s *Service) ListTokens(ctx context.Context, p Principal) ([]Token, error) 
 
 // RevokeToken revokes one of the caller's tokens.
 func (s *Service) RevokeToken(ctx context.Context, p Principal, id uuid.UUID) error {
+	if p.IsAgent() {
+		return ErrForbidden
+	}
 	return s.store.InTenant(ctx, p.TenantID, func(q *sqlcgen.Queries) error {
 		n, err := q.RevokeToken(ctx, sqlcgen.RevokeTokenParams{ID: id, UserID: p.UserID})
 		if err == nil && n == 0 {
@@ -531,6 +554,10 @@ func (s *Service) ListProjects(ctx context.Context, p Principal) ([]Project, err
 		}
 		return err
 	})
+	if p.IsAgent() {
+		// An agent token sees only its project.
+		out = slices.DeleteFunc(out, func(pr Project) bool { return pr.ID != p.Scope.ProjectID })
+	}
 	return out, err
 }
 
@@ -538,6 +565,9 @@ func (s *Service) ListProjects(ctx context.Context, p Principal) ([]Project, err
 // ErrNotFound, so its existence is not revealed; otherwise a missing
 // permission is ErrForbidden. It returns the caller's effective role.
 func (s *Service) Authorize(ctx context.Context, p Principal, projectID uuid.UUID, perm Permission) (ProjectRole, error) {
+	if p.IsAgent() && p.Scope.ProjectID != projectID {
+		return "", ErrNotFound
+	}
 	var role ProjectRole
 	err := s.store.InTenant(ctx, p.TenantID, func(q *sqlcgen.Queries) error {
 		if _, err := q.GetProject(ctx, projectID); err != nil {
@@ -569,6 +599,9 @@ func (s *Service) Authorize(ctx context.Context, p Principal, projectID uuid.UUI
 func (s *Service) ListMembers(ctx context.Context, p Principal, projectID uuid.UUID) ([]Member, error) {
 	if _, err := s.Authorize(ctx, p, projectID, ProjectRead); err != nil {
 		return nil, err
+	}
+	if p.IsAgent() {
+		return nil, ErrForbidden // members are people's data, not an agent's business
 	}
 	var rows []sqlcgen.ListProjectMembersRow
 	err := s.store.InTenant(ctx, p.TenantID, func(q *sqlcgen.Queries) (err error) {
