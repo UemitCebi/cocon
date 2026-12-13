@@ -22,6 +22,7 @@ Newest first.
 - [0025 Declarative node format](0025-declarative-nodes.md) — accepted
 - [0026 Positioning: agents decide, cocon executes](0026-positioning.md) — accepted
 - [0027 Workflows as code](0027-workflows-as-code.md) — accepted
+- [0028 Test fixtures](0028-test-fixtures.md) — accepted
 - [0023 Trigger model, webhooks, schedules and durable waits](0023-triggers-and-durable-waits.md) — accepted
 - [0022 One-way doors settled before slice 2](0022-one-way-doors.md) — accepted
 - [0021 Folders, groups and personal projects move to the UI and teams slices](0021-defer-folders-groups-personal-projects.md) — accepted

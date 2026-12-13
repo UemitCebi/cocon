@@ -66,6 +66,7 @@ func (h *handlers) routes() []route {
 		{"POST", "/v1/projects/{id}/workflows", h.authed(h.createWorkflow)},
 		{"POST", "/v1/projects/{id}/deploy", h.authed(h.deploy)},
 		{"GET", "/v1/projects/{id}/export", h.authed(h.export)},
+		{"POST", "/v1/projects/{id}/tests", h.authed(h.runTests)},
 		{"GET", "/v1/workflows/{id}", h.authed(h.getWorkflow)},
 		{"PUT", "/v1/workflows/{id}/key", h.authed(h.setWorkflowKey)},
 		{"PUT", "/v1/workflows/{id}/draft", h.authed(h.saveDraft)},

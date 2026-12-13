@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"cocon.xebi.io/internal/store/sqlcgen"
 )
@@ -105,4 +106,16 @@ func (s *Store) NodeRuns(ctx context.Context, tenantID, executionID uuid.UUID) (
 		out[i] = n
 	}
 	return out, nil
+}
+
+// ScratchWorkflow returns the hidden workflow that test runs of a key
+// execute in (ADR 0028), creating it on first use.
+func (s *Store) ScratchWorkflow(ctx context.Context, tenantID, projectID uuid.UUID, key string) (uuid.UUID, error) {
+	var id uuid.UUID
+	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) (err error) {
+		id, err = q.EnsureScratchWorkflow(ctx, sqlcgen.EnsureScratchWorkflowParams{ID: uuid.Must(uuid.NewV7()), TenantID: tenantID,
+			ProjectID: projectID, Name: "test: " + key, TestOf: pgtype.Text{String: key, Valid: true}})
+		return err
+	})
+	return id, err
 }

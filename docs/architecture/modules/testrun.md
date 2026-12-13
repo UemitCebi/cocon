@@ -1,0 +1,56 @@
+---
+title: testrun module
+status: current
+summary: Workflow test fixtures (ADR 0028) — the fixture format, the test.pinned@1 stand-in node, test copies with pinned nodes and the side-effect rule, assertions, and the runner that executes fixtures as mode "test" executions of hidden scratch workflows.
+related_code:
+  - internal/testrun
+---
+
+# testrun
+
+## Responsibility
+
+Runs workflow tests ([ADR 0028](../../decisions/0028-test-fixtures.md)).
+A fixture gives trigger input, pins node outputs and asserts on the result.
+The [api](api.md) endpoint `POST /v1/projects/{id}/tests` resolves the
+workflows like a deploy ([deploy](deploy.md)) and runs each fixture with
+this package. `cocon validate` and `cocon test` ([cli](cli.md)) use it too.
+
+## Key files
+
+Package `cocon.xebi.io/internal/testrun`.
+
+- `fixture.go`: `Fixture`, `Expect`, `NodeExpect` (custom JSON: `ran`, `error`, any other key is a port), `PortExpect`, `ParseFixture` (strict, exact numbers), `RunTimeout`.
+- `pinned.go`: the `Pinned` node type (`test.pinned@1`) and `RejectPinned`.
+- `prepare.go`: `Prepare` builds the test copy; `HasSideEffects`.
+- `assert.go`: `Observed`, `Check`, `Failure`.
+- `runner.go`: `Case`/`NewCase` (prepare and compile), `Runner.Run`, `Result`.
+- `testrun_test.go`: parsing, preparation and the side-effect rule, assertions. The end-to-end path is tested in the api (`TestRunTests`) and cli (`TestTestCommand`).
+
+## Interfaces / contracts
+
+- **`test.pinned@1`** has one input (`main`) and the output ports listed in its `ports` param (`sdk.DynamicOutputs`). The items are in `data`, base64 of the JSON `port → items`, so pinned strings that contain `{{` are never evaluated as expressions. Every run emits the same items.
+- **`Prepare(def, fixture, registry)`** works on a clone of a resolved definition:
+  - Pinned, live, expected and trigger node IDs must exist; a node cannot be both pinned and live.
+  - A pinned node keeps its ID, name and connections. Its type becomes `test.pinned@1` with the original's output ports (`OutputsFor` for dynamic ports), its credentials are dropped, and `retry` and `timeout` are reset. `onError: errorOutput` stays so that error connections remain valid. `alwaysRun` is kept, and set when the original type runs always (Merge, Aggregate). Connections into it go to `main` (duplicates removed).
+  - Triggers and Loop nodes cannot be pinned.
+  - Nodes with side effects (`HasSideEffects`: category `action`, `core.executeWorkflow`, `core.approval`) must be pinned or in `live`; all offenders are listed in one error.
+  - The copy drops `settings.errorWorkflow` and saves all data (`saveData: all`).
+  - `Prepared.UsesCredentials` is true when a node of the copy still has credentials; the API then requires `credential:use`.
+- **`Check(expect, observed)`**: the execution status (default `succeeded`); per node `ran` (any run that was not skipped), `error` (substring of any failed run's message), and per port `count` or `items`. Outputs are concatenated over all runs of the node in run order. `items` with `match: exact` compares equal lists; `subset` needs the same length and every expected top-level field equal. Numbers compare by exact value (`1.0` equals `1`). Failures are sorted by node and port.
+- **`Runner.Run`**:
+  1. `store.ScratchWorkflow` gets or creates the key's hidden workflow (`workflows.test_of`).
+  2. The test copy is saved as a draft snapshot version.
+  3. `engine.Start` with mode `test`.
+  4. It polls until the execution is neither `running` nor `waiting` (the server's scheduler wakes durable waits), bounded by the fixture timeout.
+  5. On timeout the execution is cancelled and the result reports `timed out after …`.
+  6. Node runs and their output items are collected and checked.
+
+  Workers run the executions; the runner only starts and waits.
+
+## Gotchas
+
+- Only nodes are pinned, never HTTP traffic: a new connector is safe in tests only if its category is `action`.
+- A pinned node inside a loop body emits its items on every iteration.
+- `test.pinned@1` must be registered wherever fixtures run (`cocon serve`'s registry has it). Validation outside tests (`issuesOf`, `cocon validate`) rejects it through `RejectPinned`.
+- Scratch workflows are filtered out of workflow listings, exports and deploys by `test_of IS NULL`. Their executions never start error workflows (`QueueErrorTrigger` skips mode `test`).

@@ -82,7 +82,7 @@ executions (
   project_id           uuid NOT NULL,
   workflow_id          uuid NOT NULL,
   version_id           text NOT NULL REFERENCES workflow_versions,
-  mode                 text NOT NULL,       -- manual | retry | webhook | schedule | error | subworkflow
+  mode                 text NOT NULL,       -- manual | retry | webhook | schedule | error | subworkflow | test
   status               text NOT NULL,
   retry_of             uuid NULL,           -- original execution for retry-from-node
   started_by           uuid NULL,

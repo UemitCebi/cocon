@@ -11,7 +11,7 @@ SELECT * FROM workflows WHERE id = $1 FOR UPDATE;
 
 -- name: ListWorkflows :many
 SELECT id, tenant_id, project_id, name, published_version_id, active, draft_revision, draft_updated_at, created_at, updated_at, key
-FROM workflows WHERE project_id = $1 ORDER BY name, id;
+FROM workflows WHERE project_id = $1 AND test_of IS NULL ORDER BY name, id;
 
 -- name: UpdateDraft :execrows
 -- Optimistic concurrency: only applies when base_revision is current.
@@ -46,7 +46,7 @@ LIMIT sqlc.arg('max_rows');
 
 -- name: ProjectWorkflowsForDeploy :many
 -- Every workflow of a project with its draft (deploy plans and exports, ADR 0027).
-SELECT * FROM workflows WHERE project_id = $1 ORDER BY key NULLS LAST, name, id;
+SELECT * FROM workflows WHERE project_id = $1 AND test_of IS NULL ORDER BY key NULLS LAST, name, id;
 
 -- name: LockProjectWorkflows :many
 -- Locks the project's keyed workflows for applying a deploy, in id order.
@@ -58,3 +58,10 @@ VALUES ($1, $2, $3, $4, $5, $6, 1, now(), sqlc.narg('author'), sqlc.narg('author
 
 -- name: SetWorkflowKey :execrows
 UPDATE workflows SET key = $2, updated_at = now() WHERE id = $1;
+
+-- name: EnsureScratchWorkflow :one
+-- The hidden workflow that test runs of a key execute in (ADR 0028).
+INSERT INTO workflows (id, tenant_id, project_id, name, test_of)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (project_id, test_of) WHERE test_of IS NOT NULL DO UPDATE SET updated_at = now()
+RETURNING id;
