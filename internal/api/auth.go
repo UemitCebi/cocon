@@ -35,6 +35,9 @@ type handlers struct {
 	events   *store.ExecutionEvents // nil: waiting webhook requests poll
 	webhooks WebhookConfig
 	limiter  *rateLimiter
+	// mux serves the routes; approved agent requests are replayed through
+	// it (ADR 0031).
+	mux http.Handler
 }
 
 type route struct {
@@ -64,6 +67,13 @@ func (h *handlers) routes() []route {
 		{"GET", "/v1/projects/{id}/audit", h.authed(h.listProjectAudit)},
 		{"GET", "/v1/audit", h.authed(h.listTenantAudit)},
 		{"POST", "/v1/projects/{id}/agent-tokens", h.authed(h.createAgentToken)},
+		{"GET", "/v1/projects/{id}/approval-policies", h.authed(h.listApprovalPolicies)},
+		{"PUT", "/v1/projects/{id}/approval-policies/{action}", h.authed(h.setApprovalPolicy)},
+		{"DELETE", "/v1/projects/{id}/approval-policies/{action}", h.authed(h.deleteApprovalPolicy)},
+		{"GET", "/v1/projects/{id}/approvals", h.authed(h.listApprovals)},
+		{"GET", "/v1/approvals/{id}", h.authed(h.getApproval)},
+		{"POST", "/v1/approvals/{id}/approve", h.authed(h.decideApproval(true))},
+		{"POST", "/v1/approvals/{id}/reject", h.authed(h.decideApproval(false))},
 		{"GET", "/v1/projects/{id}/agent-tokens", h.authed(h.listAgentTokens)},
 		{"DELETE", "/v1/projects/{id}/agent-tokens/{tokenId}", h.authed(h.revokeAgentToken)},
 		{"PUT", "/v1/projects/{id}/members/{userId}", h.authed(h.setMember)},
@@ -111,15 +121,20 @@ type principalKey struct{}
 // authed resolves the bearer token and passes the principal on.
 func (h *handlers) authed(next func(http.ResponseWriter, *http.Request, auth.Principal)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		secret, ok := bearer(r)
-		if !ok {
-			h.fail(w, r, auth.ErrUnauthenticated)
-			return
-		}
-		p, err := h.auth.Authenticate(r.Context(), secret)
-		if err != nil {
-			h.fail(w, r, err)
-			return
+		var p auth.Principal
+		if rc, ok := replayOf(r.Context()); ok {
+			p = rc.principal // an approved request, replayed as its agent token
+		} else {
+			secret, ok := bearer(r)
+			if !ok {
+				h.fail(w, r, auth.ErrUnauthenticated)
+				return
+			}
+			var err error
+			if p, err = h.auth.Authenticate(r.Context(), secret); err != nil {
+				h.fail(w, r, err)
+				return
+			}
 		}
 		r = r.WithContext(context.WithValue(r.Context(), principalKey{}, p))
 		if auditable(p, r) {

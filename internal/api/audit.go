@@ -48,8 +48,8 @@ func (h *handlers) audited(w http.ResponseWriter, r *http.Request, p auth.Princi
 	ev := &audit.Event{ID: uuid.Must(uuid.NewV7())}
 	b := audit.Begin{ID: ev.ID, TenantID: p.TenantID, UserID: p.UserID, TokenID: p.TokenID, TokenKind: string(p.TokenKind),
 		Via: audit.ViaAPI, Action: r.Pattern, Targets: pathTargets(r)}
-	if parent, ok := audit.Parent(ctx); ok {
-		b.ParentID, b.Via = &parent, audit.ViaMCP
+	if parent, via, ok := audit.Parent(ctx); ok {
+		b.ParentID, b.Via = &parent, via
 	}
 	if p.IsAgent() {
 		for _, c := range p.Scope.Capabilities {
@@ -187,8 +187,8 @@ func (h *handlers) listAudit(w http.ResponseWriter, r *http.Request, p auth.Prin
 		h.fail(w, r, err)
 		return
 	}
-	if f.Via != "" && f.Via != audit.ViaAPI && f.Via != audit.ViaMCP {
-		h.fail(w, r, &badRequest{msg: "via must be api or mcp"})
+	if f.Via != "" && f.Via != audit.ViaAPI && f.Via != audit.ViaMCP && f.Via != audit.ViaApproval {
+		h.fail(w, r, &badRequest{msg: "via must be api, mcp or approval"})
 		return
 	}
 	for name, dst := range map[string]**uuid.UUID{"userId": &f.UserID, "tokenId": &f.TokenID, "cursor": &f.Before} {

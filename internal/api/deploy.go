@@ -1,8 +1,11 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 
@@ -58,6 +61,19 @@ func (h *handlers) deploy(w http.ResponseWriter, r *http.Request, p auth.Princip
 	}
 	if req.DryRun || !plan.Changes() {
 		writeJSON(w, http.StatusOK, plan)
+		return
+	}
+	// An agent's change to existing workflows may need approval (ADR 0031);
+	// creating workflows does not.
+	if h.gate(w, r, p, gateSpec{project: project, action: store.ApprovalDeploy, pin: planPin(plan), request: req, summary: plan,
+		covered: func(pol store.ApprovalPolicy) bool {
+			for _, e := range plan.Entries {
+				if e.Draft == deploy.Update && pol.Covers(e.WorkflowID) {
+					return true
+				}
+			}
+			return false
+		}}) {
 		return
 	}
 	steps := make([]store.DeployStep, len(plan.Entries))
@@ -199,4 +215,14 @@ func (h *handlers) setWorkflowKey(w http.ResponseWriter, r *http.Request, p auth
 		return
 	}
 	writeJSON(w, http.StatusOK, h.toWorkflow(row, false))
+}
+
+// planPin fingerprints a deploy plan by what each step was planned
+// against, so that an approved deploy is applied only to the same state.
+func planPin(plan *deploy.Plan) string {
+	h := sha256.New()
+	for _, e := range plan.Entries {
+		fmt.Fprintf(h, "%s|%s|%s|%d|%s|%s|%s\n", e.Key, e.WorkflowID, e.Draft, e.BaseRevision, e.WasPublished, e.VersionID, e.Publish)
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }

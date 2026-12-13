@@ -98,3 +98,13 @@ WHERE id = $1 AND project_id = $2 AND kind = 'agent' AND revoked_at IS NULL
 -- name: ProjectWorkflowIDs :many
 -- The given workflows that belong to the project (not scratch workflows).
 SELECT id FROM workflows WHERE project_id = $1 AND id = ANY(sqlc.arg('ids')::uuid[]) AND test_of IS NULL;
+
+-- name: ActiveTokenOwner :one
+-- A token's owner by ID, under the same conditions as authenticate_token.
+SELECT t.id AS token_id, t.tenant_id, t.user_id, t.kind, u.tenant_role, t.project_id, t.capabilities, t.workflows
+FROM api_tokens t
+JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.user_id
+WHERE t.id = $1
+  AND t.revoked_at IS NULL
+  AND (t.expires_at IS NULL OR t.expires_at > now())
+  AND u.disabled_at IS NULL;

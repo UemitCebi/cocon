@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -244,14 +245,20 @@ func (h *handlers) compiledDraft(row sqlcgen.Workflow) (*workflow.Definition, er
 }
 
 func (h *handlers) publish(w http.ResponseWriter, r *http.Request, p auth.Principal) {
-	row, err := h.workflowFor(r, p, auth.WorkflowPublish)
+	// Agent tokens never hold workflow:publish; an author token may request
+	// a publish when an approval policy allows it (ADR 0031).
+	perm := auth.WorkflowPublish
+	if p.IsAgent() {
+		perm = auth.WorkflowWrite
+	}
+	row, err := h.workflowFor(r, p, perm)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
 	var in struct {
-		Message      string `json:"message"`
-		BaseRevision *int   `json:"baseRevision"`
+		Message      string `json:"message,omitempty"`
+		BaseRevision *int   `json:"baseRevision,omitempty"`
 	}
 	if err := decode(r, &in); err != nil {
 		h.fail(w, r, err)
@@ -265,6 +272,18 @@ func (h *handlers) publish(w http.ResponseWriter, r *http.Request, p auth.Princi
 	if err != nil {
 		h.fail(w, r, err)
 		return
+	}
+	if p.IsAgent() {
+		published := ""
+		if row.PublishedVersionID.Valid {
+			published = row.PublishedVersionID.String
+		}
+		if h.gate(w, r, p, gateSpec{project: row.ProjectID, action: store.ApprovalPublish, workflow: &row.ID, required: true,
+			pin: fmt.Sprintf("revision %d of %s", row.DraftRevision, published), request: in,
+			summary: map[string]any{"workflowId": row.ID, "key": row.Key.String, "name": row.Name, "draftRevision": row.DraftRevision,
+				"publishedVersionId": published, "message": in.Message}}) {
+			return
+		}
 	}
 	regs, _ := trigger.Collect(def) // errors were reported by compiledDraft
 	version, changed, err := h.store.Publish(r.Context(), p.TenantID, row.ID, int(row.DraftRevision), def, in.Message, p.UserID, regs)
@@ -411,9 +430,9 @@ func (h *handlers) startExecution(w http.ResponseWriter, r *http.Request, p auth
 		return
 	}
 	var in struct {
-		Version       string          `json:"version"`
-		Input         json.RawMessage `json:"input"`
-		TriggerNodeID string          `json:"triggerNodeId"`
+		Version       string          `json:"version,omitempty"`
+		Input         json.RawMessage `json:"input,omitempty"`
+		TriggerNodeID string          `json:"triggerNodeId,omitempty"`
 	}
 	if err := decode(r, &in); err != nil {
 		h.fail(w, r, err)
@@ -447,6 +466,11 @@ func (h *handlers) startExecution(w http.ResponseWriter, r *http.Request, p auth
 			h.fail(w, r, err)
 			return
 		}
+	}
+	if h.gate(w, r, p, gateSpec{project: row.ProjectID, action: store.ApprovalRun, workflow: &row.ID, pin: version, request: in,
+		summary: map[string]any{"workflowId": row.ID, "key": row.Key.String, "name": row.Name, "versionId": version,
+			"triggerNodeId": in.TriggerNodeID, "inputBytes": len(in.Input)}}) {
+		return
 	}
 	id, err := h.engine.Start(ctx, runner.StartRequest{TenantID: p.TenantID, WorkflowID: row.ID, VersionID: version,
 		TriggerNodeID: in.TriggerNodeID, Input: in.Input})

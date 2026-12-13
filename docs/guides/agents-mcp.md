@@ -60,7 +60,36 @@ tool list they loaded when they connected, so a workflow published later
 gets its `run_<key>` tool only after a reconnect (`/mcp` in Claude Code).
 Until then the agent can use `run_workflow` with the key.
 
-## 4. Review what the agent did
+## 4. Require approval for some actions
+
+Approval policies put a person in front of agent actions you choose
+([ADR 0031](../decisions/0031-approval-policies.md)). They apply to agent
+tokens only:
+
+| Action | Without a policy | With a policy |
+|---|---|---|
+| `publish` | agents cannot publish | an `author` agent can request it (`request_publish`) |
+| `run` | `invoke` agents run published workflows | runs of the covered workflows wait |
+| `deploy` | `author` agents save drafts | changes to covered existing workflows wait (new workflows do not) |
+
+```sh
+curl -X PUT "$COCON_URL/v1/projects/$PROJECT/approval-policies/run" \
+  -H "Authorization: Bearer $COCON_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"workflows": ["<workflow id>"], "expiresAfter": "4h", "notifyWorkflowId": "<optional workflow id>"}'
+```
+
+- **What the agent gets:** a gated request answers `202` with an approval, and the agent is told to wait.
+- **Deciding:**
+  - See what waits with `GET /v1/projects/$PROJECT/approvals?status=pending`. Each approval shows the stored request and a summary.
+  - Decide with `POST /v1/approvals/{id}/approve` or `/reject`, optionally with `{"comment": "…"}`.
+  - Deciding needs project admin; agents cannot decide.
+- **What an approval runs:**
+  - It runs the request at once, as the agent token is now.
+  - If the draft, the published version or the deploy plan changed in the meantime, nothing happens and the approval shows `failed` with `approval_stale`.
+- **Expiry:** requests expire after `expiresAfter` (default 24 h).
+- **Notification:** `notifyWorkflowId` starts one of your published workflows with each request, for example to post it to Slack with links to approve.
+
+## 5. Review what the agent did
 
 Every tool call and every API request made with an agent token is recorded
 in the audit log before it runs. Changes made by people are recorded too.

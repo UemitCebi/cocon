@@ -27,6 +27,41 @@ type ApiToken struct {
 	Workflows    []uuid.UUID        `json:"workflows"`
 }
 
+type Approval struct {
+	ID           uuid.UUID          `json:"id"`
+	TenantID     uuid.UUID          `json:"tenant_id"`
+	ProjectID    uuid.UUID          `json:"project_id"`
+	Action       string             `json:"action"`
+	WorkflowID   pgtype.UUID        `json:"workflow_id"`
+	TokenID      uuid.UUID          `json:"token_id"`
+	UserID       uuid.UUID          `json:"user_id"`
+	Method       string             `json:"method"`
+	Path         string             `json:"path"`
+	Request      []byte             `json:"request"`
+	Pin          string             `json:"pin"`
+	Summary      []byte             `json:"summary"`
+	Status       string             `json:"status"`
+	CreatedAt    time.Time          `json:"created_at"`
+	ExpiresAt    time.Time          `json:"expires_at"`
+	DecidedAt    pgtype.Timestamptz `json:"decided_at"`
+	DecidedBy    pgtype.UUID        `json:"decided_by"`
+	Comment      pgtype.Text        `json:"comment"`
+	ResultStatus pgtype.Int4        `json:"result_status"`
+	Result       []byte             `json:"result"`
+}
+
+type ApprovalPolicy struct {
+	ID               uuid.UUID   `json:"id"`
+	TenantID         uuid.UUID   `json:"tenant_id"`
+	ProjectID        uuid.UUID   `json:"project_id"`
+	Action           string      `json:"action"`
+	Workflows        []uuid.UUID `json:"workflows"`
+	ExpiresAfter     int32       `json:"expires_after"`
+	NotifyWorkflowID pgtype.UUID `json:"notify_workflow_id"`
+	UpdatedBy        uuid.UUID   `json:"updated_by"`
+	UpdatedAt        time.Time   `json:"updated_at"`
+}
+
 type AuditEvent struct {
 	ID            uuid.UUID          `json:"id"`
 	TenantID      uuid.UUID          `json:"tenant_id"`

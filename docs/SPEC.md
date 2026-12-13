@@ -160,13 +160,14 @@ Engineers and their agents author, test and operate workflows from repositories 
 - Agent tokens ([ADR 0029](decisions/0029-agent-tokens-and-mcp.md)): issued by a person for one project with capabilities `invoke`, `diagnose`, `author`, never more than the issuer's role, enforced for every API route.
 - MCP server on those tokens (ADR 0029): stateless Streamable HTTP at `/mcp`, tools by capability, one `run_<key>` tool per published workflow ([guide](guides/agents-mcp.md)). Traces of agent actions are recorded from the start (raw material for crystallization, §10.3) with the audit log.
 - Audit log ([ADR 0030](decisions/0030-audit-log.md)): every agent request and tool call and every change by a person, written before the action runs (fail closed), append-only, no request content; read per project or tenant by admins.
-- Approval policies.
+- Approval policies ([ADR 0031](decisions/0031-approval-policies.md)): per project and action (publish, run, deploy) for agent tokens; a gated request waits as an approval; a person approves and cocon replays it as the agent token only if nothing changed; expiry and an optional notification workflow.
 
 #### Definition of Done (3)
 - [x] A project's workflows deploy atomically from files: keys identify workflows, credentials are referenced by name and workflows by key, the plan shows exactly what changes, a stale plan is refused as a whole, and exports return the source form. *`TestMakePlan`, `TestResolveAndPortable`, `TestKeys` (`internal/deploy`), `TestDeploy` (`internal/api`).*
 - [x] The CLI validates offline, plans, deploys and pulls a repository; CI can gate on it. *`TestValidateRepo`, `TestDeployCommands`, `TestRunWorkflow` (`internal/cli`); [guide](guides/workflows-as-code.md).*
 - [x] Fixtures: a workflow runs against pinned node outputs and its outputs are asserted on the server without being deployed; nodes with side effects run only when pinned or marked live; fixtures are checked offline and can be recorded from executions. *`TestParseFixture`, `TestPrepare`, `TestCheck`, `TestRecordRuns` (`internal/testrun`), `TestRunTests` (`internal/api`), `TestValidateFixtures`, `TestTestCommand` (`internal/cli`).*
 - [x] An agent connected through MCP can only do what its token's capabilities allow; every action is audited. *`TestAgentTokens`, `TestAgentScope`, `TestMCP`, `TestAuditLog` (`internal/api`, `internal/auth`, `internal/store`).*
+- [x] Approval policies: an engineer decides which agent publishes, runs and changes wait for a person, and an approval runs exactly what was approved or nothing. *`TestApprovals` (`internal/api`).*
 - [ ] Milestone: a coding agent builds, tests and operates workflows within scopes set by an engineer.
 
 

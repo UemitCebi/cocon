@@ -171,6 +171,35 @@ func TestDeployCommands(t *testing.T) {
 	if out, err := plan(true); err != nil || !strings.Contains(out, "No changes.") {
 		t.Fatalf("plan of pulled repository: %v\n%s", err, out)
 	}
+
+	// An agent token under a deploy approval policy: the deploy waits, and
+	// the CLI says so with exit code 3 instead of printing an empty plan.
+	var projects struct {
+		Items []struct {
+			ID string `json:"id"`
+		} `json:"items"`
+	}
+	if err := c.do(ctx, "GET", "/v1/projects", nil, &projects); err != nil || len(projects.Items) != 1 {
+		t.Fatalf("projects: %v %v", err, projects)
+	}
+	pid := projects.Items[0].ID
+	var issued struct {
+		Token string `json:"token"`
+	}
+	if err := c.do(ctx, "POST", "/v1/projects/"+pid+"/agent-tokens", map[string]any{"name": "ci-agent", "capabilities": []string{"author"}}, &issued); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.do(ctx, "PUT", "/v1/projects/"+pid+"/approval-policies/deploy", map[string]any{}, nil); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COCON_TOKEN", issued.Token)
+	gated := writeRepo(t, map[string]string{"workflows/jobs/child.json": strings.Replace(repoChild, `"settings":{}`, `"settings":{"timeout":"1m"}`, 1),
+		"cocon.json": `{"project":"Billing"}`})
+	buf.Reset()
+	err = deployRepo(ctx, &buf, gated, deployFlags{}, false)
+	if !errors.As(err, &exit) || exit.Code != 3 || !strings.Contains(buf.String(), "waiting for approval") {
+		t.Errorf("gated deploy: %v\n%s", err, buf.String())
+	}
 }
 
 // lineOf returns the first line of s that starts with prefix.

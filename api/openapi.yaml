@@ -377,6 +377,146 @@ paths:
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
+  /v1/projects/{id}/approval-policies:
+    get:
+      summary: The project's approval policies (project:read, agents included; ADR 0031)
+      operationId: listApprovalPolicies
+      tags: [auth]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Policies
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/ApprovalPolicy" } }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/projects/{id}/approval-policies/{action}:
+    put:
+      summary: Create or replace the policy for an action (project:manage; ADR 0031)
+      description: >-
+        Policies govern agent tokens only. publish lets author tokens request
+        a publish; run gates starting executions; deploy gates changes to
+        existing workflows (creating workflows is not gated).
+      operationId: setApprovalPolicy
+      tags: [auth]
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [publish, run, deploy] } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                workflows: { type: array, items: { type: string, format: uuid } }
+                expiresAfter: { type: string, default: 24h }
+                notifyWorkflowId: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The policy
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ApprovalPolicy" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      summary: Remove the policy for an action (project:manage)
+      operationId: deleteApprovalPolicy
+      tags: [auth]
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [publish, run, deploy] } }
+      responses:
+        "204": { description: Removed }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/projects/{id}/approvals:
+    get:
+      summary: The project's approvals, newest first (project:manage; agent tokens see their own)
+      operationId: listApprovals
+      tags: [auth]
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { name: status, in: query, schema: { type: string, enum: [pending, approved, failed, rejected, expired] } }
+        - { $ref: "#/components/parameters/AuditLimit" }
+        - { $ref: "#/components/parameters/AuditCursor" }
+      responses:
+        "200":
+          description: Approvals
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: "#/components/schemas/Approval" } }
+                  nextCursor: { type: string, format: uuid, nullable: true }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/approvals/{id}:
+    get:
+      summary: An approval (project:manage, or the agent token that requested it)
+      operationId: getApproval
+      tags: [auth]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { $ref: "#/components/responses/Approval" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/approvals/{id}/approve:
+    post:
+      summary: Approve a pending request and run it as the agent token (project:manage; people only)
+      description: >-
+        The stored request is replayed at once through the same checks, as
+        the agent token is now. status becomes approved, or failed with the
+        reason in result (approval_stale when what was approved changed,
+        token_unusable when the token was revoked or expired).
+      operationId: approveApproval
+      tags: [auth]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: { comment: { type: string, maxLength: 1000 } } }
+      responses:
+        "200": { $ref: "#/components/responses/Approval" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The approval is no longer pending (approval_closed)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+  /v1/approvals/{id}/reject:
+    post:
+      summary: Reject a pending request; nothing runs (project:manage; people only)
+      operationId: rejectApproval
+      tags: [auth]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, properties: { comment: { type: string, maxLength: 1000 } } }
+      responses:
+        "200": { $ref: "#/components/responses/Approval" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: The approval is no longer pending (approval_closed)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
   /v1/projects/{id}/agent-tokens:
     get:
       summary: The project's active agent tokens (without secrets); project admins see all, others their own (ADR 0029)
@@ -587,6 +727,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/DeployPlan" }
+        "202": { $ref: "#/components/responses/ApprovalRequested" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -740,6 +881,10 @@ paths:
   /v1/workflows/{id}/publish:
     post:
       summary: Publish the draft as the live version (workflow:publish)
+      description: >-
+        Agent tokens with author may request a publish when the project has
+        a publish approval policy covering the workflow; the answer is then
+        202 with the approval (ADR 0031). Without one they get 403.
       operationId: publish
       tags: [workflows]
       parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -764,6 +909,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PublishResult" }
+        "202": { $ref: "#/components/responses/ApprovalRequested" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -898,17 +1044,21 @@ paths:
                 triggerNodeId: { type: string }
       responses:
         "202":
-          description: Started
+          description: >-
+            Started; or, for an agent token under a run approval policy, an
+            approval request (ADR 0031): Location then points to the approval.
           headers:
             Location: { schema: { type: string } }
           content:
             application/json:
               schema:
-                type: object
-                required: [executionId, versionId]
-                properties:
-                  executionId: { type: string, format: uuid }
-                  versionId: { type: string }
+                oneOf:
+                  - type: object
+                    required: [executionId, versionId]
+                    properties:
+                      executionId: { type: string, format: uuid }
+                      versionId: { type: string }
+                  - { $ref: "#/components/schemas/ApprovalRequested" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1442,7 +1592,7 @@ components:
       schema: { type: string, format: uuid }
     AuditLimit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
     AuditCursor: { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string, format: uuid } }
-    AuditVia: { name: via, in: query, schema: { type: string, enum: [api, mcp] } }
+    AuditVia: { name: via, in: query, schema: { type: string, enum: [api, mcp, approval] } }
     AuditUser: { name: userId, in: query, schema: { type: string, format: uuid } }
     AuditToken: { name: tokenId, in: query, schema: { type: string, format: uuid } }
     AuditSince: { name: since, in: query, schema: { type: string, format: date-time } }
@@ -1476,6 +1626,20 @@ components:
                 required: [issues]
                 properties:
                   issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+    ApprovalRequested:
+      description: >-
+        An approval policy gates this agent action (ADR 0031): nothing
+        happened yet; a person approves or rejects it
+      headers:
+        Location: { schema: { type: string }, description: "/v1/approvals/{id}" }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ApprovalRequested" }
+    Approval:
+      description: Approval
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Approval" }
     AuditUnavailable:
       description: >-
         The action could not be recorded in the audit log, so it did not run
@@ -1567,6 +1731,44 @@ components:
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
         lastUsedAt: { type: string, format: date-time }
+    ApprovalPolicy:
+      type: object
+      required: [action, workflows, expiresAfter, updatedBy, updatedAt]
+      properties:
+        action: { type: string, enum: [publish, run, deploy] }
+        workflows: { type: array, items: { type: string, format: uuid }, description: "empty: every workflow of the project" }
+        expiresAfter: { type: string, description: "Go duration, 1m to 720h; default 24h" }
+        notifyWorkflowId: { type: string, format: uuid, nullable: true, description: "published workflow started with each request (mode approval)" }
+        updatedBy: { type: string, format: uuid }
+        updatedAt: { type: string, format: date-time }
+    Approval:
+      type: object
+      required: [id, projectId, action, tokenId, userId, method, path, summary, status, createdAt, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        action: { type: string, enum: [publish, run, deploy] }
+        workflowId: { type: string, format: uuid }
+        tokenId: { type: string, format: uuid, description: "the agent token that asked" }
+        userId: { type: string, format: uuid, description: "the token's issuer" }
+        method: { type: string }
+        path: { type: string }
+        request: { description: "the stored request; only while pending" }
+        summary: { type: object, description: "what the request does: workflow, version or revision, or the deploy plan" }
+        status: { type: string, enum: [pending, approved, failed, rejected, expired] }
+        createdAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        decidedAt: { type: string, format: date-time }
+        decidedBy: { type: string, format: uuid }
+        comment: { type: string }
+        resultStatus: { type: integer, description: "HTTP status of the replay" }
+        result: { description: "answer of the replay; approval_stale or token_unusable when nothing was done" }
+    ApprovalRequested:
+      type: object
+      required: [approval, message]
+      properties:
+        approval: { $ref: "#/components/schemas/Approval" }
+        message: { type: string }
     AuditEvent:
       type: object
       description: >-
@@ -1584,7 +1786,7 @@ components:
         tokenKind: { type: string, enum: [session, personal, agent] }
         capabilities: { type: array, items: { type: string, enum: [invoke, diagnose, author] } }
         projectId: { type: string, format: uuid }
-        via: { type: string, enum: [api, mcp] }
+        via: { type: string, enum: [api, mcp, approval], description: "approval: the replay of an approved agent request (ADR 0031)" }
         action: { type: string, description: 'route pattern ("POST /v1/workflows/{id}/executions") or MCP tool ("mcp run_jobs_a")' }
         targets: { type: object, additionalProperties: { type: string }, description: "path parameters, identifying tool arguments, and the Location of a created resource" }
         requestSha256: { type: string, description: "hex SHA-256 of the request body or tool arguments; absent for bodies with passwords or credential data" }

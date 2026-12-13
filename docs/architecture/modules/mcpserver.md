@@ -36,14 +36,15 @@ Package `cocon.xebi.io/internal/mcpserver`.
 
 - **Endpoint:** `POST /mcp`, Streamable HTTP, stateless: no sessions and no SSE. GET answers 405. Any API replica can serve any request. Mounted by `api.NewHandler`.
 - **Tools by capability:**
-  - **All tokens with `invoke`, `diagnose` or `author`:** `get_execution`, `get_node_output`.
-  - **`diagnose` or `author`:** `get_authoring_guide`, `list_workflows`, `get_workflow`, `list_executions`, `describe_node_types` (a summary, or full descriptions for the named types), `record_fixture`.
-  - **`author`:** `export_workflows`, `validate_workflow` (a dry-run deploy of one workflow; the plan with issues is the answer), `deploy` (drafts by key, optional `dryRun`; it has no publish parameter), `run_tests`.
+  - **All tokens with `invoke`, `diagnose` or `author`:** `get_execution`, `get_node_output`, `get_approval`.
+  - **`diagnose` or `author`:** `get_authoring_guide`, `list_approval_policies`, `list_workflows`, `get_workflow`, `list_executions`, `describe_node_types` (a summary, or full descriptions for the named types), `record_fixture`.
+  - **`author`:** `export_workflows`, `validate_workflow` (a dry-run deploy of one workflow; the plan with issues is the answer), `deploy` (drafts by key, optional `dryRun`; it has no publish parameter), `request_publish` (needs a publish approval policy), `run_tests`.
   - **`invoke`:** `run_workflow` (by key or ID, resolved at call time) and one `run_<key>` tool per published workflow the token may invoke. `/` becomes `_` (keys contain no `_`, so names stay unique); workflows without a key get `run_<id>`.
 - **`run_<key>`:**
   - It starts the published version and polls until the execution stops running, for at most `RunWait` (60 s).
   - It returns the status, the error, and the outputs of the version's last nodes: nodes without outgoing connections, top-level runs only, at most 100 items per port (`truncated`).
   - A run still running or waiting durably returns its execution ID and a hint to use `get_execution`.
+- **Approvals ([ADR 0031](../../decisions/0031-approval-policies.md)):** a gated call returns the API's `{approval, message}` as its result, not an error, and the run tools return it instead of waiting. The instructions and the guide tell agents to inform their user and to follow the approval with `get_approval`.
 - **Errors:** an API error becomes a tool error (`isError`) with the API's message and code. Validation failures of `deploy` and `run_tests` include the plan with its issues. IDs are parsed as UUIDs before they reach a path; node IDs and scopes are escaped.
 
 ## Gotchas

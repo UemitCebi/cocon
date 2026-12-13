@@ -213,8 +213,16 @@ func deployRepo(ctx context.Context, w io.Writer, dir string, f deployFlags, dry
 		}
 		req.Activation = act
 	}
-	var plan deploy.Plan
-	err = c.do(ctx, "POST", "/v1/projects/"+pid+"/deploy", req, &plan)
+	var answer struct {
+		deploy.Plan
+		// An approval policy gates deploys of agent tokens (ADR 0031).
+		Approval *struct {
+			ID        string `json:"id"`
+			ExpiresAt string `json:"expiresAt"`
+		} `json:"approval"`
+	}
+	err = c.do(ctx, "POST", "/v1/projects/"+pid+"/deploy", req, &answer)
+	plan := answer.Plan
 	var ae *apiError
 	if errors.As(err, &ae) && ae.Status == 422 {
 		var body struct {
@@ -229,6 +237,11 @@ func deployRepo(ctx context.Context, w io.Writer, dir string, f deployFlags, dry
 	}
 	if err != nil {
 		return err
+	}
+	if answer.Approval != nil {
+		fmt.Fprintf(w, "waiting for approval %s (expires %s): a project admin approves it at /v1/approvals/%s; nothing was deployed yet\n",
+			answer.Approval.ID, answer.Approval.ExpiresAt, answer.Approval.ID)
+		return &ExitError{Code: 3}
 	}
 	if err := printPlan(w, f.output, &plan); err != nil {
 		return err
