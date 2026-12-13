@@ -88,11 +88,11 @@ var ErrSchemaOutdated = errors.New("store: database schema is out of date (run `
 // requiredFunctions are the newest database objects the code calls; their
 // presence shows that the schema is new enough. Update with each migration
 // that changes a function signature.
-var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid)", "authenticate_token(bytea)", "queue_stats()", "resolve_webhook(text, text, text)", "due_schedules(int)", "due_waits(int)", "resume_tenant(uuid, text)", "due_error_triggers(int)"}
+var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid)", "authenticate_token(bytea)", "queue_stats()", "resolve_webhook(text, text, text)", "due_schedules(int)", "due_waits(int)", "resume_tenant(uuid, text)", "due_error_triggers(int)", "prunable_executions(interval, int)", "expired_executions(int)"}
 
 // requiredColumns ("table.column") are the newest columns the queries use, for
 // migrations that add columns only.
-var requiredColumns = []string{"executions.traceparent", "node_run_outputs.schema", "workflow_versions.content", "workflows.active"}
+var requiredColumns = []string{"executions.traceparent", "node_run_outputs.schema", "workflow_versions.content", "workflows.active", "executions.data_pruned_at"}
 
 // CheckSchema returns ErrSchemaOutdated when migrations are missing, so
 // processes fail at startup instead of logging errors on every claim.

@@ -119,6 +119,7 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 		g.Go(func() error { return runner.NewSweeper(engine, cfg.SweepInterval, log).Run(ctx) })
 		g.Go(func() error { return runner.NewScheduler(engine, time.Second, log).Run(ctx) })
 		g.Go(func() error { return purgeDeliveries(ctx, st, log) })
+		g.Go(func() error { return retention(ctx, st, log) })
 	}
 	err = g.Wait()
 	log.Info("cocon stopped")
@@ -188,6 +189,42 @@ func workerID(cfg config.Config) string {
 		host = "cocon"
 	}
 	return fmt.Sprintf("%s-%d", host, os.Getpid())
+}
+
+// retention applies saveData and the tenants' retention policies hourly
+// (ADR 0024), in batches so that no transaction grows large.
+func retention(ctx context.Context, st *store.Store, log *slog.Logger) error {
+	const batch, maxBatches = 500, 200
+	run := func(name string, step func() (int, error)) {
+		total := 0
+		for range maxBatches {
+			n, err := step()
+			total += n
+			if err != nil {
+				if ctx.Err() == nil {
+					log.Error("retention failed", "job", name, "err", err)
+				}
+				break
+			}
+			if n < batch {
+				break
+			}
+		}
+		if total > 0 {
+			log.Info("retention", "job", name, "count", total)
+		}
+	}
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		run("prune_data", func() (int, error) { return st.PruneData(ctx, store.PruneGrace, batch) })
+		run("delete_executions", func() (int, error) { return st.DeleteExpired(ctx, batch) })
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-t.C:
+		}
+	}
 }
 
 // purgeDeliveries deletes webhook deduplication keys older than 24 h, hourly.

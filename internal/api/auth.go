@@ -48,6 +48,8 @@ func (h *handlers) routes() []route {
 		{"POST", "/v1/auth/login", http.HandlerFunc(h.login)},
 		{"POST", "/v1/auth/logout", h.authed(h.logout)},
 		{"GET", "/v1/me", h.authed(h.me)},
+		{"GET", "/v1/tenant", h.authed(h.getTenant)},
+		{"PATCH", "/v1/tenant", h.authed(h.updateTenant)},
 		{"PUT", "/v1/me/password", h.authed(h.changePassword)},
 		{"GET", "/v1/me/tokens", h.authed(h.listTokens)},
 		{"POST", "/v1/me/tokens", h.authed(h.createToken)},
@@ -163,6 +165,8 @@ func (h *handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, msg = http.StatusConflict, "not_waiting", "no resumable node run is waiting (for this node)"
 	case errors.Is(err, store.ErrAmbiguousResume):
 		status, code, msg = http.StatusBadRequest, "invalid", err.Error()
+	case errors.Is(err, store.ErrDataPruned):
+		status, code, msg = http.StatusConflict, "data_pruned", "the execution's data was removed by its retention policy; start a new execution instead"
 	case errors.Is(err, store.ErrExecutionFinished):
 		status, code, msg = http.StatusConflict, "execution_finished", "the execution is not running"
 	case errors.Is(err, store.ErrNotPublished), errors.Is(err, runner.ErrInvalidInput), errors.Is(err, runner.ErrTrigger), errors.Is(err, runner.ErrRetryNode),

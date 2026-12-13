@@ -556,6 +556,9 @@ func (s *Store) RetryExecution(ctx context.Context, p RetryParams, plan PlanFunc
 		if err != nil {
 			return err
 		}
+		if ex.DataPrunedAt.Valid {
+			return ErrDataPruned
+		}
 		if err := q.InsertRetryExecution(ctx, sqlcgen.InsertRetryExecutionParams{ID: p.RetryID, TenantID: p.TenantID,
 			WorkflowID: ex.WorkflowID, VersionID: ex.VersionID, Vars: ex.Vars, RetryOf: pgUUID(p.OriginalID), Traceparent: optText(p.Traceparent),
 			ResumeToken: optText(ResumeToken())}); err != nil {

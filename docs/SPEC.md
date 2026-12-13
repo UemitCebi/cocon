@@ -138,7 +138,7 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 - [x] A failed execution starts its error workflow once, with the failed execution's details; cancelled executions and failing error workflows do not. A broken error workflow setting is recorded, not retried forever. *`TestErrorWorkflows` (`internal/engine/runner`).*
 - [x] Execute Sub-Workflow runs a published workflow of the same project, once or per item; the parent waits durably and gets the children's output; a failed child fails the node; depth over 10 is refused. *`TestSubWorkflows` (`internal/engine/runner`).*
 - [x] A crash between starting children and suspending the parent neither loses nor duplicates children; cancelling the parent cancels its children. *`TestSubWorkflowChildrenAtomic`, `TestSubWorkflows/cancel`.*
-- [ ] `saveData: errorsOnly` and `none` drop item payloads after the grace period, keeping statuses and errors; tenant retention prunes payloads and deletes old executions in batches.
+- [x] `saveData: errorsOnly` and `none` drop item payloads after the grace period, keeping statuses and errors; tenant retention prunes payloads and deletes old executions in batches. *`TestRetention` (`internal/engine/runner`), `TestRetentionAPI` (`internal/api`).*
 - [ ] Nodes can store and read binary data; items carry references only; another tenant's blob reference is refused; unreferenced blobs are collected.
 - [ ] Outputs above the offload threshold are stored as blobs and read back transparently; HTTP Request can return binary, the webhook trigger accepts binary bodies, and blobs can be downloaded through the API.
 
@@ -270,7 +270,7 @@ Code node API: `items` in, `items` out, plus `vars`, `log`, and an optional capa
 **[LATER]** Python via WASM.
 
 ### 6.6 Data retention
-Per workflow `saveData: all | errorsOnly | none` plus a tenant-level retention period (full data for N days, metadata afterwards).
+Per workflow `saveData: all | errorsOnly | none` plus a tenant-level retention period (full data for N days, metadata afterwards, deletion after M days; defaults 30 and 90, [ADR 0024](decisions/0024-workflow-plumbing.md)).
 
 ---
 

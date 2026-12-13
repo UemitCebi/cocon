@@ -65,15 +65,17 @@ while holding the first, or two executions can deadlock.
 **saveData and retention**
 - Item payloads are needed while an execution runs, so `saveData` is applied
   after it finishes, by a scheduler job: `errorsOnly` drops the payloads of
-  succeeded executions, `none` of all finished executions. Counts, statuses
+  every finished execution that did not fail, `none` of all of them. Counts, statuses
   and errors stay. The job waits a grace period (1 h) so webhook answers and
   parent sub-workflow runs can still read the outputs.
 - Each tenant has `data_retention_days` (payloads, default 30) and
   `execution_retention_days` (whole executions, default 90), changed through
   `PATCH /v1/tenant` (`tenant:manage`). Executions keep `data_pruned_at` so
   the API can tell pruned from empty outputs.
-- The jobs work in batches across tenants through `SECURITY DEFINER`
-  functions owned by `cocon_queue`, like the other scheduler jobs.
+- The jobs work in batches: `SECURITY DEFINER` functions owned by
+  `cocon_queue` only list candidates across tenants; pruning and deleting
+  run in tenant transactions under RLS. An execution that a retry still
+  copies outputs from is deleted only after that retry.
   Partitioning by month stays a later optimization.
 
 **Binary data**
