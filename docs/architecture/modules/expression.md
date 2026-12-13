@@ -33,7 +33,7 @@ Package `cocon.xebi.io/internal/expression`.
 - **Results are checked:** non-finite numbers (`1/0`) and durations (date − date) are errors.
 - **Escaping:** `{{ "{{" }}` produces a literal `{{`; `\{{` is reserved (save error); comments inside `{{ }}` are rejected.
 - Map parameters are compiled and evaluated in key order, so the reported error is deterministic.
-- `Env` = `json`, `item.index`, `vars`, `execution`. Unknown top-level names fail at compile time.
+- `Env` = `json`, `item.index`, `vars`, `execution`. Unknown top-level names fail at compile time. `Options.Extra` allows further names, filled from `Env.Extra` (empty objects when not set); only declarative node templates use it (`params`, `response`, [ADR 0025](../../decisions/0025-declarative-nodes.md)). Built-in names cannot be overridden.
 - Errors carry the path inside the parameter (`rules[1].condition: …`).
 - `Normalize` converts `json.Number` to `int` / `float64`; integers beyond int64 become strings (exact, compared as text); it copies, never mutates.
 

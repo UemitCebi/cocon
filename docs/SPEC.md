@@ -116,7 +116,7 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 - `saveData` enforced and a tenant retention job.
 - Binary data (`Item.Binary`) with a blob store (filesystem, then S3) and offload of large outputs.
 
-**2c — Nodes**
+**2c — Nodes** ([ADR 0025](decisions/0025-declarative-nodes.md) for declarative nodes)
 - LLM node (BYOK, `llmProvider` credential, [ADR 0012](decisions/0012-llm-byok.md)); OAuth2 client credentials for HTTP-based nodes.
 - Slack, SMTP, S3, SFTP, IMAP trigger.
 - Utility nodes: Date & Time, CSV/JSON/XML, Crypto/Hash, Compression.
@@ -144,7 +144,7 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 
 #### Definition of Done (2c)
 - [x] Utility nodes: Date & Time (time zones, calendar arithmetic, patterns), Extract from File and Convert to File (CSV, JSON, XML, text; CSV injection defused, no XML entities), Crypto (hash, HMAC, UUID, random bytes) and Compression (gzip, zip; entry and size limits). *`TestDateTime`, `TestExtractCSV`, `TestExtractJSONXMLText`, `TestConvertToFile`, `TestCrypto`, `TestCompression`, `TestRegistry` (`internal/nodes/util`).*
-- [ ] Declarative node format: a node defined as data (HTTP request template, parameter schema, credential slot, response mapping) runs like a Go node; Slack is rebuilt declaratively.
+- [x] Declarative node format: a node defined as data (HTTP request template, parameter schema, credential slot, response mapping) runs like a Go node; Slack is rebuilt declaratively. *`TestSlackPostMessage`, `TestSlackErrors`, `TestSlackListChannelsPaginates`, `TestSlackGetUserPerItem`, `TestGenericFeatures`, `TestEscapedPathHeaderAndAuth`, `TestLoadRejects`, `TestRegistryAndValidateParams` (`internal/nodes/declarative`), `TestExtraNames` (`internal/expression`).*
 - [ ] LLM node with BYOK `llmProvider` credentials ([ADR 0012](decisions/0012-llm-byok.md)); OAuth2 client credentials for HTTP-based nodes.
 - [ ] SMTP, S3 and SFTP nodes and an IMAP trigger.
 
@@ -542,6 +542,7 @@ Significant decisions are recorded as ADRs in [`decisions/`](decisions/README.md
 | D30 | Slice 2 in three parts (2a triggers and waits, 2b plumbing, 2c nodes); Microsoft 365 to slice 3 | §4.3 |
 | D31 | Explicit activation; webhooks, schedules and durable waits | [ADR 0023](decisions/0023-triggers-and-durable-waits.md) |
 | D32 | Error workflows via outbox, sub-workflows started with the parent's suspend, retention jobs, per-tenant blob store | [ADR 0024](decisions/0024-workflow-plumbing.md) |
+| D33 | Declarative nodes: JSON definitions with `{{ }}` templates, fixed auth schemes, cursor pagination; built in first, Slack as proof | [ADR 0025](decisions/0025-declarative-nodes.md) |
 
 ---
 

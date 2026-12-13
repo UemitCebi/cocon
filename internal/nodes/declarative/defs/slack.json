@@ -1,0 +1,123 @@
+{
+  "format": 1,
+  "type": "slack.api",
+  "version": 1,
+  "displayName": "Slack",
+  "description": "Posts and updates messages, lists channels and looks up users with a Slack bot token.",
+  "category": "action",
+  "baseUrl": "https://slack.com/api",
+  "credentialTypes": [
+    {
+      "type": "slackApi",
+      "displayName": "Slack Bot Token",
+      "fields": [{"name": "token", "displayName": "Bot token (xoxb-…)", "secret": true, "required": true}],
+      "auth": {"scheme": "bearer", "field": "token"}
+    }
+  ],
+  "credentialRequired": true,
+  "operations": {
+    "postMessage": {
+      "displayName": "Post message",
+      "description": "chat.postMessage: the item becomes {channel, ts, message}.",
+      "idempotent": false,
+      "params": {
+        "channel": {"type": "string", "description": "channel ID (C…), or a user ID for a direct message"},
+        "text": {"type": "string", "description": "message text (mrkdwn); the notification fallback when blocks are set"},
+        "blocks": {"type": "array", "description": "Block Kit blocks"},
+        "threadTs": {"type": "string", "description": "reply in the thread of this message ts"},
+        "unfurlLinks": {"type": "boolean"}
+      },
+      "required": ["channel"],
+      "request": {
+        "method": "POST",
+        "path": "/chat.postMessage",
+        "body": {
+          "channel": "{{ params.channel }}",
+          "text": "{{ params.text }}",
+          "blocks": "{{ params.blocks }}",
+          "thread_ts": "{{ params.threadTs }}",
+          "unfurl_links": "{{ params.unfurlLinks }}"
+        }
+      },
+      "response": {
+        "items": "{{ {channel: response.body.channel, ts: response.body.ts, message: response.body.message} }}",
+        "errorIf": "{{ response.body.ok != true }}",
+        "errorMessage": "{{ response.body.error }}",
+        "retryIf": "{{ response.body.error in ['ratelimited', 'internal_error', 'fatal_error', 'service_unavailable', 'request_timeout'] }}"
+      }
+    },
+    "updateMessage": {
+      "displayName": "Update message",
+      "description": "chat.update: replaces a message's text or blocks.",
+      "idempotent": true,
+      "params": {
+        "channel": {"type": "string", "description": "channel ID (C…), or a user ID for a direct message"},
+        "ts": {"type": "string", "description": "the message's ts"},
+        "text": {"type": "string", "description": "message text (mrkdwn); the notification fallback when blocks are set"},
+        "blocks": {"type": "array", "description": "Block Kit blocks"}
+      },
+      "required": ["channel", "ts"],
+      "request": {
+        "method": "POST",
+        "path": "/chat.update",
+        "body": {
+          "channel": "{{ params.channel }}",
+          "ts": "{{ params.ts }}",
+          "text": "{{ params.text }}",
+          "blocks": "{{ params.blocks }}"
+        }
+      },
+      "response": {
+        "items": "{{ {channel: response.body.channel, ts: response.body.ts, message: response.body.message} }}",
+        "errorIf": "{{ response.body.ok != true }}",
+        "errorMessage": "{{ response.body.error }}",
+        "retryIf": "{{ response.body.error in ['ratelimited', 'internal_error', 'fatal_error', 'service_unavailable', 'request_timeout'] }}"
+      }
+    },
+    "listChannels": {
+      "displayName": "List channels",
+      "description": "conversations.list: one item per channel, following the cursor.",
+      "idempotent": true,
+      "params": {
+        "types": {"type": "string", "default": "public_channel", "description": "comma-separated: public_channel, private_channel, mpim, im"},
+        "excludeArchived": {"type": "boolean", "default": true}
+      },
+      "request": {
+        "method": "GET",
+        "path": "/conversations.list",
+        "query": {
+          "types": "{{ params.types ?? 'public_channel' }}",
+          "exclude_archived": "{{ params.excludeArchived ?? true }}",
+          "limit": 200
+        }
+      },
+      "response": {
+        "items": "{{ response.body.channels }}",
+        "errorIf": "{{ response.body.ok != true }}",
+        "errorMessage": "{{ response.body.error }}",
+        "retryIf": "{{ response.body.error in ['ratelimited', 'internal_error', 'fatal_error', 'service_unavailable', 'request_timeout'] }}"
+      },
+      "pagination": {"next": "{{ response.body.response_metadata?.next_cursor }}", "param": "cursor", "maxPages": 50}
+    },
+    "getUser": {
+      "displayName": "Get user",
+      "description": "users.info: the item is the user.",
+      "idempotent": true,
+      "params": {
+        "user": {"type": "string", "description": "user ID (U…)"}
+      },
+      "required": ["user"],
+      "request": {
+        "method": "GET",
+        "path": "/users.info",
+        "query": {"user": "{{ params.user }}"}
+      },
+      "response": {
+        "items": "{{ response.body.user }}",
+        "errorIf": "{{ response.body.ok != true }}",
+        "errorMessage": "{{ response.body.error }}",
+        "retryIf": "{{ response.body.error in ['ratelimited', 'internal_error', 'fatal_error', 'service_unavailable', 'request_timeout'] }}"
+      }
+    }
+  }
+}
