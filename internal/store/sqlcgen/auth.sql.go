@@ -154,6 +154,63 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 	return i, err
 }
 
+const insertAgentToken = `-- name: InsertAgentToken :one
+INSERT INTO api_tokens (id, tenant_id, user_id, kind, name, token_hash, expires_at, project_id, capabilities, workflows)
+VALUES ($1, $2, $3, 'agent', $4, $5, $6, $7, $8, $9)
+RETURNING id, user_id, name, created_at, expires_at, last_used_at, project_id, capabilities, workflows
+`
+
+type InsertAgentTokenParams struct {
+	ID           uuid.UUID          `json:"id"`
+	TenantID     uuid.UUID          `json:"tenant_id"`
+	UserID       uuid.UUID          `json:"user_id"`
+	Name         string             `json:"name"`
+	TokenHash    []byte             `json:"token_hash"`
+	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
+	ProjectID    pgtype.UUID        `json:"project_id"`
+	Capabilities []string           `json:"capabilities"`
+	Workflows    []uuid.UUID        `json:"workflows"`
+}
+
+type InsertAgentTokenRow struct {
+	ID           uuid.UUID          `json:"id"`
+	UserID       uuid.UUID          `json:"user_id"`
+	Name         string             `json:"name"`
+	CreatedAt    time.Time          `json:"created_at"`
+	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
+	LastUsedAt   pgtype.Timestamptz `json:"last_used_at"`
+	ProjectID    pgtype.UUID        `json:"project_id"`
+	Capabilities []string           `json:"capabilities"`
+	Workflows    []uuid.UUID        `json:"workflows"`
+}
+
+func (q *Queries) InsertAgentToken(ctx context.Context, arg InsertAgentTokenParams) (InsertAgentTokenRow, error) {
+	row := q.db.QueryRow(ctx, insertAgentToken,
+		arg.ID,
+		arg.TenantID,
+		arg.UserID,
+		arg.Name,
+		arg.TokenHash,
+		arg.ExpiresAt,
+		arg.ProjectID,
+		arg.Capabilities,
+		arg.Workflows,
+	)
+	var i InsertAgentTokenRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.ProjectID,
+		&i.Capabilities,
+		&i.Workflows,
+	)
+	return i, err
+}
+
 const insertToken = `-- name: InsertToken :one
 INSERT INTO api_tokens (id, tenant_id, user_id, kind, name, token_hash, expires_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -205,6 +262,65 @@ func (q *Queries) InsertToken(ctx context.Context, arg InsertTokenParams) (Inser
 		&i.RevokedAt,
 	)
 	return i, err
+}
+
+const listAgentTokens = `-- name: ListAgentTokens :many
+SELECT t.id, t.user_id, u.email AS issuer_email, t.name, t.created_at, t.expires_at, t.last_used_at, t.project_id, t.capabilities, t.workflows
+FROM api_tokens t JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.user_id
+WHERE t.project_id = $1 AND t.kind = 'agent' AND t.revoked_at IS NULL
+  AND (t.expires_at IS NULL OR t.expires_at > now())
+  AND ($2::uuid = '00000000-0000-0000-0000-000000000000' OR t.user_id = $2)
+ORDER BY t.created_at, t.id
+`
+
+type ListAgentTokensParams struct {
+	ProjectID pgtype.UUID `json:"project_id"`
+	UserID    uuid.UUID   `json:"user_id"`
+}
+
+type ListAgentTokensRow struct {
+	ID           uuid.UUID          `json:"id"`
+	UserID       uuid.UUID          `json:"user_id"`
+	IssuerEmail  string             `json:"issuer_email"`
+	Name         string             `json:"name"`
+	CreatedAt    time.Time          `json:"created_at"`
+	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
+	LastUsedAt   pgtype.Timestamptz `json:"last_used_at"`
+	ProjectID    pgtype.UUID        `json:"project_id"`
+	Capabilities []string           `json:"capabilities"`
+	Workflows    []uuid.UUID        `json:"workflows"`
+}
+
+// A project's active agent tokens; a nil user lists everyone's.
+func (q *Queries) ListAgentTokens(ctx context.Context, arg ListAgentTokensParams) ([]ListAgentTokensRow, error) {
+	rows, err := q.db.Query(ctx, listAgentTokens, arg.ProjectID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAgentTokensRow
+	for rows.Next() {
+		var i ListAgentTokensRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.IssuerEmail,
+			&i.Name,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.ProjectID,
+			&i.Capabilities,
+			&i.Workflows,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listPersonalTokens = `-- name: ListPersonalTokens :many
@@ -369,6 +485,57 @@ func (q *Queries) ListUsers(ctx context.Context) ([]User, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const projectWorkflowIDs = `-- name: ProjectWorkflowIDs :many
+SELECT id FROM workflows WHERE project_id = $1 AND id = ANY($2::uuid[]) AND test_of IS NULL
+`
+
+type ProjectWorkflowIDsParams struct {
+	ProjectID uuid.UUID   `json:"project_id"`
+	Ids       []uuid.UUID `json:"ids"`
+}
+
+// The given workflows that belong to the project (not scratch workflows).
+func (q *Queries) ProjectWorkflowIDs(ctx context.Context, arg ProjectWorkflowIDsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, projectWorkflowIDs, arg.ProjectID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revokeAgentToken = `-- name: RevokeAgentToken :execrows
+UPDATE api_tokens SET revoked_at = now()
+WHERE id = $1 AND project_id = $2 AND kind = 'agent' AND revoked_at IS NULL
+  AND ($3::uuid = '00000000-0000-0000-0000-000000000000' OR user_id = $3)
+`
+
+type RevokeAgentTokenParams struct {
+	ID        uuid.UUID   `json:"id"`
+	ProjectID pgtype.UUID `json:"project_id"`
+	UserID    uuid.UUID   `json:"user_id"`
+}
+
+// Revokes an agent token of a project; a nil user may revoke anyone's.
+func (q *Queries) RevokeAgentToken(ctx context.Context, arg RevokeAgentTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeAgentToken, arg.ID, arg.ProjectID, arg.UserID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokeSessions = `-- name: RevokeSessions :exec

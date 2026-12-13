@@ -115,6 +115,9 @@ func (h *handlers) export(w http.ResponseWriter, r *http.Request, p auth.Princip
 	if err == nil {
 		_, err = h.auth.Authorize(r.Context(), p, project, auth.WorkflowRead)
 	}
+	if err == nil && p.LimitedToWorkflows() {
+		err = auth.ErrForbidden
+	}
 	if err != nil {
 		h.fail(w, r, err)
 		return

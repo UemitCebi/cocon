@@ -73,6 +73,54 @@ func ValidTenantRole(r string) bool { _, ok := tenantPerms[TenantRole(r)]; retur
 // ValidProjectRole reports whether r is a project role.
 func ValidProjectRole(r string) bool { _, ok := projectPerms[ProjectRole(r)]; return ok }
 
+// Capability is a grant of an agent token (ADR 0029).
+type Capability string
+
+const (
+	// CapInvoke runs published workflows.
+	CapInvoke Capability = "invoke"
+	// CapDiagnose reads workflows and executions.
+	CapDiagnose Capability = "diagnose"
+	// CapAuthor changes drafts and tests them.
+	CapAuthor Capability = "author"
+)
+
+// capabilityPerms are the project permissions a capability grants at most.
+var capabilityPerms = map[Capability][]Permission{
+	CapInvoke:   {ProjectRead, WorkflowRead, WorkflowRun, ExecutionRead},
+	CapDiagnose: {ProjectRead, WorkflowRead, ExecutionRead},
+	CapAuthor:   {ProjectRead, WorkflowRead, WorkflowWrite, ExecutionRead},
+}
+
+// Capabilities lists the capabilities in a stable order.
+var Capabilities = []Capability{CapInvoke, CapDiagnose, CapAuthor}
+
+// ValidCapability reports whether c is a capability.
+func ValidCapability(c string) bool { _, ok := capabilityPerms[Capability(c)]; return ok }
+
+// CapabilityPermissions returns the permissions a capability grants at most.
+func CapabilityPermissions(c Capability) []Permission { return slices.Clone(capabilityPerms[c]) }
+
+// AgentScope limits an agent token: one project, its capabilities, and the
+// workflows it may invoke (empty: all).
+type AgentScope struct {
+	ProjectID    uuid.UUID
+	Capabilities []Capability
+	Workflows    []uuid.UUID
+}
+
+// Has reports whether the scope includes a capability.
+func (s *AgentScope) Has(c Capability) bool { return slices.Contains(s.Capabilities, c) }
+
+func (s *AgentScope) allows(perm Permission) bool {
+	for _, c := range s.Capabilities {
+		if slices.Contains(capabilityPerms[c], perm) {
+			return true
+		}
+	}
+	return false
+}
+
 // Principal is the authenticated caller of a request.
 type Principal struct {
 	TenantID   uuid.UUID
@@ -80,11 +128,42 @@ type Principal struct {
 	TokenID    uuid.UUID
 	TokenKind  TokenKind
 	TenantRole TenantRole
+	// Scope is set for agent tokens.
+	Scope *AgentScope
 }
 
-// Can reports whether the principal has a tenant permission.
+// IsAgent reports whether the caller uses an agent token.
+func (p Principal) IsAgent() bool { return p.Scope != nil }
+
+// Can reports whether the principal has a tenant permission. Agent tokens
+// have none.
 func (p Principal) Can(perm Permission) bool {
-	return slices.Contains(tenantPerms[p.TenantRole], perm)
+	return !p.IsAgent() && slices.Contains(tenantPerms[p.TenantRole], perm)
+}
+
+// MayUseWorkflow reports whether the caller may see and use a workflow
+// beyond project permissions: an agent token with an invoke list and no
+// project-wide reading capability is limited to the listed workflows.
+func (p Principal) MayUseWorkflow(id uuid.UUID) bool {
+	return !p.LimitedToWorkflows() || slices.Contains(p.Scope.Workflows, id)
+}
+
+// LimitedToWorkflows reports whether the caller is an agent token that may
+// only see the workflows on its invoke list; project-wide views (export)
+// are refused to it.
+func (p Principal) LimitedToWorkflows() bool {
+	s := p.Scope
+	return s != nil && len(s.Workflows) > 0 && !s.Has(CapDiagnose) && !s.Has(CapAuthor)
+}
+
+// MayInvoke reports whether the caller may run a workflow: agent tokens
+// need invoke and, with an invoke list, the workflow on it.
+func (p Principal) MayInvoke(id uuid.UUID) bool {
+	s := p.Scope
+	if s == nil {
+		return true
+	}
+	return s.Has(CapInvoke) && (len(s.Workflows) == 0 || slices.Contains(s.Workflows, id))
 }
 
 // IsTenantAdmin reports whether the principal administers the tenant; tenant
@@ -94,10 +173,15 @@ func (p Principal) IsTenantAdmin() bool {
 }
 
 // CanInProject reports whether the principal has perm in a project where its
-// membership role is role ("" for no membership).
+// membership role is role ("" for no membership). An agent token has the
+// intersection of its capabilities and its issuer's role; the project is
+// checked by Authorize.
 func (p Principal) CanInProject(role ProjectRole, perm Permission) bool {
 	if p.IsTenantAdmin() {
 		role = ProjectAdmin
+	}
+	if p.Scope != nil && !p.Scope.allows(perm) {
+		return false
 	}
 	return slices.Contains(projectPerms[role], perm)
 }

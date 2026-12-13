@@ -47,6 +47,7 @@ Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store
 - Migration `00018_output_offload.sql` — `node_run_outputs.items_blob`.
 - Migration `00019_workflow_keys.sql` — `workflows.key` (nullable, pattern-checked, unique per project; [ADR 0027](../../decisions/0027-workflows-as-code.md)).
 - Migration `00020_test_runs.sql` — `workflows.test_of`: the key whose test runs a hidden scratch workflow holds (unique per project, never together with `key`), and execution mode `test` ([ADR 0028](../../decisions/0028-test-fixtures.md)). Workflow listings and `ProjectWorkflowsForDeploy` skip scratch workflows; `QueueErrorTrigger` skips modes `error` and `test`. `Store.ScratchWorkflow` (`local.go`) gets or creates the scratch workflow of a key (`EnsureScratchWorkflow`, an upsert).
+- Migration `00021_agent_tokens.sql` — token kind `agent`; `api_tokens.project_id` (FK to the project, cascade), `capabilities` (subset of invoke, diagnose, author) and `workflows` (invoke list), with a check that exactly agent tokens have a project and capabilities; `authenticate_token` also returns them (`TokenOwner.ProjectID`, `Capabilities`, `Workflows`). Queries `InsertAgentToken`, `ListAgentTokens`, `RevokeAgentToken`, `ProjectWorkflowIDs`.
 - `deploy.go`:
   - `DeployState` returns the project's workflows with parsed drafts, and its credentials by name.
   - `ApplyDeploy` locks the project's keyed workflows in id order, then applies every `DeployStep` in one transaction:

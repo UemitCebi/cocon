@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 var fast = Argon2Params{Memory: 1024, Time: 1, Threads: 1}
@@ -128,5 +130,43 @@ func TestLimiter(t *testing.T) {
 	l.Reset("k")
 	if !l.Allowed("k") {
 		t.Fatal("reset")
+	}
+}
+
+func TestAgentScope(t *testing.T) {
+	a, b := uuid.New(), uuid.New()
+	agent := func(caps []Capability, wfs ...uuid.UUID) Principal {
+		return Principal{TenantRole: TenantMember, TokenKind: KindAgent, Scope: &AgentScope{ProjectID: uuid.New(), Capabilities: caps, Workflows: wfs}}
+	}
+	inv := agent([]Capability{CapInvoke}, a)
+	for _, tc := range []struct {
+		p    Principal
+		role ProjectRole
+		perm Permission
+		want bool
+	}{
+		{inv, ProjectAdmin, WorkflowRun, true},
+		{inv, ProjectAdmin, WorkflowWrite, false}, // not granted by invoke
+		{inv, ProjectViewer, WorkflowRun, false},  // the issuer lacks it
+		{agent([]Capability{CapAuthor}), ProjectEditor, WorkflowWrite, true},
+		{agent([]Capability{CapAuthor}), ProjectEditor, WorkflowPublish, false},
+		{agent([]Capability{CapAuthor, CapInvoke}), ProjectAdmin, CredentialUse, false},
+		{agent([]Capability{CapDiagnose}), ProjectAdmin, ExecutionCancel, false},
+	} {
+		if got := tc.p.CanInProject(tc.role, tc.perm); got != tc.want {
+			t.Errorf("%v as %s: %s = %v", tc.p.Scope.Capabilities, tc.role, tc.perm, got)
+		}
+	}
+	if inv.Can(ProjectCreate) || inv.Can(UserManage) {
+		t.Error("agent tokens have no tenant permissions")
+	}
+	if !inv.MayInvoke(a) || inv.MayInvoke(b) || inv.MayUseWorkflow(b) || !inv.LimitedToWorkflows() {
+		t.Error("invoke list not applied")
+	}
+	if wide := agent([]Capability{CapInvoke, CapDiagnose}, a); !wide.MayUseWorkflow(b) || wide.MayInvoke(b) || wide.LimitedToWorkflows() {
+		t.Error("diagnose reads every workflow, invoke stays limited")
+	}
+	if (Principal{}).MayInvoke(b) != true || !LooksLikeToken("cca_"+strings.Repeat("A", 43)) {
+		t.Error("people and token format")
 	}
 }

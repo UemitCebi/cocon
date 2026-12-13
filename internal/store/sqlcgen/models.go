@@ -12,16 +12,19 @@ import (
 )
 
 type ApiToken struct {
-	ID         uuid.UUID          `json:"id"`
-	TenantID   uuid.UUID          `json:"tenant_id"`
-	UserID     uuid.UUID          `json:"user_id"`
-	Kind       string             `json:"kind"`
-	Name       string             `json:"name"`
-	TokenHash  []byte             `json:"token_hash"`
-	CreatedAt  time.Time          `json:"created_at"`
-	ExpiresAt  pgtype.Timestamptz `json:"expires_at"`
-	LastUsedAt pgtype.Timestamptz `json:"last_used_at"`
-	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
+	ID           uuid.UUID          `json:"id"`
+	TenantID     uuid.UUID          `json:"tenant_id"`
+	UserID       uuid.UUID          `json:"user_id"`
+	Kind         string             `json:"kind"`
+	Name         string             `json:"name"`
+	TokenHash    []byte             `json:"token_hash"`
+	CreatedAt    time.Time          `json:"created_at"`
+	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
+	LastUsedAt   pgtype.Timestamptz `json:"last_used_at"`
+	RevokedAt    pgtype.Timestamptz `json:"revoked_at"`
+	ProjectID    pgtype.UUID        `json:"project_id"`
+	Capabilities []string           `json:"capabilities"`
+	Workflows    []uuid.UUID        `json:"workflows"`
 }
 
 type Blob struct {

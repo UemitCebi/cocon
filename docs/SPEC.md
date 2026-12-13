@@ -157,7 +157,8 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 Engineers and their agents author, test and operate workflows from repositories and through MCP, within scopes an engineer sets ([ADR 0026](decisions/0026-positioning.md)).
 - Workflows as code ([ADR 0027](decisions/0027-workflows-as-code.md)): workflow keys, portable references, atomic deploy and plan, export; CLI `validate`, `plan`, `deploy`, `pull`.
 - Test fixtures ([ADR 0028](decisions/0028-test-fixtures.md)): pinned nodes, assertions on outputs, safe by default, run on the server in hidden scratch workflows; CLI `test`; fixtures recorded from executions (`test --record`).
-- MCP server with capability-scoped tokens (invoke, author, diagnose); traces of agent actions recorded from the start (raw material for crystallization, §10.3).
+- Agent tokens ([ADR 0029](decisions/0029-agent-tokens-and-mcp.md)): issued by a person for one project with capabilities `invoke`, `diagnose`, `author`, never more than the issuer's role, enforced for every API route.
+- MCP server on those tokens (ADR 0029); traces of agent actions recorded from the start (raw material for crystallization, §10.3).
 - Audit log (API) and approval policies.
 
 #### Definition of Done (3)
@@ -422,7 +423,7 @@ Slice 1: email/password (argon2id) + personal API tokens (hashed), as decided in
 - It covers single judgment steps inside deterministic workflows. An in-workflow agent framework is a non-goal (§1.2).
 
 ### 10.2 Agents as authors and callers (MCP)
-Agents live outside cocon (Claude Code, Cursor, orchestrators) and work through an **MCP server** with **capability-scoped tokens** ([ADR 0026](decisions/0026-positioning.md)):
+Agents live outside cocon (Claude Code, Cursor, orchestrators) and work through an **MCP server** with **capability-scoped tokens** ([ADR 0026](decisions/0026-positioning.md); tokens and server design in [ADR 0029](decisions/0029-agent-tokens-and-mcp.md)):
 - **Invoke capabilities:** run workflow X with input matching its schema, and nothing else. Published workflows become MCP tools.
 - **Author capabilities:** create and change drafts in project P, validate them, run them against test fixtures (dry run), and read executions and errors for diagnosis. Publishing needs a person, or an approval policy that allows it.
 - **Approval policies** per action class, for example: steps of node type Y need a human (durable approval, ADR 0023).

@@ -74,3 +74,27 @@ WHERE m.user_id = $1 ORDER BY p.name;
 
 -- name: GetProject :one
 SELECT * FROM projects WHERE id = $1;
+
+-- name: InsertAgentToken :one
+INSERT INTO api_tokens (id, tenant_id, user_id, kind, name, token_hash, expires_at, project_id, capabilities, workflows)
+VALUES ($1, $2, $3, 'agent', $4, $5, $6, $7, $8, $9)
+RETURNING id, user_id, name, created_at, expires_at, last_used_at, project_id, capabilities, workflows;
+
+-- name: ListAgentTokens :many
+-- A project's active agent tokens; a nil user lists everyone's.
+SELECT t.id, t.user_id, u.email AS issuer_email, t.name, t.created_at, t.expires_at, t.last_used_at, t.project_id, t.capabilities, t.workflows
+FROM api_tokens t JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.user_id
+WHERE t.project_id = $1 AND t.kind = 'agent' AND t.revoked_at IS NULL
+  AND (t.expires_at IS NULL OR t.expires_at > now())
+  AND (sqlc.arg('user_id')::uuid = '00000000-0000-0000-0000-000000000000' OR t.user_id = sqlc.arg('user_id'))
+ORDER BY t.created_at, t.id;
+
+-- name: RevokeAgentToken :execrows
+-- Revokes an agent token of a project; a nil user may revoke anyone's.
+UPDATE api_tokens SET revoked_at = now()
+WHERE id = $1 AND project_id = $2 AND kind = 'agent' AND revoked_at IS NULL
+  AND (sqlc.arg('user_id')::uuid = '00000000-0000-0000-0000-000000000000' OR user_id = sqlc.arg('user_id'));
+
+-- name: ProjectWorkflowIDs :many
+-- The given workflows that belong to the project (not scratch workflows).
+SELECT id FROM workflows WHERE project_id = $1 AND id = ANY(sqlc.arg('ids')::uuid[]) AND test_of IS NULL;

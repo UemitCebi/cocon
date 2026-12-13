@@ -61,6 +61,9 @@ func (h *handlers) routes() []route {
 		{"GET", "/v1/projects", h.authed(h.listProjects)},
 		{"POST", "/v1/projects", h.authed(h.createProject)},
 		{"GET", "/v1/projects/{id}/members", h.authed(h.listMembers)},
+		{"POST", "/v1/projects/{id}/agent-tokens", h.authed(h.createAgentToken)},
+		{"GET", "/v1/projects/{id}/agent-tokens", h.authed(h.listAgentTokens)},
+		{"DELETE", "/v1/projects/{id}/agent-tokens/{tokenId}", h.authed(h.revokeAgentToken)},
 		{"PUT", "/v1/projects/{id}/members/{userId}", h.authed(h.setMember)},
 		{"DELETE", "/v1/projects/{id}/members/{userId}", h.authed(h.removeMember)},
 		{"GET", "/v1/projects/{id}/workflows", h.authed(h.listWorkflows)},
@@ -138,6 +141,7 @@ type apiError struct {
 func (h *handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var inv *auth.InvalidError
 	var bad *badRequest
+	var forb *forbidden
 	var invWf *invalidWorkflow
 	var ve *workflow.ValidationError
 	status, code, msg := http.StatusInternalServerError, "internal", "internal error"
@@ -203,11 +207,18 @@ func (h *handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, msg = http.StatusBadRequest, "invalid", inv.Msg
 	case errors.As(err, &bad):
 		status, code, msg = http.StatusBadRequest, "invalid", bad.msg
+	case errors.As(err, &forb):
+		status, code, msg = http.StatusForbidden, "forbidden", forb.msg
 	default:
 		h.log.ErrorContext(r.Context(), "request failed", "path", r.URL.Path, "err", err)
 	}
 	writeJSON(w, status, apiError{Code: code, Message: msg})
 }
+
+// forbidden is a 403 with a specific message.
+type forbidden struct{ msg string }
+
+func (e *forbidden) Error() string { return e.msg }
 
 type badRequest struct{ msg string }
 
