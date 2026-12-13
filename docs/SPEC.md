@@ -142,6 +142,12 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 - [x] Nodes can store and read binary data; items carry references only; another tenant's blob reference is refused; unreferenced blobs are collected. *`TestBinaryData` (`internal/engine/runner`), `TestFS` (`internal/blob`), `TestBinary` (`internal/nodes/httpnode`), `TestBinaryAPI` (`internal/api`).*
 - [x] Outputs above the offload threshold are stored as blobs and read back transparently; HTTP Request can return binary, the webhook trigger accepts binary bodies, and blobs can be downloaded through the API. *`TestOutputOffload`, `TestBinaryData` (`internal/engine/runner`), `TestBinary` (`internal/nodes/httpnode`), `TestBinaryAPI` (`internal/api`).*
 
+#### Definition of Done (2c)
+- [x] Utility nodes: Date & Time (time zones, calendar arithmetic, patterns), Extract from File and Convert to File (CSV, JSON, XML, text; CSV injection defused, no XML entities), Crypto (hash, HMAC, UUID, random bytes) and Compression (gzip, zip; entry and size limits). *`TestDateTime`, `TestExtractCSV`, `TestExtractJSONXMLText`, `TestConvertToFile`, `TestCrypto`, `TestCompression`, `TestRegistry` (`internal/nodes/util`).*
+- [ ] Declarative node format: a node defined as data (HTTP request template, parameter schema, credential slot, response mapping) runs like a Go node; Slack is rebuilt declaratively.
+- [ ] LLM node with BYOK `llmProvider` credentials ([ADR 0012](decisions/0012-llm-byok.md)); OAuth2 client credentials for HTTP-based nodes.
+- [ ] SMTP, S3 and SFTP nodes and an IMAP trigger.
+
 
 ---
 

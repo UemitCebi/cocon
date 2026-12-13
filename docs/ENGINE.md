@@ -404,6 +404,11 @@ return items.map(i => ({ json: { ...i.json, total: i.json.price * i.json.qty } }
 | `core.respondToWebhook@1` | Batch | AnyItems | ✓ | Slice 2a. Answers the request of a `webhook` execution once; items pass through. |
 | `core.noop@1` | Batch | AnyItems | ✓ | |
 | `core.stopAndError@1` | Batch | AnyItems | ✓ | Fails execution with a configured message. |
+| `util.dateTime@1` | PerItem | AnyItems | ✓ | Slice 2c. Format, add/subtract, diff, start of period; time zones and patterns ([module](architecture/modules/nodes-util.md)). |
+| `util.extractFromFile@1` | PerItem | AnyItems | ✓ | Slice 2c. Binary CSV/JSON/XML/text → items. |
+| `util.convertToFile@1` | Batch | AnyItems | ✓ | Slice 2c. All items → one CSV/JSON/XML/text file. |
+| `util.crypto@1` | PerItem | AnyItems | ✓ | Slice 2c. Hash, HMAC (`hmacSecret` credential), UUID, random bytes. |
+| `util.compression@1` | PerItem | AnyItems | ✓ | Slice 2c. gzip and zip, with entry and size limits on decompression. |
 
 ---
 

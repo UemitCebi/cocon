@@ -28,6 +28,7 @@ import (
 	"cocon.xebi.io/internal/nodes/core"
 	"cocon.xebi.io/internal/nodes/httpnode"
 	"cocon.xebi.io/internal/nodes/pgnode"
+	"cocon.xebi.io/internal/nodes/util"
 	"cocon.xebi.io/internal/nodes/webhook"
 	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/tracing"
@@ -164,7 +165,9 @@ func newRegistry(cfg config.Config) *registry.Registry {
 		Register(core.All()...).
 		Register(httpnode.New(netguard.NewClient(policy, netguard.Options{})), pgnode.New(policy), codenode.New()).
 		Register(webhook.Trigger{}, webhook.Respond{}).
+		Register(util.All()...).
 		RegisterCredentialTypes(httpnode.CredentialTypes()...).
+		RegisterCredentialTypes(util.CredentialTypes()...).
 		RegisterCredentialTypes(webhook.CredentialTypes()...).
 		RegisterCredentialTypes(pgnode.CredentialType())
 }
