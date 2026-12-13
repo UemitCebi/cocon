@@ -5,8 +5,13 @@
 package sdktest
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
+	"io"
 	"iter"
 	"log/slog"
 
@@ -26,6 +31,33 @@ type Input struct {
 	Prev        json.RawMessage
 	// Resume, if set, makes the run a woken run (sdk.Resumed).
 	Resume *sdk.Resume
+	// Blobs is an in-memory blob store (sdk.PutBlob, sdk.OpenBlob) by
+	// blob ID; it is created on the first PutBlob.
+	Blobs map[string][]byte
+}
+
+// PutBlob implements sdk.Blobs in memory.
+func (in *Input) PutBlob(_ context.Context, r io.Reader, meta sdk.BlobMeta) (sdk.BlobRef, error) {
+	b, err := io.ReadAll(r)
+	if err != nil {
+		return sdk.BlobRef{}, err
+	}
+	sum := sha256.Sum256(b)
+	id := "sha256:" + hex.EncodeToString(sum[:])
+	if in.Blobs == nil {
+		in.Blobs = map[string][]byte{}
+	}
+	in.Blobs[id] = b
+	return sdk.BlobRef{ID: id, Size: int64(len(b)), MimeType: meta.MimeType, FileName: meta.FileName}, nil
+}
+
+// OpenBlob implements sdk.Blobs in memory.
+func (in *Input) OpenBlob(_ context.Context, ref sdk.BlobRef) (io.ReadCloser, error) {
+	b, ok := in.Blobs[ref.ID]
+	if !ok {
+		return nil, fmt.Errorf("sdktest: blob %s not found", ref.ID)
+	}
+	return io.NopCloser(bytes.NewReader(b)), nil
 }
 
 // Resumed implements sdk.Waker.

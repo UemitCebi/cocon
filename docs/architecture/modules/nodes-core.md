@@ -20,6 +20,7 @@ Package `cocon.xebi.io/internal/nodes/core`.
 
 - `core.go` — `manualTrigger`, `scheduleTrigger`, `errorTrigger`, `noop`, `set`, `merge`, `splitOut`, `aggregate`, `stopAndError`.
 - `subworkflow.go` — `workflowTrigger`, `executeWorkflow` (through the internal [subworkflow](subworkflow.md) contract).
+- Pass-through nodes (No-Op, Merge, Set, Wait, Respond to Webhook) keep the items' binary data; Execute Sub-Workflow hands it to the children and back.
 - `wait.go` — `wait`, `approval` (durable waits through `sdk.Suspend` / `sdk.Resumed`).
 - `loop.go` — `loop` (Loop Over Items).
 - `flow.go` — `if`, `filter`, `switch`.

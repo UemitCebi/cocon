@@ -115,6 +115,9 @@ type StartRequest struct {
 	ExecutionID uuid.UUID
 	// DedupKey deduplicates webhook deliveries (store.DuplicateError).
 	DedupKey string
+	// Items, if set, are the trigger items instead of Input; they may
+	// reference binary data of the tenant.
+	Items []sdk.Item
 }
 
 // ErrInvalidInput reports an unusable trigger payload.
@@ -154,7 +157,14 @@ func (e *Engine) startParams(ctx context.Context, r StartRequest) (store.StartPa
 	if err != nil {
 		return store.StartParams{}, err
 	}
-	items, count, err := triggerItems(r.Input)
+	var items json.RawMessage
+	var count int
+	if r.Items != nil {
+		items, err = encodeItems(r.Items)
+		count = len(r.Items)
+	} else {
+		items, count, err = triggerItems(r.Input)
+	}
 	if err != nil {
 		return store.StartParams{}, err
 	}
@@ -162,11 +172,15 @@ func (e *Engine) startParams(ctx context.Context, r StartRequest) (store.StartPa
 	if jerr != nil || g.Settings.Vars == nil {
 		vars = []byte(`{}`)
 	}
-	return store.StartParams{
+	p := store.StartParams{
 		ExecutionID: r.ExecutionID, TenantID: r.TenantID, WorkflowID: r.WorkflowID, VersionID: r.VersionID, Mode: r.Mode, Vars: vars,
 		TriggerNodeID: trigger.ID, TriggerOutput: store.Output{Port: workflow.PortMain, Items: items, Count: count, Schema: inferSchema(items)},
 		Traceparent: tracing.Traceparent(ctx), DedupKey: r.DedupKey,
-	}, nil
+	}
+	if err := e.checkBlobs(ctx, &p, blobIDs(r.Items)); err != nil {
+		return store.StartParams{}, err
+	}
+	return p, nil
 }
 
 // FireSchedule starts the execution of a due schedule, unless another

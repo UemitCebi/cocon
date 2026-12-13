@@ -29,6 +29,9 @@ import (
 // Item is the unit of data between nodes (ADR 0006).
 type Item struct {
 	JSON map[string]any `json:"json"`
+	// Binary holds references to binary data (files) by name, e.g. "data".
+	// The bytes live in the engine's blob store (see PutBlob, OpenBlob).
+	Binary map[string]BlobRef `json:"binary,omitempty"`
 	// Lineage points at the input items this item was derived from. The SDK
 	// sets it for PerItem nodes; Batch nodes may set it explicitly.
 	Lineage []ItemRef `json:"lineage,omitempty"`

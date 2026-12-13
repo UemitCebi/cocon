@@ -12,6 +12,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -73,10 +74,11 @@ func (*Request) Describe() sdk.Description {
 			"url":{"type":"string"},
 			"query":{"type":"object"},
 			"headers":{"type":"object"},
-			"bodyType":{"enum":["none","json","form","text"]},
+			"bodyType":{"enum":["none","json","form","text","binary"],"description":"binary: send the item's binary data named by binaryField"},
 			"body":{},
 			"contentType":{"type":"string"},
-			"responseFormat":{"enum":["auto","json","text"],"default":"auto"},
+			"responseFormat":{"enum":["auto","json","text","file"],"default":"auto","description":"file: store the body as binary data named by binaryField; auto does so for non-text bodies"},
+			"binaryField":{"type":"string","default":"data","description":"name of the binary data to send or to store the response in"},
 			"timeout":{"type":"string","default":"30s"},
 			"neverError":{"type":"boolean","default":false},
 			"idempotencyKey":{"type":"boolean","default":false}}}`),
@@ -95,10 +97,11 @@ type params struct {
 	Timeout        string         `json:"timeout"`
 	NeverError     bool           `json:"neverError"`
 	IdempotencyKey bool           `json:"idempotencyKey"`
+	BinaryField    string         `json:"binaryField"`
 }
 
 // paramNames are read per item (all may contain expressions).
-var paramNames = []string{"method", "url", "query", "headers", "bodyType", "body", "contentType", "responseFormat", "timeout", "neverError", "idempotencyKey"}
+var paramNames = []string{"method", "url", "query", "headers", "bodyType", "body", "contentType", "responseFormat", "timeout", "neverError", "idempotencyKey", "binaryField"}
 
 func (r *Request) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
 	cred, err := in.Credential("auth")
@@ -106,14 +109,28 @@ func (r *Request) Execute(ctx context.Context, in sdk.Input, out sdk.Output) err
 		return err
 	}
 	hasCred := err == nil
-	return sdk.PerItem(ctx, in, out, func(ctx context.Context, in sdk.Input, i int, _ sdk.Item) ([]sdk.Item, error) {
+	return sdk.PerItem(ctx, in, out, func(ctx context.Context, in sdk.Input, i int, item sdk.Item) ([]sdk.Item, error) {
 		var p params
 		for _, name := range paramNames {
 			if err := in.ParamInto(name, i, fieldPtr(&p, name)); err != nil {
 				return nil, sdk.Permanent(err)
 			}
 		}
-		req, cancel, err := build(ctx, p)
+		p.BinaryField = cmpOr(p.BinaryField, "data")
+		var bin *binaryBody
+		if p.BodyType == "binary" {
+			ref, ok := item.Binary[p.BinaryField]
+			if !ok {
+				return nil, sdk.Permanent(fmt.Errorf("the item has no binary data %q to send", p.BinaryField))
+			}
+			rc, err := sdk.OpenBlob(ctx, in, ref)
+			if err != nil {
+				return nil, err
+			}
+			defer func() { _ = rc.Close() }()
+			bin = &binaryBody{r: rc, mimeType: ref.MimeType, size: ref.Size}
+		}
+		req, cancel, err := build(ctx, p, bin)
 		if err != nil {
 			return nil, err
 		}
@@ -130,8 +147,43 @@ func (r *Request) Execute(ctx context.Context, in sdk.Input, out sdk.Output) err
 		if err != nil {
 			return nil, err
 		}
-		return []sdk.Item{{JSON: res}}, nil
+		if res.raw == nil {
+			return []sdk.Item{{JSON: res.json}}, nil
+		}
+		ref, err := sdk.PutBlob(ctx, in, bytes.NewReader(res.raw), sdk.BlobMeta{MimeType: res.mimeType, FileName: fileName(res.disposition, req.URL)})
+		if err != nil {
+			return nil, err
+		}
+		return []sdk.Item{{JSON: res.json, Binary: map[string]sdk.BlobRef{p.BinaryField: ref}}}, nil
 	})
+}
+
+// binaryBody is binary data sent as request body.
+type binaryBody struct {
+	r        io.Reader
+	mimeType string
+	size     int64
+}
+
+// result is a response: JSON for the item and, for binary bodies, the raw
+// bytes to store.
+type result struct {
+	json        map[string]any
+	raw         []byte
+	mimeType    string
+	disposition string
+}
+
+// fileName takes the file name from Content-Disposition, else from the
+// URL's last path segment.
+func fileName(disposition string, u *url.URL) string {
+	if _, ps, err := mime.ParseMediaType(disposition); err == nil && ps["filename"] != "" {
+		return path.Base(ps["filename"])
+	}
+	if b := path.Base(u.Path); b != "/" && b != "." {
+		return b
+	}
+	return ""
 }
 
 func fieldPtr(p *params, name string) any {
@@ -152,6 +204,8 @@ func fieldPtr(p *params, name string) any {
 		return &p.ContentType
 	case "responseFormat":
 		return &p.ResponseFormat
+	case "binaryField":
+		return &p.BinaryField
 	case "timeout":
 		return &p.Timeout
 	case "neverError":
@@ -161,7 +215,7 @@ func fieldPtr(p *params, name string) any {
 	}
 }
 
-func build(ctx context.Context, p params) (*http.Request, context.CancelFunc, error) {
+func build(ctx context.Context, p params, bin *binaryBody) (*http.Request, context.CancelFunc, error) {
 	method := strings.ToUpper(cmpOr(p.Method, http.MethodGet))
 	if !slices.Contains([]string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}, method) {
 		return nil, nil, sdk.Permanent(fmt.Errorf("unsupported method %q", p.Method))
@@ -187,7 +241,7 @@ func build(ctx context.Context, p params) (*http.Request, context.CancelFunc, er
 		}
 		timeout = d
 	}
-	body, contentType, err := encodeBody(method, p)
+	body, contentType, err := encodeBody(method, p, bin)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -196,6 +250,9 @@ func build(ctx context.Context, p params) (*http.Request, context.CancelFunc, er
 	if err != nil {
 		cancel()
 		return nil, nil, sdk.Permanent(err)
+	}
+	if bin != nil {
+		req.ContentLength = bin.size
 	}
 	req.Header.Set("User-Agent", "cocon")
 	if contentType != "" {
@@ -214,7 +271,7 @@ func build(ctx context.Context, p params) (*http.Request, context.CancelFunc, er
 	return req, cancel, nil
 }
 
-func encodeBody(method string, p params) (io.Reader, string, error) {
+func encodeBody(method string, p params, bin *binaryBody) (io.Reader, string, error) {
 	bodyType := p.BodyType
 	if bodyType == "" {
 		bodyType = "none"
@@ -243,6 +300,11 @@ func encodeBody(method string, p params) (io.Reader, string, error) {
 			}
 		}
 		return strings.NewReader(form.Encode()), "application/x-www-form-urlencoded", nil
+	case "binary":
+		if bin == nil {
+			return nil, "", sdk.Permanent(errors.New("bodyType binary needs binary data"))
+		}
+		return bin.r, cmpOr(p.ContentType, cmpOr(bin.mimeType, "application/octet-stream")), nil
 	case "text":
 		s, ok := p.Body.(string)
 		if !ok {
@@ -294,40 +356,47 @@ func applyAuth(req *http.Request, c sdk.Credential) error {
 	return nil
 }
 
-func (r *Request) do(req *http.Request, p params) (map[string]any, error) {
+func (r *Request) do(req *http.Request, p params) (result, error) {
 	resp, err := r.client.Do(req)
 	if err != nil {
 		if netguard.IsBlocked(err) {
-			return nil, sdk.Permanent(err)
+			return result{}, sdk.Permanent(err)
 		}
 		// Transport failures (refused, reset, DNS, timeouts) are usually transient;
 		// retries only happen if the node has a retry policy.
-		return nil, sdk.Retryable(errors.New(redactURL(err.Error(), req.URL)))
+		return result{}, sdk.Retryable(errors.New(redactURL(err.Error(), req.URL)))
 	}
 	defer func() { _ = resp.Body.Close() }()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponseBytes+1))
 	if err != nil {
-		return nil, sdk.Retryable(fmt.Errorf("read response: %w", err))
+		return result{}, sdk.Retryable(fmt.Errorf("read response: %w", err))
 	}
 	if len(raw) > MaxResponseBytes {
-		return nil, sdk.Permanent(fmt.Errorf("response larger than %d MiB", MaxResponseBytes>>20))
+		return result{}, sdk.Permanent(fmt.Errorf("response larger than %d MiB", MaxResponseBytes>>20))
 	}
 	if resp.StatusCode >= 400 && !p.NeverError {
 		err := fmt.Errorf("HTTP %s: %s", resp.Status, snippet(raw))
 		if resp.StatusCode == 408 || resp.StatusCode == 429 || resp.StatusCode >= 500 {
-			return nil, sdk.Retryable(err)
+			return result{}, sdk.Retryable(err)
 		}
-		return nil, sdk.Permanent(err)
-	}
-	body, err := decodeBody(raw, resp.Header.Get("Content-Type"), cmpOr(p.ResponseFormat, "auto"))
-	if err != nil {
-		return nil, sdk.Permanent(err)
+		return result{}, sdk.Permanent(err)
 	}
 	headers := make(map[string]any, len(resp.Header))
 	for k, v := range resp.Header {
 		headers[strings.ToLower(k)] = strings.Join(v, ", ")
 	}
-	return map[string]any{"statusCode": resp.StatusCode, "headers": headers, "body": body}, nil
+	format := cmpOr(p.ResponseFormat, "auto")
+	contentType := resp.Header.Get("Content-Type")
+	if format == "file" || (format == "auto" && isBinary(raw, contentType)) {
+		mt, _, _ := mime.ParseMediaType(contentType)
+		return result{json: map[string]any{"statusCode": resp.StatusCode, "headers": headers}, raw: raw,
+			mimeType: mt, disposition: resp.Header.Get("Content-Disposition")}, nil
+	}
+	body, err := decodeBody(raw, contentType, format)
+	if err != nil {
+		return result{}, sdk.Permanent(err)
+	}
+	return result{json: map[string]any{"statusCode": resp.StatusCode, "headers": headers, "body": body}}, nil
 }
 
 func decodeBody(raw []byte, contentType, format string) (any, error) {
@@ -345,12 +414,31 @@ func decodeBody(raw []byte, contentType, format string) (any, error) {
 		return v, nil
 	case format == "text" || format == "auto":
 		if !utf8.Valid(raw) {
-			return nil, errors.New("binary responses are not supported yet")
+			return nil, errors.New("the response is not text; use responseFormat file")
 		}
 		return string(raw), nil
 	default:
 		return nil, fmt.Errorf("unknown responseFormat %q", format)
 	}
+}
+
+// isBinary reports whether mode auto stores a body as a file: clearly
+// binary media types, and bodies of other non-text types that are not
+// valid UTF-8.
+func isBinary(raw []byte, contentType string) bool {
+	if len(raw) == 0 {
+		return false
+	}
+	mt, _, _ := mime.ParseMediaType(contentType)
+	switch {
+	case mt == "application/json" || strings.HasSuffix(mt, "+json"), strings.HasPrefix(mt, "text/"),
+		mt == "application/xml" || strings.HasSuffix(mt, "+xml"), mt == "application/x-www-form-urlencoded":
+		return false
+	case strings.HasPrefix(mt, "image/"), strings.HasPrefix(mt, "audio/"), strings.HasPrefix(mt, "video/"),
+		mt == "application/octet-stream", mt == "application/pdf", mt == "application/zip", mt == "application/gzip":
+		return true
+	}
+	return !utf8.Valid(raw)
 }
 
 func snippet(b []byte) string {

@@ -76,6 +76,7 @@ func (h *handlers) routes() []route {
 		{"GET", "/v1/workflows/{id}/executions", h.authed(h.listExecutions)},
 		{"GET", "/v1/executions/{id}", h.authed(h.getExecution)},
 		{"GET", "/v1/executions/{id}/node-runs/{nodeId}", h.authed(h.getNodeRun)},
+		{"GET", "/v1/executions/{id}/blobs/{blobId}", h.authed(h.getBlob)},
 		{"POST", "/v1/executions/{id}/cancel", h.authed(h.cancelExecution)},
 		{"POST", "/v1/executions/{id}/retry", h.authed(h.retryExecution)},
 		{"POST", "/v1/executions/{id}/resume", h.authed(h.resumeExecution)},

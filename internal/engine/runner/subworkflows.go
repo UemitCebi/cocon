@@ -2,7 +2,6 @@ package runner
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -113,19 +112,8 @@ func (e *Engine) childParams(ctx context.Context, c store.Claim, rc store.RunCon
 	}
 	params := make([]store.StartParams, len(ch.items))
 	for i, items := range ch.items {
-		objs := make([]map[string]any, len(items))
-		for j, it := range items {
-			objs[j] = it.JSON
-			if objs[j] == nil {
-				objs[j] = map[string]any{}
-			}
-		}
-		input, err := json.Marshal(objs)
-		if err != nil {
-			return nil, sdk.Permanent(fmt.Errorf("encode sub-workflow input: %w", err))
-		}
 		p, err := e.startParams(ctx, StartRequest{TenantID: c.TenantID, WorkflowID: target.ID, VersionID: version,
-			TriggerNodeID: trig.ID, Input: input, Mode: "subworkflow", ExecutionID: ch.ids[i]})
+			TriggerNodeID: trig.ID, Items: items, Mode: "subworkflow", ExecutionID: ch.ids[i]})
 		if err != nil {
 			return nil, sdk.Permanent(err)
 		}

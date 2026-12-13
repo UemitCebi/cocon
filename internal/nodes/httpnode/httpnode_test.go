@@ -210,3 +210,68 @@ func TestCredentialTypes(t *testing.T) {
 		t.Error("unknown field accepted")
 	}
 }
+
+// TestBinary: binary responses become binary data (file mode, or auto for
+// non-text bodies) and binary data can be sent as the request body.
+func TestBinary(t *testing.T) {
+	png := []byte{0x89, 'P', 'N', 'G', 0, 0xff}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/logo.png":
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(png)
+		case "/report":
+			w.Header().Set("Content-Type", "text/csv")
+			w.Header().Set("Content-Disposition", `attachment; filename="../q1.csv"`)
+			_, _ = w.Write([]byte("a,b\n1,2\n"))
+		case "/upload":
+			body, _ := io.ReadAll(r.Body)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(obj{"len": len(body), "type": r.Header.Get("Content-Type"), "same": string(body) == string(png)})
+		}
+	}))
+	defer srv.Close()
+	node := httpnode.New(loopbackClient())
+	ctx := context.Background()
+
+	in := &sdktest.Input{Ports: map[string][]sdk.Item{"main": sdktest.Items(obj{})}, Params: obj{"url": srv.URL + "/logo.png"}}
+	out, err := sdktest.Run(ctx, node, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	it := out.Ports["main"][0]
+	ref, ok := it.Binary["data"]
+	if !ok || ref.MimeType != "image/png" || ref.FileName != "logo.png" || ref.Size != int64(len(png)) || string(in.Blobs[ref.ID]) != string(png) {
+		t.Fatalf("auto binary: %+v %v", it.Binary, it.JSON)
+	}
+	if _, has := it.JSON["body"]; has || it.JSON["statusCode"] != 200 {
+		t.Errorf("json %v", it.JSON)
+	}
+
+	in = &sdktest.Input{Ports: map[string][]sdk.Item{"main": sdktest.Items(obj{})},
+		Params: obj{"url": srv.URL + "/report", "responseFormat": "file", "binaryField": "report"}}
+	out, err = sdktest.Run(ctx, node, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ref := out.Ports["main"][0].Binary["report"]; ref.FileName != "q1.csv" || ref.MimeType != "text/csv" {
+		t.Errorf("file mode: %+v", ref)
+	}
+
+	// Send the PNG back as the body of an upload.
+	item := sdk.Item{JSON: obj{}, Binary: map[string]sdk.BlobRef{"data": ref}}
+	in = &sdktest.Input{Ports: map[string][]sdk.Item{"main": {item}}, Blobs: in.Blobs,
+		Params: obj{"method": "POST", "url": srv.URL + "/upload", "bodyType": "binary"}}
+	in.Blobs[ref.ID] = png
+	out, err = sdktest.Run(ctx, node, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if body, _ := out.Ports["main"][0].JSON["body"].(obj); body["same"] != true || body["type"] != "image/png" {
+		t.Errorf("upload: %v", out.Ports["main"][0].JSON)
+	}
+	in.Ports["main"] = sdktest.Items(obj{})
+	if _, err := sdktest.Run(ctx, node, in); err == nil || !strings.Contains(err.Error(), `no binary data "data"`) {
+		t.Errorf("missing binary: %v", err)
+	}
+}

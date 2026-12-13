@@ -12,12 +12,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"cocon.xebi.io/internal/blob"
 	"cocon.xebi.io/internal/store/sqlcgen"
 )
 
 // Store wraps the application connection pool.
 type Store struct {
-	pool *pgxpool.Pool
+	pool  *pgxpool.Pool
+	blobs *blob.FS // nil: binary data disabled
 }
 
 // Option configures Open.
@@ -88,7 +90,7 @@ var ErrSchemaOutdated = errors.New("store: database schema is out of date (run `
 // requiredFunctions are the newest database objects the code calls; their
 // presence shows that the schema is new enough. Update with each migration
 // that changes a function signature.
-var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid)", "authenticate_token(bytea)", "queue_stats()", "resolve_webhook(text, text, text)", "due_schedules(int)", "due_waits(int)", "resume_tenant(uuid, text)", "due_error_triggers(int)", "prunable_executions(interval, int)", "expired_executions(int)"}
+var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid)", "authenticate_token(bytea)", "queue_stats()", "resolve_webhook(text, text, text)", "due_schedules(int)", "due_waits(int)", "resume_tenant(uuid, text)", "due_error_triggers(int)", "prunable_executions(interval, int)", "expired_executions(int)", "unreferenced_blobs(interval, int)"}
 
 // requiredColumns ("table.column") are the newest columns the queries use, for
 // migrations that add columns only.

@@ -68,6 +68,20 @@ func (failing) Execute(context.Context, sdk.Input, sdk.Output) error {
 	return sdk.Permanent(errors.New("boom"))
 }
 
+// forge emits an item that references the blob ID in its param "id",
+// whether or not the tenant has it.
+type forge struct{}
+
+func (forge) Describe() sdk.Description {
+	return sdk.Description{Type: "test.forge", Version: 1, Inputs: mainPort, Outputs: mainPort, Idempotent: true}
+}
+func (forge) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
+	id, _, _ := in.NodeParam("id")
+	s, _ := id.(string)
+	out.Emit("main", sdk.Item{JSON: map[string]any{}, Binary: map[string]sdk.BlobRef{"data": {ID: s}}})
+	return nil
+}
+
 // probe reports the Go types a node sees for its parameters (ADR 0022 value
 // domain) and optionally emits an item with invalid lineage.
 type probe struct{}
@@ -182,7 +196,7 @@ func newEnv(t testing.TB, st *store.Store, workers int, cfg runner.WorkerConfig)
 	fl := &flaky{}
 	open := &atomic.Bool{}
 	loopback := netguard.NewClient(netguard.Policy{Allowed: []netip.Prefix{netip.MustParsePrefix("127.0.0.0/8")}}, netguard.Options{})
-	reg := registry.New().Register(core.All()...).Register(fl, failing{}, gate{open}, block{}, panicking{}, probe{}, httpnode.New(loopback), codenode.New()).
+	reg := registry.New().Register(core.All()...).Register(fl, failing{}, gate{open}, block{}, panicking{}, probe{}, forge{}, httpnode.New(loopback), codenode.New()).
 		RegisterCredentialTypes(httpnode.CredentialTypes()...)
 	master, err := crypto.ParseMasterKey("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=")
 	if err != nil {
