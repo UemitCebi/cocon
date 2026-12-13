@@ -430,6 +430,8 @@ Agents live outside cocon (Claude Code, Cursor, orchestrators) and work through 
 - **Approval policies** per action class, for example: steps of node type Y need a human (durable approval, ADR 0023).
 - **Audit log** of every agent action: who, which capability, what changed or ran.
 - Agents never see credentials: nodes resolve them at run time and errors are redacted.
+- **Formats agents can read:** tool inputs carry JSON Schemas for definitions and fixtures, and `get_authoring_guide` explains formats, expressions and fixtures with examples that are tested. The first real agent session needed 4 validation and 5 test rounds without them.
+- **Later, exact decimals:** expression numbers are floating point (`10 * 1.19` is `11.899999999999999`); for now the guide teaches `round(x * 100) / 100`. Money workflows may need decimal functions; decide when a real workflow needs them.
 - n8n's MCP server already lets agents build workflows (2026). The difference is governance: scoped capabilities, approvals, audit, self-hosted.
 
 ### 10.3 Crystallization

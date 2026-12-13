@@ -46,15 +46,19 @@ the URL `<server>/mcp`, and the header `Authorization: Bearer cca_…`.
 ## 3. What the agent sees
 
 The tools depend on the capabilities. An `author` agent typically works like this:
-1. `export_workflows` gives the drafts in source form.
-2. It changes them and checks them with `validate_workflow`.
-3. It writes fixtures and runs them with `run_tests`. Nodes that reach other systems must be pinned.
-4. It saves the drafts with `deploy`.
-5. You review the change and publish.
+1. `get_authoring_guide` explains the workflow and fixture formats, expressions and the repository layout. The tool inputs also carry JSON Schemas.
+2. `export_workflows` gives the drafts in source form.
+3. It changes them and checks them with `validate_workflow`.
+4. It writes fixtures and runs them with `run_tests`. Nodes that reach other systems must be pinned.
+5. It saves the drafts with `deploy`.
+6. You review the change and publish.
 
 With `invoke`, each published workflow appears as a tool `run_<key>`, for
 example `run_billing_sync-invoices`. The tool returns the result of the
-run, or an execution ID for runs longer than a minute.
+run, or an execution ID for runs longer than a minute. Clients keep the
+tool list they loaded when they connected, so a workflow published later
+gets its `run_<key>` tool only after a reconnect (`/mcp` in Claude Code).
+Until then the agent can use `run_workflow` with the key.
 
 ## 4. Review what the agent did
 

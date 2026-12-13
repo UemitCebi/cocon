@@ -131,3 +131,4 @@ Deploys are idempotent. Redeploying the same files changes nothing, because vers
 - Activation in `cocon.json` requires `--publish`.
 - A pinned node emits its items every time it runs, also on every iteration of a loop.
 - Fixtures compare JSON only; binary data is not compared yet.
+- Coding agents connected through MCP get this layout, the definition and fixture formats and the expression rules from the `get_authoring_guide` tool ([agents guide](agents-mcp.md)). Keep the two in step when the formats change.

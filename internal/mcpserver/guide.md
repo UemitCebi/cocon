@@ -1,0 +1,88 @@
+# Authoring cocon workflows
+
+## Workflow definition
+
+A workflow is JSON. Its key (for example `billing/sync-invoices`: lower-case
+letters, digits, dashes, `/` between folders) is given next to it, not inside.
+
+```json
+{
+  "schemaVersion": 2,
+  "name": "VAT",
+  "settings": {"vars": {"rate": 0.19}},
+  "nodes": [
+    {"id": "start", "name": "Start", "type": "core.manualTrigger@1", "settings": {}},
+    {"id": "gross", "name": "Add gross", "type": "core.set@1",
+     "params": {"fields": {"gross": "{{ round(json.net * (1 + vars.rate) * 100) / 100 }}"}}, "settings": {}}
+  ],
+  "connections": [{"from": "start", "fromPort": "main", "to": "gross", "toPort": "main"}]
+}
+```
+
+- `schemaVersion` is 2. `name` is required.
+- Node: `id` (letters, digits, `_`, `-`; referenced by connections and fixtures), `name`, `type` (`<namespace>.<name>@<version>`), `params` (the node type's parameters), `settings` (`onError`: stop | continue | errorOutput; `retry`: {maxAttempts, backoff, initialDelay, maxDelay}; `timeout`; `alwaysRun`). Credentials: `"credentials": {"<slot>": {"name": "<credential name>"}}`.
+- Every connection names both ports. Most nodes have one input and one output port, `main`. Others: If `true`/`false`, Switch one port per rule plus `fallback`, Filter `discarded`, Merge inputs `input1`/`input2`, Loop `loop`/`done` out and `continue` in, Approval `approved`/`rejected`, `error` with `onError: errorOutput`.
+- Exactly the trigger nodes have no input. `core.manualTrigger@1` is started through the API (and run tools); its input object becomes one item, an array becomes one item per element.
+- Workflow `settings`: `vars` (static values, read as `vars.x`), `timezone`, `timeout`, `saveData`, `errorWorkflow` (`"key:<workflow key>"`).
+- `describe_node_types` lists the types; call it with `types` for their parameter schemas and ports.
+
+## Expressions
+
+String parameters may contain `{{ … }}` (expr-lang).
+- A parameter that is exactly one `{{ … }}` keeps the value's type: `"{{ json.net * 2 }}"` is a number. Text around it makes a string: `"Total: {{ json.net }}"`.
+- There is no `=` prefix (that is n8n). `"={{ json.net }}"` gives the string `"=…"`.
+- Variables: `json` (the current item), `item.index`, `vars`, `execution` (`id`, `mode`, `startedAt`). There is no `$json`, `$node` or `$input`.
+- Operators: arithmetic, `==`, `and`/`or`/`not`, `cond ? a : b`, `a ?? default`, `in`, `contains`, `startsWith`, `endsWith`, `matches`, `x.y?.z`.
+- Functions: `round`, `floor`, `ceil`, `abs`, `min`, `max`, `sum`, `mean`, `int`, `float`, `string`, `len`, `upper`, `lower`, `trim`, `split`, `join`, `replace`, `hasPrefix`, `hasSuffix`, `indexOf`, `filter`, `map`, `all`, `any`, `count`, `first`, `last`, `keys`, `values`, `toJSON`, `fromJSON`; dates `now()`, `date(s)`, `formatDate(d, "yyyy-MM-dd")`, `dateAdd(d, 1, "day")`, `dateDiff(a, b, "day")` in the workflow's time zone. Method calls (`x.Format()`) are not allowed; there is no `Math`.
+- Numbers are floating point: `10 * 1.19` is `11.899999999999999`. Round money explicitly: `round(x * 100) / 100`.
+- Write `{{ "{{" }}` for a literal `{{`.
+
+## Code node
+
+`core.code@1` runs JavaScript (no network, no files, 5 s, 64 MB).
+- Batch mode (default): the code is the body of `function (items, $vars, $execution)`; `items` is `[{json}, …]`; return an array of `{json: {...}}`.
+- `"mode": "perItem"`: the body of `function (item, $vars, $execution)`; return an item, an array, or `null` to drop it.
+- Prefer Set, If, Filter and Switch with expressions; use Code when they do not fit.
+
+## Fixtures (tests)
+
+A fixture tests one workflow: it starts it with `input` and asserts on node outputs. Pass it to `run_tests` as `{"key", "name", "fixture"}`.
+
+```json
+{
+  "description": "adds gross, rounded to cents",
+  "input": [{"net": 100}, {"net": 19.99}],
+  "expect": {
+    "status": "succeeded",
+    "nodes": {
+      "gross": {"main": {"items": [{"net": 100, "gross": 119}, {"net": 19.99, "gross": 23.79}]}}
+    }
+  }
+}
+```
+
+- `expect.nodes.<node id>` holds `ran` (true/false), `error` (a substring of the node's error), and per output port `{"items": [...], "match": "exact" | "subset", "count": n}`. `subset` checks only the fields you list. Numbers compare by value.
+- `"pin": {"<node id>": {"main": [{...}]}}` replaces a node by fixed items per port; the node does not run.
+- `"live": ["<node id>"]` lets a node with side effects run for real.
+- Safe by default: nodes that reach other systems (HTTP, Postgres, Slack, sub-workflows, approvals) must be pinned or listed in `live`, or the fixture is refused.
+- `trigger` picks the trigger node when there are several; `timeout` (default 60s, at most 5m).
+- Test edge values: zero, decimals such as 19.99, missing fields.
+
+## Repository layout
+
+When you keep workflows in files (the `cocon` CLI deploys them):
+
+```
+cocon.json                       {"project": "<name or ID>"}
+workflows/<key>.json             one definition; the path is the key
+tests/<key>/<fixture name>.json  fixtures of that workflow
+```
+
+`cocon validate` checks offline, `cocon test` runs fixtures, `cocon plan` / `cocon deploy` save drafts. `deploy` does not store fixtures; keep them in `tests/`.
+
+## Working loop
+
+1. `export_workflows` (existing drafts) and `describe_node_types`.
+2. `validate_workflow` until it has no errors; read warnings too.
+3. `run_tests` with fixtures until they pass.
+4. `deploy` saves drafts. A person reviews and publishes; then the workflow can run (`run_workflow`, or its `run_<key>` tool after reconnecting).

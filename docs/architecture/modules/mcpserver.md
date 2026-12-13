@@ -27,6 +27,8 @@ Package `cocon.xebi.io/internal/mcpserver`.
   - `instructions` is the server's guide for agents.
 - `tools.go`: tool inputs (schemas are inferred from the structs; `omitempty` marks optional fields), the read, author and run tools, `ToolName`, and the result helpers.
 - `audit.go`: `addTool` registers every tool so that each call is one audit event (`mcp <tool>`, [ADR 0030](../../decisions/0030-audit-log.md)). The tool's in-process API calls carry the event as their parent, so the changing ones are recorded as children. If the event cannot be written, the tool answers with an error and does not run.
+- `schemas.go`, `schemas/definition.json`, `schemas/fixture.json`: the input schemas of definitions (`validate_workflow`, `deploy`, `run_tests`) and fixtures (`run_tests`). `inputSchema` puts them into the inferred tool schema at dot paths such as `workflows[].definition`. The schemas describe the formats and accept extra fields; the server still validates strictly. `TestSchemas` checks them against the golden workflows and the guide's examples.
+- `guide.md`: the authoring guide returned by `get_authoring_guide`. `TestMCP` runs its example workflow and fixture as written, so the guide cannot drift from what cocon accepts.
 - `inproc.go`: `apiCall` (an in-process request to the API with the agent's token) and `apiError`.
 - The tests are in the api package (`internal/api/mcp_integration_test.go`, `TestMCP`), because they need the full server. They use the SDK's own client.
 
@@ -35,9 +37,9 @@ Package `cocon.xebi.io/internal/mcpserver`.
 - **Endpoint:** `POST /mcp`, Streamable HTTP, stateless: no sessions and no SSE. GET answers 405. Any API replica can serve any request. Mounted by `api.NewHandler`.
 - **Tools by capability:**
   - **All tokens with `invoke`, `diagnose` or `author`:** `get_execution`, `get_node_output`.
-  - **`diagnose` or `author`:** `list_workflows`, `get_workflow`, `list_executions`, `describe_node_types` (a summary, or full descriptions for the named types), `record_fixture`.
+  - **`diagnose` or `author`:** `get_authoring_guide`, `list_workflows`, `get_workflow`, `list_executions`, `describe_node_types` (a summary, or full descriptions for the named types), `record_fixture`.
   - **`author`:** `export_workflows`, `validate_workflow` (a dry-run deploy of one workflow; the plan with issues is the answer), `deploy` (drafts by key, optional `dryRun`; it has no publish parameter), `run_tests`.
-  - **`invoke`:** one `run_<key>` tool per published workflow the token may invoke. `/` becomes `_` (keys contain no `_`, so names stay unique); workflows without a key get `run_<id>`.
+  - **`invoke`:** `run_workflow` (by key or ID, resolved at call time) and one `run_<key>` tool per published workflow the token may invoke. `/` becomes `_` (keys contain no `_`, so names stay unique); workflows without a key get `run_<id>`.
 - **`run_<key>`:**
   - It starts the published version and polls until the execution stops running, for at most `RunWait` (60 s).
   - It returns the status, the error, and the outputs of the version's last nodes: nodes without outgoing connections, top-level runs only, at most 100 items per port (`truncated`).
@@ -48,7 +50,8 @@ Package `cocon.xebi.io/internal/mcpserver`.
 
 - `tools/list` runs again on every request, because the server is stateless. The run tools need one workflow listing per request.
 - A new API capability reaches agents only when a tool here maps it.
-- Tool names change when a workflow's key changes; agents list tools again.
+- Tool names change when a workflow's key changes; agents list tools again. Clients such as Claude Code keep the tool list from connect time, so a workflow published later has no `run_<key>` tool until they reconnect; `run_workflow` covers that gap.
+- When the definition or fixture format changes, update `schemas/` and `guide.md` with it.
 - In-process calls skip the access log; the `/mcp` request itself is logged.
 - Register tools with `addTool`, never `mcp.AddTool` directly, or their calls go unaudited ([audit](audit.md)).
 - Building the tool list reads the workflows with `audit.WithCoveredReads`. Those reads are not agent actions and are not recorded, so an MCP request alone adds no audit event.

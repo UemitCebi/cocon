@@ -2,8 +2,10 @@ package mcpserver
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -68,6 +70,11 @@ type (
 		Workflows []workflowItem `json:"workflows" jsonschema:"the workflows in source form, including those the tested ones reference"`
 		Fixtures  []fixtureItem  `json:"fixtures" jsonschema:"the fixtures to run"`
 	}
+	runWorkflowIn struct {
+		Key        string `json:"key,omitempty" jsonschema:"the workflow key, e.g. billing/sync-invoices"`
+		WorkflowID string `json:"workflowId,omitempty" jsonschema:"the workflow ID, for workflows without a key"`
+		Input      any    `json:"input,omitempty" jsonschema:"the trigger items: a JSON object or an array of objects"`
+	}
 	runIn struct {
 		Input any `json:"input,omitempty" jsonschema:"the trigger items: a JSON object or an array of objects"`
 	}
@@ -98,6 +105,11 @@ func (t tools) addReadTools(s *mcp.Server, all bool) {
 	if !all {
 		return
 	}
+	addTool(t, s, &mcp.Tool{Name: "get_authoring_guide", Annotations: readOnly,
+		Description: "How to write cocon workflows and fixtures: the definition format with an example, expressions ({{ }}, variables, functions, number rounding), the Code node, fixtures, the repository layout and the working loop. Read it before writing a workflow or fixture."},
+		func(context.Context, *mcp.CallToolRequest, noInput) (*mcp.CallToolResult, any, error) {
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: authoringGuide}}}, nil, nil
+		})
 	addTool(t, s, &mcp.Tool{Name: "list_workflows", Annotations: readOnly,
 		Description: "The project's workflows: ID, key, name, whether published and active."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, any, error) {
@@ -118,7 +130,7 @@ func (t tools) addReadTools(s *mcp.Server, all bool) {
 			if in.Status != "" {
 				q.Set("status", in.Status)
 			}
-			q.Set("limit", fmt.Sprint(cmpOr(in.Limit, 20)))
+			q.Set("limit", fmt.Sprint(cmp.Or(in.Limit, 20)))
 			return t.result(t.api.do(ctx, "GET", "/v1/workflows/"+in.WorkflowID+"/executions?"+q.Encode(), nil))
 		})
 	addTool(t, s, &mcp.Tool{Name: "describe_node_types", Annotations: readOnly,
@@ -141,6 +153,7 @@ func (t tools) addAuthorTools(s *mcp.Server) {
 			return t.result(t.api.do(ctx, "GET", "/v1/projects/"+t.project+"/export", nil))
 		})
 	addTool(t, s, &mcp.Tool{Name: "validate_workflow", Annotations: readOnly,
+		InputSchema: inputSchema[validateIn](map[string][]byte{"definition": definitionSchemaJSON}),
 		Description: "Validates one workflow in source form against the project (credential names, key references, node parameters) without changing anything."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in validateIn) (*mcp.CallToolResult, any, error) {
 			body := map[string]any{"workflows": []workflowItem{{Key: in.Key, Definition: in.Definition}}, "dryRun": true}
@@ -152,6 +165,7 @@ func (t tools) addAuthorTools(s *mcp.Server) {
 			return t.result(raw, err)
 		})
 	addTool(t, s, &mcp.Tool{Name: "deploy",
+		InputSchema: inputSchema[deployIn](map[string][]byte{"workflows[].definition": definitionSchemaJSON}),
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: ptr(false)},
 		Description: "Saves workflows in source form as drafts, by key, in one transaction (new keys create workflows). Never publishes: a person publishes. With dryRun it only plans."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in deployIn) (*mcp.CallToolResult, any, error) {
@@ -163,6 +177,7 @@ func (t tools) addAuthorTools(s *mcp.Server) {
 			return t.result(raw, err)
 		})
 	addTool(t, s, &mcp.Tool{Name: "run_tests",
+		InputSchema: inputSchema[testsIn](map[string][]byte{"workflows[].definition": definitionSchemaJSON, "fixtures[].fixture": fixtureSchemaJSON}),
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false)},
 		Description: "Runs test fixtures against workflows in source form without deploying them. Nodes that reach other systems must be pinned in the fixture. Returns pass or fail per fixture with the failed assertions and the execution ID."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in testsIn) (*mcp.CallToolResult, any, error) {
@@ -183,24 +198,60 @@ type workflowSummary struct {
 	PublishedVersionID *string `json:"publishedVersionId"`
 }
 
-// addRunTools adds one run_<key> tool per published workflow the token
-// may invoke.
-func (t tools) addRunTools(ctx context.Context, s *mcp.Server) error {
+// invocable lists the published workflows the token may invoke.
+func (t tools) invocable(ctx context.Context) ([]workflowSummary, error) {
 	var list struct {
 		Items []workflowSummary `json:"items"`
 	}
 	if err := t.api.into(ctx, "GET", "/v1/projects/"+t.project+"/workflows", nil, &list); err != nil {
+		return nil, err
+	}
+	var out []workflowSummary
+	for _, w := range list.Items {
+		if id, err := uuid.Parse(w.ID); err == nil && w.PublishedVersionID != nil && t.p.MayInvoke(id) {
+			out = append(out, w)
+		}
+	}
+	return out, nil
+}
+
+// addRunWorkflow adds run_workflow, which finds the workflow when it is
+// called: workflows published after the agent connected run without
+// reconnecting.
+func (t tools) addRunWorkflow(s *mcp.Server) {
+	addTool(t, s, &mcp.Tool{Name: "run_workflow",
+		Annotations: &mcp.ToolAnnotations{OpenWorldHint: ptr(true)},
+		Description: fmt.Sprintf("Runs a published workflow by key (or workflowId) and returns its status and the output of its last nodes. "+
+			"Same as its run_<key> tool, but also for workflows published since you connected. Runs longer than %s return the execution ID; follow up with get_execution.", t.cfg.RunWait)},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in runWorkflowIn) (*mcp.CallToolResult, any, error) {
+			if (in.Key == "") == (in.WorkflowID == "") {
+				return nil, nil, errors.New("give either key or workflowId")
+			}
+			ws, err := t.invocable(ctx)
+			if err != nil {
+				return nil, nil, err
+			}
+			var names []string
+			for _, w := range ws {
+				if (w.Key != nil && *w.Key == in.Key) || w.ID == in.WorkflowID {
+					return t.run(ctx, w.ID, in.Input)
+				}
+				names = append(names, workflowLabel(w))
+			}
+			return nil, nil, fmt.Errorf("no published workflow %q that this token may run; published and allowed: %s",
+				cmp.Or(in.Key, in.WorkflowID), cmp.Or(strings.Join(names, ", "), "none"))
+		})
+}
+
+// addRunTools adds one run_<key> tool per published workflow the token
+// may invoke.
+func (t tools) addRunTools(ctx context.Context, s *mcp.Server) error {
+	ws, err := t.invocable(ctx)
+	if err != nil {
 		return err
 	}
-	for _, w := range list.Items {
-		id, err := uuid.Parse(w.ID)
-		if err != nil || w.PublishedVersionID == nil || !t.p.MayInvoke(id) {
-			continue
-		}
-		name, label := ToolName(w), w.ID
-		if w.Key != nil {
-			label = *w.Key
-		}
+	for _, w := range ws {
+		name, label := ToolName(w), workflowLabel(w)
 		addTool(t, s, &mcp.Tool{Name: name, Title: w.Name,
 			Annotations: &mcp.ToolAnnotations{OpenWorldHint: ptr(true)},
 			Description: fmt.Sprintf("Runs the published workflow %q (%s) and returns its status and the output of its last nodes. "+
@@ -210,6 +261,14 @@ func (t tools) addRunTools(ctx context.Context, s *mcp.Server) error {
 			})
 	}
 	return nil
+}
+
+// workflowLabel is a workflow's key, or its ID without one.
+func workflowLabel(w workflowSummary) string {
+	if w.Key != nil {
+		return *w.Key
+	}
+	return w.ID
 }
 
 // ToolName is the run tool of a workflow: run_<key> with "/" as "_" (keys
@@ -391,10 +450,3 @@ func indent(raw []byte) string {
 }
 
 func ptr[T any](v T) *T { return &v }
-
-func cmpOr(n, def int) int {
-	if n == 0 {
-		return def
-	}
-	return n
-}
