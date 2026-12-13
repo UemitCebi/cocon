@@ -35,9 +35,9 @@ func TestParamSchemasAreEnforcedOnSave(t *testing.T) {
 	if err := compile(`{"seconds":"{{ vars.delay }}"}`); err != nil {
 		t.Fatalf("expressions must pass at save time: %v", err)
 	}
-	err := compile(`{"seconds":120}`)
+	err := compile(`{"seconds":40000000}`)
 	var ve *workflow.ValidationError
-	if !errors.As(err, &ve) || !strings.Contains(err.Error(), "nodes[1].params.seconds") || !strings.Contains(err.Error(), "must be at most 60") {
+	if !errors.As(err, &ve) || !strings.Contains(err.Error(), "nodes[1].params.seconds") || !strings.Contains(err.Error(), "must be at most 31622400") {
 		t.Fatalf("got %v", err)
 	}
 	if err := compile(`{"seconds":"soon"}`); err == nil || !strings.Contains(err.Error(), "must be number") {

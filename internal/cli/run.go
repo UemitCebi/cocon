@@ -233,7 +233,8 @@ func readSource(path string, stdin io.Reader) ([]byte, error) {
 	return os.ReadFile(path) //nolint:gosec // the user names the file to run
 }
 
-// waitExecution polls until the execution has finished and returns its status.
+// waitExecution polls until the execution has finished or waits durably
+// (cocon run has no scheduler to wake it) and returns its status.
 func waitExecution(ctx context.Context, st *store.Store, tenant, id uuid.UUID) (string, error) {
 	t := time.NewTicker(100 * time.Millisecond)
 	defer t.Stop()

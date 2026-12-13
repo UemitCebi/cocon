@@ -231,6 +231,13 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger, s
 		return fail(execErr)
 	}
 
+	if wt := out.wait; wt != nil {
+		if wt.Until.IsZero() && !wt.Resumable {
+			return fail(sdk.Permanent(errors.New("node suspended without a wake time and not resumable")))
+		}
+		st.outcome = OutcomeWaiting
+		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Wait: &store.Wait{Until: wt.Until, Resumable: wt.Resumable}, Metrics: m}, w.engine.Plan)
+	}
 	res := store.Result{LoopDone: out.loopDone, State: out.state, Metrics: m}
 	if r := out.response; r != nil && rc.Execution.Mode == "webhook" {
 		res.Response = &store.Response{Status: r.Status, Headers: r.Headers, Body: in.redact.bytes(r.Body)}
@@ -350,19 +357,28 @@ func (w *Worker) buildInput(ctx context.Context, c store.Claim, rc store.RunCont
 		}
 	}
 	nvars, _ := expression.Normalize(vars).(map[string]any)
-	in := &input{ports: map[string][]sdk.Item{}, params: node.Params, state: rc.PrevState, log: log,
+	resumeURL := w.engine.resumeURL(c.ExecutionID, rc.Execution.ResumeToken.String)
+	var resume *sdk.Resume
+	if len(rc.Run.Resume) > 0 {
+		resume = &sdk.Resume{}
+		if err := json.Unmarshal(rc.Run.Resume, resume); err != nil {
+			return nil, fmt.Errorf("runner: decode resume: %w", err)
+		}
+	}
+	in := &input{resume: resume, ports: map[string][]sdk.Item{}, params: node.Params, state: rc.PrevState, log: log,
 		itemPort: firstInput(impl), paramSchema: w.engine.registry.ParamSchema(node.Type),
 		tenantID: c.TenantID, workflowID: rc.Execution.WorkflowID, creds: node.Def.Credentials,
 		slots: impl.Describe().Credentials, vault: w.engine.vault,
 		vars: nvars,
 		execution: map[string]any{
 			"id": c.ExecutionID.String(), "mode": rc.Execution.Mode, "startedAt": rc.Execution.CreatedAt,
-			"workflowId": rc.Execution.WorkflowID.String(), "versionId": rc.Execution.VersionID,
+			"workflowId": rc.Execution.WorkflowID.String(), "versionId": rc.Execution.VersionID, "resumeUrl": resumeURL,
 		},
 		info: sdk.ExecutionInfo{
 			ExecutionID: c.ExecutionID.String(), WorkflowID: rc.Execution.WorkflowID.String(), Mode: rc.Execution.Mode,
 			Vars: nvars, NodeID: node.ID, NodeName: node.Name, Scope: rc.Run.Scope,
 			Iteration: int(rc.Run.Iteration), Attempt: int(rc.Run.Attempt), OnError: node.Def.Settings.OnError,
+			ResumeURL: resumeURL,
 		}}
 	for _, ref := range rc.Inputs {
 		if ref.Items == 0 {
@@ -418,7 +434,16 @@ type input struct {
 	itemJSON    []map[string]any  // normalized item JSON per index, filled lazily
 	info        sdk.ExecutionInfo
 	state       json.RawMessage
+	resume      *sdk.Resume // set when a suspended run woke
 	log         *slog.Logger
+}
+
+// Resumed implements sdk.Waker.
+func (in *input) Resumed() (sdk.Resume, bool) {
+	if in.resume == nil {
+		return sdk.Resume{}, false
+	}
+	return *in.resume, true
 }
 
 func (in *input) Items(port string) iter.Seq2[int, sdk.Item] {
@@ -584,6 +609,7 @@ type output struct {
 	state    json.RawMessage
 	loopDone bool
 	response *sdk.Response // Respond to Webhook
+	wait     *sdk.Wait     // sdk.Suspend
 	err      error         // first invalid Emit; fails the run
 }
 
@@ -604,6 +630,9 @@ func (o *output) Emit(port string, it sdk.Item) {
 }
 func (o *output) SetState(s json.RawMessage) { o.mu.Lock(); o.state = s; o.mu.Unlock() }
 func (o *output) LoopDone()                  { o.mu.Lock(); o.loopDone = true; o.mu.Unlock() }
+
+// Suspend implements sdk.Suspender; the last call counts.
+func (o *output) Suspend(w sdk.Wait) { o.mu.Lock(); o.wait = &w; o.mu.Unlock() }
 
 // Respond implements sdk.Responder; the first response of a run is kept.
 func (o *output) Respond(r sdk.Response) {

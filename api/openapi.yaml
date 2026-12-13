@@ -680,6 +680,88 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /v1/executions/{id}/resume:
+    post:
+      summary: Wake a resumable wait (Wait in mode resume, Approval) (execution:resume, ADR 0023)
+      operationId: resumeExecution
+      tags: [executions]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                nodeId: { type: string, description: "Required when several nodes wait" }
+                data: { description: "Any JSON value; Approval expects {approved, comment}" }
+      responses:
+        "200":
+          description: Resumed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [executionId, nodeId]
+                properties:
+                  executionId: { type: string, format: uuid }
+                  nodeId: { type: string }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/resume/{id}/{token}/{nodeId}:
+    get:
+      summary: Public resume URL (execution.resumeUrl + "/" + node id); the token is the capability
+      description: GET passes the query parameters as data (true/false become booleans), e.g. ?approved=true.
+      operationId: resumeByUrlGet
+      tags: [executions]
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: token, in: path, required: true, schema: { type: string } }
+        - { name: nodeId, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: Resumed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [executionId, nodeId]
+                properties:
+                  executionId: { type: string, format: uuid }
+                  nodeId: { type: string }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+    post:
+      summary: Public resume URL (execution.resumeUrl + "/" + node id); the token is the capability
+      description: POST passes its JSON body as resume data.
+      operationId: resumeByUrlPost
+      tags: [executions]
+      security: []
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+        - { name: token, in: path, required: true, schema: { type: string } }
+        - { name: nodeId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json: { schema: {} }
+      responses:
+        "200":
+          description: Resumed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [executionId, nodeId]
+                properties:
+                  executionId: { type: string, format: uuid }
+                  nodeId: { type: string }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /v1/executions/{id}/retry:
     post:
       summary: Retry from a node (execution:retry)
@@ -1041,7 +1123,7 @@ components:
       type: object
       required: [code, message]
       properties:
-        code: { type: string, enum: [invalid, invalid_workflow, unauthenticated, invalid_login, rate_limited, forbidden, not_found, conflict, revision_conflict, execution_running, execution_finished, credentials_unavailable, trigger_conflict, not_published, too_large, internal] }
+        code: { type: string, enum: [invalid, invalid_workflow, unauthenticated, invalid_login, rate_limited, forbidden, not_found, conflict, revision_conflict, execution_running, execution_finished, credentials_unavailable, trigger_conflict, not_published, too_large, not_waiting, internal] }
         message: { type: string }
     TenantRole: { type: string, enum: [owner, admin, member] }
     ProjectRole: { type: string, enum: [admin, editor, runner, viewer] }
@@ -1166,7 +1248,7 @@ components:
         nodeId: { type: string }
         scope: { type: string }
         iteration: { type: integer }
-        status: { type: string, enum: [queued, running, succeeded, skipped, failed, interrupted, cancelled] }
+        status: { type: string, enum: [queued, running, waiting, succeeded, skipped, failed, interrupted, cancelled] }
         attempt: { type: integer }
         error: { type: object }
         startedAt: { type: string, format: date-time }
@@ -1227,7 +1309,7 @@ components:
         workflowId: { type: string, format: uuid }
         versionId: { type: string }
         mode: { type: string, enum: [manual, retry, webhook, schedule, subworkflow] }
-        status: { type: string, enum: [running, succeeded, failed, cancelled] }
+        status: { type: string, enum: [running, waiting, succeeded, failed, cancelled], description: "waiting: only suspended node runs are left (ADR 0023)" }
         retryOf: { type: string, format: uuid }
         error: { type: object }
         createdAt: { type: string, format: date-time }

@@ -15,7 +15,7 @@ import (
 
 const cancelQueuedNodeRuns = `-- name: CancelQueuedNodeRuns :exec
 UPDATE node_runs SET status = 'cancelled', finished_at = clock_timestamp()
-WHERE execution_id = $1 AND status = 'queued'
+WHERE execution_id = $1 AND status IN ('queued', 'waiting')
 `
 
 func (q *Queries) CancelQueuedNodeRuns(ctx context.Context, executionID uuid.UUID) error {
@@ -151,7 +151,7 @@ func (q *Queries) ExtendLease(ctx context.Context, arg ExtendLeaseParams) (bool,
 
 const finishExecution = `-- name: FinishExecution :exec
 UPDATE executions SET status = $2, error = $3, finished_at = clock_timestamp()
-WHERE id = $1 AND status = 'running'
+WHERE id = $1 AND status IN ('running', 'waiting')
 `
 
 type FinishExecutionParams struct {
@@ -166,7 +166,7 @@ func (q *Queries) FinishExecution(ctx context.Context, arg FinishExecutionParams
 }
 
 const getExecution = `-- name: GetExecution :one
-SELECT id, tenant_id, workflow_id, version_id, mode, status, retry_of, vars, error, cancel_requested_at, created_at, finished_at, traceparent FROM executions WHERE id = $1
+SELECT id, tenant_id, workflow_id, version_id, mode, status, retry_of, vars, error, cancel_requested_at, created_at, finished_at, traceparent, resume_token FROM executions WHERE id = $1
 `
 
 func (q *Queries) GetExecution(ctx context.Context, id uuid.UUID) (Execution, error) {
@@ -186,12 +186,13 @@ func (q *Queries) GetExecution(ctx context.Context, id uuid.UUID) (Execution, er
 		&i.CreatedAt,
 		&i.FinishedAt,
 		&i.Traceparent,
+		&i.ResumeToken,
 	)
 	return i, err
 }
 
 const getNodeRun = `-- name: GetNodeRun :one
-SELECT id, tenant_id, execution_id, node_id, scope, iteration, status, idempotent, loop_done, attempt, crash_attempt, available_at, lease_token, lease_until, worker_id, inputs, state, output_source, error, attempts_log, created_at, started_at, finished_at, metrics FROM node_runs WHERE id = $1
+SELECT id, tenant_id, execution_id, node_id, scope, iteration, status, idempotent, loop_done, attempt, crash_attempt, available_at, lease_token, lease_until, worker_id, inputs, state, output_source, error, attempts_log, created_at, started_at, finished_at, metrics, resumable, resume FROM node_runs WHERE id = $1
 `
 
 func (q *Queries) GetNodeRun(ctx context.Context, id uuid.UUID) (NodeRun, error) {
@@ -222,12 +223,14 @@ func (q *Queries) GetNodeRun(ctx context.Context, id uuid.UUID) (NodeRun, error)
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Metrics,
+		&i.Resumable,
+		&i.Resume,
 	)
 	return i, err
 }
 
 const getNodeRunByKey = `-- name: GetNodeRunByKey :one
-SELECT id, tenant_id, execution_id, node_id, scope, iteration, status, idempotent, loop_done, attempt, crash_attempt, available_at, lease_token, lease_until, worker_id, inputs, state, output_source, error, attempts_log, created_at, started_at, finished_at, metrics FROM node_runs WHERE execution_id = $1 AND node_id = $2 AND scope = $3
+SELECT id, tenant_id, execution_id, node_id, scope, iteration, status, idempotent, loop_done, attempt, crash_attempt, available_at, lease_token, lease_until, worker_id, inputs, state, output_source, error, attempts_log, created_at, started_at, finished_at, metrics, resumable, resume FROM node_runs WHERE execution_id = $1 AND node_id = $2 AND scope = $3
 `
 
 type GetNodeRunByKeyParams struct {
@@ -264,6 +267,8 @@ func (q *Queries) GetNodeRunByKey(ctx context.Context, arg GetNodeRunByKeyParams
 		&i.StartedAt,
 		&i.FinishedAt,
 		&i.Metrics,
+		&i.Resumable,
+		&i.Resume,
 	)
 	return i, err
 }
@@ -330,8 +335,8 @@ func (q *Queries) GetWorkflowVersion(ctx context.Context, arg GetWorkflowVersion
 }
 
 const insertExecution = `-- name: InsertExecution :exec
-INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, traceparent)
-VALUES ($1, $2, $3, $4, $5, 'running', $6, $7)
+INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, traceparent, resume_token)
+VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8)
 `
 
 type InsertExecutionParams struct {
@@ -342,6 +347,7 @@ type InsertExecutionParams struct {
 	Mode        string      `json:"mode"`
 	Vars        []byte      `json:"vars"`
 	Traceparent pgtype.Text `json:"traceparent"`
+	ResumeToken pgtype.Text `json:"resume_token"`
 }
 
 func (q *Queries) InsertExecution(ctx context.Context, arg InsertExecutionParams) error {
@@ -353,6 +359,7 @@ func (q *Queries) InsertExecution(ctx context.Context, arg InsertExecutionParams
 		arg.Mode,
 		arg.Vars,
 		arg.Traceparent,
+		arg.ResumeToken,
 	)
 	return err
 }
@@ -422,8 +429,8 @@ func (q *Queries) InsertNodeRunOutput(ctx context.Context, arg InsertNodeRunOutp
 }
 
 const insertRetryExecution = `-- name: InsertRetryExecution :exec
-INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, retry_of, traceparent)
-VALUES ($1, $2, $3, $4, 'retry', 'running', $5, $6, $7)
+INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, retry_of, traceparent, resume_token)
+VALUES ($1, $2, $3, $4, 'retry', 'running', $5, $6, $7, $8)
 `
 
 type InsertRetryExecutionParams struct {
@@ -434,6 +441,7 @@ type InsertRetryExecutionParams struct {
 	Vars        []byte      `json:"vars"`
 	RetryOf     pgtype.UUID `json:"retry_of"`
 	Traceparent pgtype.Text `json:"traceparent"`
+	ResumeToken pgtype.Text `json:"resume_token"`
 }
 
 func (q *Queries) InsertRetryExecution(ctx context.Context, arg InsertRetryExecutionParams) error {
@@ -445,6 +453,7 @@ func (q *Queries) InsertRetryExecution(ctx context.Context, arg InsertRetryExecu
 		arg.Vars,
 		arg.RetryOf,
 		arg.Traceparent,
+		arg.ResumeToken,
 	)
 	return err
 }
@@ -727,11 +736,30 @@ func (q *Queries) NodeRunOutputSchemas(ctx context.Context, arg NodeRunOutputSch
 
 const requestCancel = `-- name: RequestCancel :execrows
 UPDATE executions SET cancel_requested_at = clock_timestamp()
-WHERE id = $1 AND status = 'running' AND cancel_requested_at IS NULL
+WHERE id = $1 AND status IN ('running', 'waiting') AND cancel_requested_at IS NULL
 `
 
 func (q *Queries) RequestCancel(ctx context.Context, id uuid.UUID) (int64, error) {
 	result, err := q.db.Exec(ctx, requestCancel, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resumeNodeRun = `-- name: ResumeNodeRun :execrows
+UPDATE node_runs
+SET status = 'queued', available_at = now(), resume = $2
+WHERE id = $1 AND status = 'waiting' AND resumable
+`
+
+type ResumeNodeRunParams struct {
+	ID     uuid.UUID `json:"id"`
+	Resume []byte    `json:"resume"`
+}
+
+func (q *Queries) ResumeNodeRun(ctx context.Context, arg ResumeNodeRunParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resumeNodeRun, arg.ID, arg.Resume)
 	if err != nil {
 		return 0, err
 	}
@@ -764,4 +792,119 @@ func (q *Queries) RetryNodeRun(ctx context.Context, arg RetryNodeRunParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const setExecutionLiveStatus = `-- name: SetExecutionLiveStatus :exec
+UPDATE executions SET status = $2 WHERE id = $1 AND status IN ('running', 'waiting') AND status <> $2
+`
+
+type SetExecutionLiveStatusParams struct {
+	ID     uuid.UUID `json:"id"`
+	Status string    `json:"status"`
+}
+
+// Switches a live execution between running and waiting.
+func (q *Queries) SetExecutionLiveStatus(ctx context.Context, arg SetExecutionLiveStatusParams) error {
+	_, err := q.db.Exec(ctx, setExecutionLiveStatus, arg.ID, arg.Status)
+	return err
+}
+
+const suspendNodeRun = `-- name: SuspendNodeRun :execrows
+UPDATE node_runs
+SET status = 'waiting', available_at = coalesce($5::timestamptz, '9999-12-31 00:00:00+00'::timestamptz),
+    resumable = $3, resume = NULL, metrics = $4,
+    lease_token = NULL, lease_until = NULL, worker_id = NULL
+WHERE id = $1 AND lease_token = $2 AND status = 'running'
+`
+
+type SuspendNodeRunParams struct {
+	ID         uuid.UUID          `json:"id"`
+	LeaseToken pgtype.UUID        `json:"lease_token"`
+	Resumable  bool               `json:"resumable"`
+	Metrics    []byte             `json:"metrics"`
+	Until      pgtype.Timestamptz `json:"until"`
+}
+
+// Fenced like CompleteNodeRun: the run waits until available_at. Without a
+// time only a resume wakes it: 9999-12-31 instead of 'infinity', which Go's
+// time.Time cannot hold.
+func (q *Queries) SuspendNodeRun(ctx context.Context, arg SuspendNodeRunParams) (int64, error) {
+	result, err := q.db.Exec(ctx, suspendNodeRun,
+		arg.ID,
+		arg.LeaseToken,
+		arg.Resumable,
+		arg.Metrics,
+		arg.Until,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const waitingRuns = `-- name: WaitingRuns :many
+SELECT id, node_id, scope, resumable FROM node_runs
+WHERE execution_id = $1 AND status = 'waiting'
+ORDER BY created_at, id
+`
+
+type WaitingRunsRow struct {
+	ID        uuid.UUID `json:"id"`
+	NodeID    string    `json:"node_id"`
+	Scope     string    `json:"scope"`
+	Resumable bool      `json:"resumable"`
+}
+
+func (q *Queries) WaitingRuns(ctx context.Context, executionID uuid.UUID) ([]WaitingRunsRow, error) {
+	rows, err := q.db.Query(ctx, waitingRuns, executionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WaitingRunsRow
+	for rows.Next() {
+		var i WaitingRunsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.NodeID,
+			&i.Scope,
+			&i.Resumable,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const wakeDueNodeRuns = `-- name: WakeDueNodeRuns :many
+UPDATE node_runs
+SET status = 'queued', available_at = now(),
+    resume = jsonb_build_object('reason', CASE WHEN resumable THEN 'timeout' ELSE 'timer' END, 'at', now())
+WHERE execution_id = $1 AND status = 'waiting' AND available_at <= now()
+RETURNING id
+`
+
+// Wakes the execution's waits whose time has come (the execution is locked).
+func (q *Queries) WakeDueNodeRuns(ctx context.Context, executionID uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, wakeDueNodeRuns, executionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

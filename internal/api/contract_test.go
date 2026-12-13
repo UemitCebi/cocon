@@ -65,6 +65,7 @@ func TestRoutesMatchContract(t *testing.T) {
 	}
 	wantPublic := append(slices.Clone(opsRoutes), "POST /v1/auth/login")
 	wantPublic = append(wantPublic, hooks...)
+	wantPublic = append(wantPublic, "GET /v1/resume/{id}/{token}/{nodeId}", "POST /v1/resume/{id}/{token}/{nodeId}")
 	slices.Sort(public)
 	slices.Sort(wantPublic)
 	if !slices.Equal(public, wantPublic) {

@@ -21,7 +21,7 @@ Package `cocon.xebi.io/internal/auth`.
 
 - `password.go` — `HashPassword`/`VerifyPassword` (argon2id, PHC string, rehash signal), `ValidatePassword` (12–128 characters), `DefaultArgon2` (64 MiB, t=3, p=4).
 - `token.go` — `NewToken` (`ccs_`/`cct_` + 32 random bytes, base64url), `HashToken` (SHA-256), `LooksLikeToken`, `SessionTTL` (24 h).
-- `permissions.go` — `Permission` strings, `TenantRole`, `ProjectRole`, `Principal` with `Can` (tenant permissions) and `CanInProject`.
+- `permissions.go` — `Permission` strings, `TenantRole`, `ProjectRole`, `Principal` with `Can` (tenant permissions) and `CanInProject`. `execution:resume` (resume a waiting execution) belongs to the runner role and up.
 - `limiter.go` — in-process fixed-window limiter for failed logins (10 per 15 minutes per tenant and email).
 - `service.go` — `Service`: `Login`, `Authenticate`, `Logout`, `Bootstrap`, `Me`, `ChangePassword`, tokens, users, `CreateProject`, `ListProjects`, `Authorize`, members. Errors: `ErrUnauthenticated`, `ErrInvalidLogin`, `ErrRateLimited`, `ErrForbidden`, `ErrNotFound`, `ErrConflict`, `*InvalidError`.
 - `auth_test.go` — unit tests; the HTTP flow is tested in `internal/api/auth_integration_test.go`.

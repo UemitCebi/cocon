@@ -24,6 +24,16 @@ type Input struct {
 	// Credentials by slot.
 	Credentials map[string]sdk.Credential
 	Prev        json.RawMessage
+	// Resume, if set, makes the run a woken run (sdk.Resumed).
+	Resume *sdk.Resume
+}
+
+// Resumed implements sdk.Waker.
+func (in *Input) Resumed() (sdk.Resume, bool) {
+	if in.Resume == nil {
+		return sdk.Resume{}, false
+	}
+	return *in.Resume, true
 }
 
 func (in *Input) Items(port string) iter.Seq2[int, sdk.Item] {
@@ -100,7 +110,12 @@ type Output struct {
 	Done  bool // LoopDone was called
 	// Response is the last sdk.Respond call (nil if none).
 	Response *sdk.Response
+	// Wait is the last sdk.Suspend call (nil if none).
+	Wait *sdk.Wait
 }
+
+// Suspend implements sdk.Suspender.
+func (o *Output) Suspend(w sdk.Wait) { o.Wait = &w }
 
 func (o *Output) Emit(port string, it sdk.Item) {
 	if o.Ports == nil {

@@ -169,6 +169,10 @@ type ExecutionInfo struct {
 	// Vars are the workflow's static variables (settings.vars), the same
 	// values expressions see as vars. Treat as read-only.
 	Vars map[string]any `json:"vars,omitempty"`
+	// ResumeURL wakes this execution's resumable waits when the waiting
+	// node's id is appended ("<ResumeURL>/<node id>"); empty if the engine
+	// has none.
+	ResumeURL string `json:"resumeUrl,omitempty"`
 }
 
 // IdempotencyKey is stable across attempts of the same run; pass it to APIs

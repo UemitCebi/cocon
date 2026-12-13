@@ -89,6 +89,7 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 	}
 
 	engine, reg, vault := newEngine(cfg, st, log)
+	engine.SetPublicURL(cfg.PublicURL)
 	m := metrics.New(st, 0, log)
 	engine.SetObserver(m)
 	events := store.NewExecutionEvents(st)

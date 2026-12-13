@@ -15,8 +15,8 @@ WHERE excluded.kind = 'published' AND workflow_versions.kind <> 'published';
 SELECT * FROM workflow_versions WHERE workflow_id = $1 AND id = $2;
 
 -- name: InsertExecution :exec
-INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, traceparent)
-VALUES ($1, $2, $3, $4, $5, 'running', $6, $7);
+INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, traceparent, resume_token)
+VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8);
 
 -- name: GetExecution :one
 SELECT * FROM executions WHERE id = $1;
@@ -28,15 +28,15 @@ FROM executions WHERE id = $1 FOR UPDATE;
 
 -- name: FinishExecution :exec
 UPDATE executions SET status = $2, error = $3, finished_at = clock_timestamp()
-WHERE id = $1 AND status = 'running';
+WHERE id = $1 AND status IN ('running', 'waiting');
 
 -- name: RequestCancel :execrows
 UPDATE executions SET cancel_requested_at = clock_timestamp()
-WHERE id = $1 AND status = 'running' AND cancel_requested_at IS NULL;
+WHERE id = $1 AND status IN ('running', 'waiting') AND cancel_requested_at IS NULL;
 
 -- name: CancelQueuedNodeRuns :exec
 UPDATE node_runs SET status = 'cancelled', finished_at = clock_timestamp()
-WHERE execution_id = $1 AND status = 'queued';
+WHERE execution_id = $1 AND status IN ('queued', 'waiting');
 
 -- name: InsertNodeRun :exec
 INSERT INTO node_runs (id, tenant_id, execution_id, node_id, scope, iteration, status, idempotent, inputs, started_at, finished_at)
@@ -109,8 +109,8 @@ GROUP BY nr.id
 ORDER BY nr.created_at, nr.id;
 
 -- name: InsertRetryExecution :exec
-INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, retry_of, traceparent)
-VALUES ($1, $2, $3, $4, 'retry', 'running', $5, $6, $7);
+INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, retry_of, traceparent, resume_token)
+VALUES ($1, $2, $3, $4, 'retry', 'running', $5, $6, $7, $8);
 
 -- name: CopyNodeRuns :execrows
 -- Carries completed runs of the given nodes into a retry execution. The
@@ -151,3 +151,35 @@ JOIN node_runs nr ON nr.execution_id = r.id
 JOIN node_run_outputs o ON (o.node_run_id = nr.id OR o.node_run_id = nr.output_source)
 WHERE nr.status = 'succeeded' AND o.schema IS NOT NULL
 ORDER BY nr.node_id, o.port, nr.finished_at DESC, nr.id DESC;
+
+-- name: SuspendNodeRun :execrows
+-- Fenced like CompleteNodeRun: the run waits until available_at. Without a
+-- time only a resume wakes it: 9999-12-31 instead of 'infinity', which Go's
+-- time.Time cannot hold.
+UPDATE node_runs
+SET status = 'waiting', available_at = coalesce(sqlc.narg('until')::timestamptz, '9999-12-31 00:00:00+00'::timestamptz),
+    resumable = $3, resume = NULL, metrics = $4,
+    lease_token = NULL, lease_until = NULL, worker_id = NULL
+WHERE id = $1 AND lease_token = $2 AND status = 'running';
+
+-- name: SetExecutionLiveStatus :exec
+-- Switches a live execution between running and waiting.
+UPDATE executions SET status = $2 WHERE id = $1 AND status IN ('running', 'waiting') AND status <> $2;
+
+-- name: WakeDueNodeRuns :many
+-- Wakes the execution's waits whose time has come (the execution is locked).
+UPDATE node_runs
+SET status = 'queued', available_at = now(),
+    resume = jsonb_build_object('reason', CASE WHEN resumable THEN 'timeout' ELSE 'timer' END, 'at', now())
+WHERE execution_id = $1 AND status = 'waiting' AND available_at <= now()
+RETURNING id;
+
+-- name: WaitingRuns :many
+SELECT id, node_id, scope, resumable FROM node_runs
+WHERE execution_id = $1 AND status = 'waiting'
+ORDER BY created_at, id;
+
+-- name: ResumeNodeRun :execrows
+UPDATE node_runs
+SET status = 'queued', available_at = now(), resume = $2
+WHERE id = $1 AND status = 'waiting' AND resumable;

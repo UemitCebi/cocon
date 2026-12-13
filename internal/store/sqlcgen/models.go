@@ -51,6 +51,7 @@ type Execution struct {
 	CreatedAt         time.Time          `json:"created_at"`
 	FinishedAt        pgtype.Timestamptz `json:"finished_at"`
 	Traceparent       pgtype.Text        `json:"traceparent"`
+	ResumeToken       pgtype.Text        `json:"resume_token"`
 }
 
 type ExecutionResponse struct {
@@ -87,6 +88,8 @@ type NodeRun struct {
 	StartedAt    pgtype.Timestamptz `json:"started_at"`
 	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
 	Metrics      []byte             `json:"metrics"`
+	Resumable    bool               `json:"resumable"`
+	Resume       []byte             `json:"resume"`
 }
 
 type NodeRunOutput struct {

@@ -31,12 +31,15 @@ Markers as in SPEC.md; engine decisions E1–E5 are in §13.
  queued ─▶ running ─▶ succeeded               │
             │   └───▶ failed                  │
             │   └───▶ cancelled ◀─────────────┘
-            └───────▶ waiting  (slice 2: durable wait / signal) ─▶ running
+            └───────▶ waiting  (slice 2a: only suspended node runs left) ─▶ running
 ```
 
 ### 2.2 Node run
 ```
  pending ─▶ queued ─▶ running ─▶ succeeded
+                        │   ▲
+                        ▼   │ timer / resume (slice 2a)
+                       waiting
    │          ▲          │──────▶ failed
    │          │          │──────▶ interrupted   (lease lost on a non-idempotent node)
    │          └─ retry ──┘
@@ -220,7 +223,7 @@ Sweeper (role=scheduler; several may run)
  ├─ expired leases → requeue (idempotent) or mark interrupted (non-idempotent)
  ├─ execution deadlines → cancel
  ├─ [slice 2a] schedule triggers (due rows claimed with SKIP LOCKED, no leader election)
- └─ [slice 2] durable timers (wake waiting executions)
+ └─ [slice 2a] durable timers (wake waiting node runs, execution lock first)
 ```
 
 ### 5.3 Commit transaction
@@ -390,7 +393,8 @@ return items.map(i => ({ json: { ...i.json, total: i.json.price * i.json.qty } }
 | `core.splitOut@1` | PerItem | AnyItems | ✓ | Array field → items. |
 | `core.aggregate@1` | Batch | Always | ✓ | Items → one item (collect fields / all data). |
 | `core.code@1` | Batch/PerItem | AnyItems | ✓ (pure) | §7.2. *Implemented* ([module](architecture/modules/nodes-codenode.md)). |
-| `core.wait@1` | Batch | AnyItems | ✓ | In-process up to 60 s in slice 1; durable in slice 2. |
+| `core.wait@1` | Batch | AnyItems | ✓ | In-process up to 60 s in slice 1. Slice 2a: modes duration, until, resume; durable above 5 s (the run is `waiting`, no worker held). |
+| `core.approval@1` | Batch | AnyItems | ✓ | Slice 2a. Waits for a resume with `{approved}`; ports `approved`, `rejected` (timeouts reject). |
 | `core.scheduleTrigger@1` | — | — | ✓ | Slice 2a. Cron or interval in the workflow time zone, fired by the scheduler role (`FOR UPDATE SKIP LOCKED`, catch-up once, overlap skip/allow). |
 | `core.webhookTrigger@1` | — | — | ✓ | Slice 2a. Started by the API (`/v1/hooks/{tenant}/{path}`), never executed; emits the request as one item ([ADR 0023](decisions/0023-triggers-and-durable-waits.md), [module](architecture/modules/nodes-webhook.md)). |
 | `core.respondToWebhook@1` | Batch | AnyItems | ✓ | Slice 2a. Answers the request of a `webhook` execution once; items pass through. |
@@ -414,7 +418,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 
 *Implemented in slice 1* (see the [api module](architecture/modules/api.md) and `api/openapi.yaml`): executions are started and listed under `/v1/workflows/{id}/executions`; node run details live at `/v1/executions/{id}/node-runs/{nodeId}`; drafts (`PUT /v1/workflows/{id}/draft` with `baseRevision`), publish, rollback, versions and publications, credentials, credential types and node types are available. Retry is `POST /v1/executions/{id}/retry` (202 with the new execution). `GET /v1/workflows/{id}/schemas` serves inferred schemas (§6.5).
 
-*Slice 2a* ([ADR 0023](decisions/0023-triggers-and-durable-waits.md)): `POST /v1/workflows/{id}/activate` and `/deactivate`, `GET /v1/workflows/{id}/triggers`, and the public webhook endpoint `/v1/hooks/{tenant}/{path}` (any of GET, POST, PUT, PATCH, DELETE). A webhook starts an execution with mode `webhook` of the version that is published at that moment; publish and rollback of an active workflow resync its webhook registrations in the same transaction.
+*Slice 2a* ([ADR 0023](decisions/0023-triggers-and-durable-waits.md)): `POST /v1/workflows/{id}/activate` and `/deactivate`, `GET /v1/workflows/{id}/triggers`, and the public webhook endpoint `/v1/hooks/{tenant}/{path}` (any of GET, POST, PUT, PATCH, DELETE). Durable waits: `POST /v1/executions/{id}/resume` and the public resume URL `/v1/resume/{id}/{token}/{nodeId}` (`execution.resumeUrl` in expressions). A webhook starts an execution with mode `webhook` of the version that is published at that moment; publish and rollback of an active workflow resync its webhook registrations in the same transaction.
 
 ---
 

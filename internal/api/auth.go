@@ -76,6 +76,9 @@ func (h *handlers) routes() []route {
 		{"GET", "/v1/executions/{id}/node-runs/{nodeId}", h.authed(h.getNodeRun)},
 		{"POST", "/v1/executions/{id}/cancel", h.authed(h.cancelExecution)},
 		{"POST", "/v1/executions/{id}/retry", h.authed(h.retryExecution)},
+		{"POST", "/v1/executions/{id}/resume", h.authed(h.resumeExecution)},
+		{"GET", "/v1/resume/{id}/{token}/{nodeId}", http.HandlerFunc(h.resumeByURL)},
+		{"POST", "/v1/resume/{id}/{token}/{nodeId}", http.HandlerFunc(h.resumeByURL)},
 		{"GET", "/v1/projects/{id}/credentials", h.authed(h.listCredentials)},
 		{"POST", "/v1/projects/{id}/credentials", h.authed(h.createCredential)},
 		{"PATCH", "/v1/credentials/{id}", h.authed(h.updateCredential)},
@@ -156,6 +159,10 @@ func (h *handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, msg = http.StatusConflict, "trigger_conflict", err.Error()
 	case errors.Is(err, store.ErrNotPublishedYet):
 		status, code, msg = http.StatusConflict, "not_published", "publish the workflow before activating it"
+	case errors.Is(err, store.ErrNotWaiting):
+		status, code, msg = http.StatusConflict, "not_waiting", "no resumable node run is waiting (for this node)"
+	case errors.Is(err, store.ErrAmbiguousResume):
+		status, code, msg = http.StatusBadRequest, "invalid", err.Error()
 	case errors.Is(err, store.ErrExecutionFinished):
 		status, code, msg = http.StatusConflict, "execution_finished", "the execution is not running"
 	case errors.Is(err, store.ErrNotPublished), errors.Is(err, runner.ErrInvalidInput), errors.Is(err, runner.ErrTrigger), errors.Is(err, runner.ErrRetryNode),

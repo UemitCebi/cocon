@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -32,6 +33,8 @@ type Engine struct {
 	mu       sync.Mutex
 	graphs   map[graphKey]*graph.Graph
 	obs      Observer
+	// publicURL is the API's external base URL, for execution.resumeUrl.
+	publicURL string
 }
 
 // CredentialResolver decrypts credentials for a workflow's runs
@@ -48,7 +51,20 @@ type graphKey struct {
 // New creates an Engine.
 // vault may be nil; nodes that use credentials then fail.
 func New(st *store.Store, reg *registry.Registry, vault CredentialResolver) *Engine {
-	return &Engine{store: st, registry: reg, vault: vault, graphs: map[graphKey]*graph.Graph{}, obs: nopObserver{}}
+	return &Engine{store: st, registry: reg, vault: vault, graphs: map[graphKey]*graph.Graph{}, obs: nopObserver{}, publicURL: "http://localhost:8080"}
+}
+
+// SetPublicURL sets the API's external base URL used in resume URLs
+// (default http://localhost:8080).
+func (e *Engine) SetPublicURL(u string) { e.publicURL = strings.TrimRight(u, "/") }
+
+// resumeURL is the base of an execution's public resume URL; the waiting
+// node's id is appended.
+func (e *Engine) resumeURL(executionID uuid.UUID, token string) string {
+	if token == "" {
+		return ""
+	}
+	return e.publicURL + "/v1/resume/" + executionID.String() + "/" + token
 }
 
 // Graph returns the compiled graph of a version. Versions are immutable, so

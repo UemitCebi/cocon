@@ -281,16 +281,16 @@ func (v *Validator) validate(value any, path string, lenient bool, out *[]Proble
 	default:
 		if f, ok := number(value); ok {
 			if v.min != nil && f < *v.min {
-				add("must be at least %v", *v.min)
+				add("must be at least %s", num(*v.min))
 			}
 			if v.max != nil && f > *v.max {
-				add("must be at most %v", *v.max)
+				add("must be at most %s", num(*v.max))
 			}
 			if v.exMin != nil && f <= *v.exMin {
-				add("must be greater than %v", *v.exMin)
+				add("must be greater than %s", num(*v.exMin))
 			}
 			if v.exMax != nil && f >= *v.exMax {
-				add("must be less than %v", *v.exMax)
+				add("must be less than %s", num(*v.exMax))
 			}
 		}
 	}
@@ -400,3 +400,6 @@ func where(path string) string {
 	}
 	return path
 }
+
+// num formats a bound without exponent notation (31622400, not 3.16224e+07).
+func num(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }
