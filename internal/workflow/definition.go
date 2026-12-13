@@ -63,6 +63,9 @@ type Settings struct {
 	Timezone string `json:"timezone,omitempty"` // IANA name; default UTC
 	SaveData string `json:"saveData,omitempty"` // all | errorsOnly | none; default all
 	Timeout  string `json:"timeout,omitempty"`  // execution deadline, Go duration; default 1h
+	// ErrorWorkflow is the ID of a workflow in the same project that is
+	// started when an execution fails (ADR 0024).
+	ErrorWorkflow string `json:"errorWorkflow,omitempty"`
 	// Vars are execution variables, available as `vars` in expressions and
 	// immutable during an execution (ENGINE.md §6.3). Static values for now.
 	Vars map[string]any `json:"vars,omitempty"`

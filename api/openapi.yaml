@@ -1176,7 +1176,7 @@ components:
       properties:
         schemaVersion: { type: integer, enum: [1, 2], description: "2 is current; 1 is accepted and upgraded (credential references as bare ids)" }
         name: { type: string }
-        settings: { type: object }
+        settings: { type: object, description: "timezone, saveData, timeout, vars, errorWorkflow (workflow ID in the same project, ADR 0024)" }
         nodes: { type: array, items: { type: object } }
         connections: { type: array, items: { type: object } }
     Issue:
@@ -1308,13 +1308,22 @@ components:
         id: { type: string, format: uuid }
         workflowId: { type: string, format: uuid }
         versionId: { type: string }
-        mode: { type: string, enum: [manual, retry, webhook, schedule, subworkflow] }
+        mode: { type: string, enum: [manual, retry, webhook, schedule, subworkflow, error] }
         status: { type: string, enum: [running, waiting, succeeded, failed, cancelled], description: "waiting: only suspended node runs are left (ADR 0023)" }
         retryOf: { type: string, format: uuid }
         error: { type: object }
         createdAt: { type: string, format: date-time }
         finishedAt: { type: string, format: date-time }
         nodeRuns: { type: array, items: { $ref: "#/components/schemas/NodeRunSummary" } }
+        errorWorkflow:
+          type: object
+          description: "Failed executions whose workflow names settings.errorWorkflow (detail only, ADR 0024)."
+          required: [workflowId, status]
+          properties:
+            workflowId: { type: string, format: uuid }
+            status: { type: string, enum: [pending, started, failed] }
+            executionId: { type: string, format: uuid }
+            failure: { type: string }
     Credential:
       type: object
       required: [id, projectId, name, type, createdAt, updatedAt]

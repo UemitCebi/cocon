@@ -28,6 +28,17 @@ type Execution struct {
 	CreatedAt  time.Time              `json:"createdAt"`
 	FinishedAt *time.Time             `json:"finishedAt,omitempty"`
 	NodeRuns   []store.NodeRunSummary `json:"nodeRuns,omitempty"`
+	// ErrorWorkflow is set on failed executions whose workflow names an
+	// error workflow (detail only).
+	ErrorWorkflow *ErrorWorkflowRun `json:"errorWorkflow,omitempty"`
+}
+
+// ErrorWorkflowRun says whether a failed execution's error workflow was started.
+type ErrorWorkflowRun struct {
+	WorkflowID  uuid.UUID  `json:"workflowId"`
+	Status      string     `json:"status"` // pending | started | failed
+	ExecutionID *uuid.UUID `json:"executionId,omitempty"`
+	Failure     string     `json:"failure,omitempty"`
 }
 
 // NodeRun is the detail of one node run.
@@ -130,6 +141,23 @@ func (h *handlers) getExecution(w http.ResponseWriter, r *http.Request, p auth.P
 	}
 	out := toExecution(ex)
 	out.NodeRuns = runs
+	if ex.Status == "failed" {
+		t, err := h.store.ErrorTriggerOf(r.Context(), p.TenantID, ex.ID)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		if t != nil {
+			ew := &ErrorWorkflowRun{WorkflowID: t.WorkflowID, ExecutionID: t.ErrorExecutionID, Failure: t.Failure, Status: "started"}
+			switch {
+			case t.Pending:
+				ew.Status = "pending"
+			case t.ErrorExecutionID == nil:
+				ew.Status = "failed"
+			}
+			out.ErrorWorkflow = ew
+		}
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 

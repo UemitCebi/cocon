@@ -37,6 +37,16 @@ type Credential struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+type ErrorTrigger struct {
+	ExecutionID      uuid.UUID          `json:"execution_id"`
+	TenantID         uuid.UUID          `json:"tenant_id"`
+	ErrorWorkflowID  uuid.UUID          `json:"error_workflow_id"`
+	CreatedAt        time.Time          `json:"created_at"`
+	HandledAt        pgtype.Timestamptz `json:"handled_at"`
+	ErrorExecutionID pgtype.UUID        `json:"error_execution_id"`
+	Failure          pgtype.Text        `json:"failure"`
+}
+
 type Execution struct {
 	ID                uuid.UUID          `json:"id"`
 	TenantID          uuid.UUID          `json:"tenant_id"`

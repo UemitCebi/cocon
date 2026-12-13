@@ -416,6 +416,11 @@ func applyActions(ctx context.Context, q *sqlcgen.Queries, exec ExecutionRef, ac
 			if err := q.FinishExecution(ctx, sqlcgen.FinishExecutionParams{ID: exec.ID, Status: string(a.Status), Error: errJSON}); err != nil {
 				return fmt.Errorf("store: finish execution: %w", err)
 			}
+			if a.Status == planner.ExecutionFailed {
+				if err := q.QueueErrorTrigger(ctx, exec.ID); err != nil {
+					return fmt.Errorf("store: queue error trigger: %w", err)
+				}
+			}
 		default:
 			return fmt.Errorf("store: unknown planner action %T", a)
 		}

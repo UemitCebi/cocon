@@ -191,6 +191,60 @@ func (e *Engine) FireSchedule(ctx context.Context, d store.DueSchedule) (store.F
 	}, e.Plan)
 }
 
+// ErrorTriggerType is the node type an error workflow starts at.
+const ErrorTriggerType = "core.errorTrigger"
+
+// FireErrorTrigger starts the error workflow of a failed execution (ADR
+// 0024) at its Error Trigger node. It returns uuid.Nil if another scheduler
+// claimed the trigger; a store.ErrErrorWorkflow error means the error
+// workflow cannot be started, which is recorded and not retried.
+func (e *Engine) FireErrorTrigger(ctx context.Context, d store.DueErrorTrigger) (uuid.UUID, error) {
+	var span trace.Span
+	defer func() {
+		if span != nil {
+			span.End()
+		}
+	}()
+	return e.store.FireErrorTrigger(ctx, d, func(f store.ErrorFiring) (store.StartParams, error) {
+		id := uuid.Must(uuid.NewV7())
+		var sctx context.Context
+		sctx, span = startExecutionSpan(ctx, d.TenantID, f.WorkflowID, id, f.VersionID, "error")
+		g, err := e.Graph(sctx, d.TenantID, f.WorkflowID, f.VersionID)
+		if err != nil {
+			return store.StartParams{}, err
+		}
+		var trig *graph.Node
+		for _, t := range g.Triggers {
+			if t.Type.Name == ErrorTriggerType {
+				if trig != nil {
+					return store.StartParams{}, fmt.Errorf("%w: workflow has several error triggers", ErrTrigger)
+				}
+				trig = t
+			}
+		}
+		if trig == nil {
+			return store.StartParams{}, fmt.Errorf("%w: workflow has no error trigger", ErrTrigger)
+		}
+		failed := map[string]any{
+			"id": f.Failed.ID.String(), "workflowId": f.Failed.WorkflowID.String(), "versionId": f.Failed.VersionID,
+			"mode": f.Failed.Mode, "error": nil, "lastNodeExecuted": f.Failed.LastNode,
+		}
+		if f.Failed.Error != nil {
+			failed["error"] = json.RawMessage(f.Failed.Error)
+		}
+		if e.publicURL != "" {
+			failed["url"] = e.publicURL + "/v1/executions/" + f.Failed.ID.String()
+		}
+		input, err := json.Marshal(map[string]any{"execution": failed,
+			"workflow": map[string]any{"id": f.Failed.WorkflowID.String(), "name": f.Failed.WorkflowName}})
+		if err != nil {
+			return store.StartParams{}, err
+		}
+		return e.startParams(sctx, StartRequest{TenantID: d.TenantID, WorkflowID: f.WorkflowID, VersionID: f.VersionID,
+			TriggerNodeID: trig.ID, Input: input, Mode: "error", ExecutionID: id})
+	}, e.Plan)
+}
+
 // Cancel requests cancellation of a running execution.
 func (e *Engine) Cancel(ctx context.Context, tenantID, executionID uuid.UUID) error {
 	return e.store.CancelExecution(ctx, tenantID, executionID, e.Plan)

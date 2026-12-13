@@ -32,7 +32,7 @@ humans can use the map below.
 - [metrics module](architecture/modules/metrics.md) — Prometheus metrics — worker, sweeper and HTTP observers, queue gauges per tenant from queue_stats(), the /metrics listener.
 - [netguard module](architecture/modules/netguard.md) — Guarded HTTP client for node traffic — blocks internal and special-purpose IP ranges at dial time (DNS rebinding safe), configurable allow-list, redirect checks.
 - [nodes/codenode module](architecture/modules/nodes-codenode.md) — Code node (core.code@1) — user JavaScript in a fresh modernc QuickJS VM per invocation, with memory/time/stack limits, no host access and user errors as data.
-- [nodes/core module](architecture/modules/nodes-core.md) — Built-in core nodes — manual and schedule trigger, wait and approval, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
+- [nodes/core module](architecture/modules/nodes-core.md) — Built-in core nodes — manual, schedule and error trigger, wait and approval, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
 - [nodes/httpnode module](architecture/modules/nodes-httpnode.md) — HTTP Request node (http.request@1) and the HTTP auth credential types httpBasic, httpBearer, httpHeader, httpQuery.
 - [nodes/pgnode module](architecture/modules/nodes-pgnode.md) — Postgres node (postgres.query@1) — parameterized queries, insert/update/upsert, exact value conversion — and the postgres credential type.
 - [nodes/webhook module](architecture/modules/nodes-webhook.md) — Webhook trigger and Respond to Webhook node types, the webhookHmac credential type, request authentication (header, basic, HMAC plain and Stripe-style) and request → trigger item.

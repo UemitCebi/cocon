@@ -1,7 +1,7 @@
 ---
 title: nodes/core module
 status: current
-summary: Built-in core nodes — manual and schedule trigger, wait and approval, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
+summary: Built-in core nodes — manual, schedule and error trigger, wait and approval, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
 related_code:
   - internal/nodes/core
 ---
@@ -18,7 +18,7 @@ The built-in, dependency-free node types ([engine design §8](../../ENGINE.md)).
 
 Package `cocon.xebi.io/internal/nodes/core`.
 
-- `core.go` — `manualTrigger`, `scheduleTrigger`, `noop`, `set`, `merge`, `splitOut`, `aggregate`, `stopAndError`.
+- `core.go` — `manualTrigger`, `scheduleTrigger`, `errorTrigger`, `noop`, `set`, `merge`, `splitOut`, `aggregate`, `stopAndError`.
 - `wait.go` — `wait`, `approval` (durable waits through `sdk.Suspend` / `sdk.Resumed`).
 - `loop.go` — `loop` (Loop Over Items).
 - `flow.go` — `if`, `filter`, `switch`.
@@ -29,6 +29,7 @@ Package `cocon.xebi.io/internal/nodes/core`.
 | Type | Parameters | Notes |
 |---|---|---|
 | `core.manualTrigger@1` | — | Emits the start input (the engine writes the trigger run's output directly). |
+| `core.errorTrigger@1` | — | Started by the scheduler role when a workflow naming this one in `settings.errorWorkflow` fails ([ADR 0024](../../decisions/0024-workflow-plumbing.md)); item `execution` (`id`, `workflowId`, `versionId`, `mode`, `error`, `lastNodeExecuted`, `url`) and `workflow` (`id`, `name`). Never executed. |
 | `core.scheduleTrigger@1` | `cron` or `interval` (≥ 1m), `overlap` (`skip`) | Started by the scheduler role while the workflow is active, in `settings.timezone` ([trigger](trigger.md)); item `scheduledAt`, `firedAt`, `timezone`. Never executed. |
 | `core.noop@1` | — | Passes items through. |
 | `core.set@1` | `fields` (object, dot paths), `keepOtherFields` (default true) | Per item. |

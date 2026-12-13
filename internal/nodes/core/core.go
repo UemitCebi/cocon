@@ -13,7 +13,7 @@ import (
 
 // All returns every core node type.
 func All() []sdk.Node {
-	return []sdk.Node{ManualTrigger{}, ScheduleTrigger{}, NoOp{}, Set{}, Merge{}, Loop{}, SplitOut{}, Aggregate{}, StopAndError{}, Wait{}, Approval{}, If{}, Filter{}, Switch{}}
+	return []sdk.Node{ManualTrigger{}, ScheduleTrigger{}, ErrorTrigger{}, NoOp{}, Set{}, Merge{}, Loop{}, SplitOut{}, Aggregate{}, StopAndError{}, Wait{}, Approval{}, If{}, Filter{}, Switch{}}
 }
 
 var (
@@ -58,6 +58,23 @@ func (ScheduleTrigger) Describe() sdk.Description {
 
 func (ScheduleTrigger) Execute(context.Context, sdk.Input, sdk.Output) error {
 	return sdk.Permanent(errors.New("the schedule trigger is started by the scheduler, not executed"))
+}
+
+// ErrorTrigger starts a workflow that is named as error workflow
+// (settings.errorWorkflow) of another workflow in the same project, when an
+// execution of that workflow fails (ADR 0024). The scheduler starts it; it
+// never runs on a worker. Its item has execution (id, workflowId,
+// versionId, mode, error, lastNodeExecuted, url) and workflow (id, name).
+type ErrorTrigger struct{}
+
+func (ErrorTrigger) Describe() sdk.Description {
+	return sdk.Description{Type: "core.errorTrigger", Version: 1, Mode: sdk.ModeBatch, DisplayName: "Error Trigger", Category: "trigger",
+		Description: "Starts the workflow when a workflow that names it as error workflow fails.",
+		Kind:        sdk.KindTrigger, Inputs: noPorts, Outputs: main, Idempotent: true}
+}
+
+func (ErrorTrigger) Execute(context.Context, sdk.Input, sdk.Output) error {
+	return sdk.Permanent(errors.New("the error trigger is started by the scheduler, not executed"))
 }
 
 // NoOp passes all items through.
