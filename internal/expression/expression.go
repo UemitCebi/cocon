@@ -39,15 +39,24 @@ type Env struct {
 	Index     int            // index of the item in its input
 	Vars      map[string]any // execution variables (immutable)
 	Execution map[string]any // id, mode, startedAt
+	// Extra holds the values of Options.Extra names (declarative nodes,
+	// ADR 0025); names not set are empty objects.
+	Extra map[string]any
 }
 
 func (e Env) toMap() map[string]any {
-	return map[string]any{
+	m := map[string]any{
 		"json":      orEmpty(e.JSON),
 		"item":      map[string]any{"index": e.Index},
 		"vars":      orEmpty(e.Vars),
 		"execution": orEmpty(e.Execution),
 	}
+	for k, v := range e.Extra {
+		if _, builtin := variables[k]; !builtin {
+			m[k] = v
+		}
+	}
+	return m
 }
 
 func orEmpty(m map[string]any) map[string]any {
@@ -60,6 +69,10 @@ func orEmpty(m map[string]any) map[string]any {
 // Options configure compilation.
 type Options struct {
 	Timezone string // IANA name for date functions; default UTC
+	// Extra names further top-level variables, filled from Env.Extra.
+	// Workflow parameters never use it; declarative node templates do
+	// (params, response; ADR 0025).
+	Extra []string
 }
 
 // Value is a compiled parameter value.
@@ -191,8 +204,17 @@ func compileOptions(opts Options) []expr.Option {
 	// Date functions use the workflow's time zone and replace expr's
 	// builtins; duration() and timezone() return Go types and are disabled
 	// (ADR 0022, dates.go).
+	env := variables
+	if len(opts.Extra) > 0 {
+		env = maps.Clone(variables)
+		for _, name := range opts.Extra {
+			if _, builtin := variables[name]; !builtin {
+				env[name] = map[string]any{}
+			}
+		}
+	}
 	return []expr.Option{
-		expr.Env(variables), expr.MaxNodes(maxNodes),
+		expr.Env(env), expr.MaxNodes(maxNodes),
 		expr.DisableBuiltin("now"), expr.DisableBuiltin("date"), expr.DisableBuiltin("duration"), expr.DisableBuiltin("timezone"),
 		expr.Function("now", func(...any) (any, error) { return time.Now().In(loc), nil }, new(func() time.Time)),
 		expr.Function("date", func(args ...any) (any, error) { return parseDate(loc, args...) },

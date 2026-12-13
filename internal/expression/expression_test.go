@@ -213,3 +213,22 @@ func TestFirstErrorIsDeterministic(t *testing.T) {
 		}
 	}
 }
+
+func TestExtraNames(t *testing.T) {
+	if _, err := Compile("{{ params.x }}", Options{}); err == nil {
+		t.Fatal("params must be unknown to workflow expressions")
+	}
+	v, err := Compile(map[string]any{"a": "{{ params.x + 1 }}", "b": "id-{{ json.id }}", "c": "{{ response.body.ok }}"},
+		Options{Extra: []string{"params", "response", "json"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := v.Eval(Env{JSON: map[string]any{"id": 7},
+		Extra: map[string]any{"params": map[string]any{"x": 1}, "response": map[string]any{"body": map[string]any{"ok": true}}, "json": "ignored"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, map[string]any{"a": 2, "b": "id-7", "c": true}) {
+		t.Errorf("got %#v", got)
+	}
+}

@@ -409,6 +409,7 @@ return items.map(i => ({ json: { ...i.json, total: i.json.price * i.json.qty } }
 | `util.convertToFile@1` | Batch | AnyItems | ✓ | Slice 2c. All items → one CSV/JSON/XML/text file. |
 | `util.crypto@1` | PerItem | AnyItems | ✓ | Slice 2c. Hash, HMAC (`hmacSecret` credential), UUID, random bytes. |
 | `util.compression@1` | PerItem | AnyItems | ✓ | Slice 2c. gzip and zip, with entry and size limits on decompression. |
+| `slack.api@1` | PerItem | AnyItems | ✗ | Slice 2c, declarative ([ADR 0025](decisions/0025-declarative-nodes.md), [module](architecture/modules/nodes-declarative.md)). Post/update message, list channels, get user; `slackApi` bot token. |
 
 ---
 

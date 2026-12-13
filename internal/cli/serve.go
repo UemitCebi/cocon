@@ -26,6 +26,7 @@ import (
 	"cocon.xebi.io/internal/netguard"
 	"cocon.xebi.io/internal/nodes/codenode"
 	"cocon.xebi.io/internal/nodes/core"
+	"cocon.xebi.io/internal/nodes/declarative"
 	"cocon.xebi.io/internal/nodes/httpnode"
 	"cocon.xebi.io/internal/nodes/pgnode"
 	"cocon.xebi.io/internal/nodes/util"
@@ -161,13 +162,16 @@ func runHTTP(ctx context.Context, cfg config.Config, log *slog.Logger, deps api.
 func newRegistry(cfg config.Config) *registry.Registry {
 	allowed, _ := netguard.ParseCIDRs(cfg.HTTPAllowedCIDRs) // validated by config.Load
 	policy := netguard.Policy{Allowed: allowed}
+	declNodes, declCreds := declarative.Builtin(netguard.NewClient(policy, netguard.Options{}))
 	return registry.New().
 		Register(core.All()...).
 		Register(httpnode.New(netguard.NewClient(policy, netguard.Options{})), pgnode.New(policy), codenode.New()).
 		Register(webhook.Trigger{}, webhook.Respond{}).
 		Register(util.All()...).
+		Register(declNodes...).
 		RegisterCredentialTypes(httpnode.CredentialTypes()...).
 		RegisterCredentialTypes(util.CredentialTypes()...).
+		RegisterCredentialTypes(declCreds...).
 		RegisterCredentialTypes(webhook.CredentialTypes()...).
 		RegisterCredentialTypes(pgnode.CredentialType())
 }
