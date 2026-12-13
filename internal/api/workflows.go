@@ -20,10 +20,12 @@ import (
 
 // Workflow is a workflow with its draft.
 type Workflow struct {
-	ID                 uuid.UUID `json:"id"`
-	ProjectID          uuid.UUID `json:"projectId"`
-	Name               string    `json:"name"`
-	PublishedVersionID *string   `json:"publishedVersionId"`
+	ID        uuid.UUID `json:"id"`
+	ProjectID uuid.UUID `json:"projectId"`
+	// Key identifies a workflow deployed from files (ADR 0027).
+	Key                *string `json:"key"`
+	Name               string  `json:"name"`
+	PublishedVersionID *string `json:"publishedVersionId"`
 	// Active workflows fire their triggers (ADR 0023).
 	Active         bool            `json:"active"`
 	DraftRevision  int             `json:"draftRevision"`
@@ -92,6 +94,9 @@ func (h *handlers) toWorkflow(w sqlcgen.Workflow, withDraft bool) Workflow {
 	if w.PublishedVersionID.Valid {
 		out.PublishedVersionID = &w.PublishedVersionID.String
 	}
+	if w.Key.Valid {
+		out.Key = &w.Key.String
+	}
 	if w.DraftUpdatedAt.Valid {
 		out.DraftUpdatedAt = &w.DraftUpdatedAt.Time
 	}
@@ -137,7 +142,7 @@ func (h *handlers) listWorkflows(w http.ResponseWriter, r *http.Request, p auth.
 	out := make([]Workflow, len(rows))
 	for i, row := range rows {
 		out[i] = h.toWorkflow(sqlcgen.Workflow{ID: row.ID, ProjectID: row.ProjectID, Name: row.Name, PublishedVersionID: row.PublishedVersionID, Active: row.Active,
-			DraftRevision: row.DraftRevision, DraftUpdatedAt: row.DraftUpdatedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt}, false)
+			DraftRevision: row.DraftRevision, DraftUpdatedAt: row.DraftUpdatedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, Key: row.Key}, false)
 	}
 	writeJSON(w, http.StatusOK, items(out))
 }

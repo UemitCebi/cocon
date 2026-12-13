@@ -210,7 +210,11 @@ func (v *validator) nodes(nodes []Node) map[string]TypeInfo {
 		}
 
 		for _, slot := range slices.Sorted(maps.Keys(n.Credentials)) {
-			if strings.TrimSpace(n.Credentials[slot].ID) == "" {
+			switch ref := n.Credentials[slot]; {
+			case ref.Name != "":
+				v.add(SeverityError, CodeInvalidValue, fmt.Sprintf("%s.credentials.%s.name", p, slot),
+					"credential %q is referenced by name; deploy resolves names to ids (ADR 0027)", ref.Name)
+			case strings.TrimSpace(ref.ID) == "":
 				v.add(SeverityError, CodeRequired, fmt.Sprintf("%s.credentials.%s.id", p, slot), "credential id is required")
 			}
 		}

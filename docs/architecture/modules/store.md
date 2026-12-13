@@ -45,6 +45,16 @@ Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store
 - Migration `00011_webhooks.sql` — `workflows.active`; `webhooks` (one row per webhook node: method, effective `path`, kept `generated_path`, `active`; unique route per tenant among active rows); `webhook_deliveries` (dedup keys, purged after 24 h); `execution_responses`; all with forced RLS. Triggers notify `cocon_execution_events` with the execution id when a response is stored or an execution finishes. `resolve_webhook` and `purge_webhook_deliveries` are `SECURITY DEFINER` functions owned by `cocon_queue`.
 - Migration `00012_schedules.sql` — `schedules` (spec, time zone, overlap, `next_run_at`, last execution; forced RLS) and `due_schedules(limit)` (`SECURITY DEFINER`, owned by `cocon_queue`, lists without locking).
 - Migration `00018_output_offload.sql` — `node_run_outputs.items_blob`.
+- Migration `00019_workflow_keys.sql` — `workflows.key` (nullable, pattern-checked, unique per project; [ADR 0027](../../decisions/0027-workflows-as-code.md)).
+- `deploy.go`:
+  - `DeployState` returns the project's workflows with parsed drafts, and its credentials by name.
+  - `ApplyDeploy` locks the project's keyed workflows in id order, then applies every `DeployStep` in one transaction:
+    - create the workflow with its key;
+    - replace the draft;
+    - insert the published version and move the pointer;
+    - switch activation, or sync triggers when an active workflow is republished.
+    - Any step whose workflow no longer matches the plan (revision, live version, key), or a key taken in the meantime, aborts everything with `ErrDeployConflict`.
+  - `SetWorkflowKey` (`ErrKeyTaken`).
 - Migration `00017_blobs.sql` — `blobs` (tenant, content ID, size, media type) and `blob_refs` (execution → blob, FK on tenant and blob), both with RLS; `unreferenced_blobs(age, limit)` (`SECURITY DEFINER`, list only).
 - Migration `00016_retention.sql` — `tenants.data_retention_days` (default 30) and `execution_retention_days` (default 90), `executions.data_pruned_at`, indexes for unpruned, finished and retried executions; `prunable_executions(grace, limit)` and `expired_executions(limit)` (`SECURITY DEFINER`, list only).
 - Migration `00015_subworkflows.sql` — `executions.parent_execution_id`, `parent_run_id`, `child_index`, `depth`, with indexes for children by run and by execution.

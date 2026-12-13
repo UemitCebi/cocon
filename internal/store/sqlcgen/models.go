@@ -222,6 +222,7 @@ type Workflow struct {
 	DraftUpdatedBy     pgtype.UUID        `json:"draft_updated_by"`
 	CreatedBy          pgtype.UUID        `json:"created_by"`
 	Active             bool               `json:"active"`
+	Key                pgtype.Text        `json:"key"`
 }
 
 type WorkflowPublication struct {

@@ -44,10 +44,12 @@ type Node struct {
 }
 
 // CredentialRef points a node's credential slot at a stored credential. It is
-// an object so that later fields (a portable name for Git sync, remapping
-// between environments) can be added without changing the format (ADR 0022).
+// an object so that fields can be added without changing the format (ADR
+// 0022). Stored definitions use ID. Source files may use Name instead (a
+// credential of the project); deploy resolves it to the ID (ADR 0027).
 type CredentialRef struct {
-	ID string `json:"id"`
+	ID   string `json:"id,omitempty"`
+	Name string `json:"name,omitempty"`
 }
 
 // Connection is a directed edge from an output port to an input port.

@@ -13,10 +13,38 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const createKeyedWorkflow = `-- name: CreateKeyedWorkflow :exec
+INSERT INTO workflows (id, tenant_id, project_id, name, key, draft, draft_revision, draft_updated_at, draft_updated_by, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, 1, now(), $7, $7)
+`
+
+type CreateKeyedWorkflowParams struct {
+	ID        uuid.UUID   `json:"id"`
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	ProjectID uuid.UUID   `json:"project_id"`
+	Name      string      `json:"name"`
+	Key       pgtype.Text `json:"key"`
+	Draft     []byte      `json:"draft"`
+	Author    pgtype.UUID `json:"author"`
+}
+
+func (q *Queries) CreateKeyedWorkflow(ctx context.Context, arg CreateKeyedWorkflowParams) error {
+	_, err := q.db.Exec(ctx, createKeyedWorkflow,
+		arg.ID,
+		arg.TenantID,
+		arg.ProjectID,
+		arg.Name,
+		arg.Key,
+		arg.Draft,
+		arg.Author,
+	)
+	return err
+}
+
 const createWorkflowWithDraft = `-- name: CreateWorkflowWithDraft :one
 INSERT INTO workflows (id, tenant_id, project_id, name, draft, draft_revision, draft_updated_at, draft_updated_by, created_by)
 VALUES ($1, $2, $3, $4, $5, 1, now(), $6, $6)
-RETURNING id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active
+RETURNING id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key
 `
 
 type CreateWorkflowWithDraftParams struct {
@@ -52,12 +80,13 @@ func (q *Queries) CreateWorkflowWithDraft(ctx context.Context, arg CreateWorkflo
 		&i.DraftUpdatedBy,
 		&i.CreatedBy,
 		&i.Active,
+		&i.Key,
 	)
 	return i, err
 }
 
 const getWorkflow = `-- name: GetWorkflow :one
-SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active FROM workflows WHERE id = $1
+SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key FROM workflows WHERE id = $1
 `
 
 func (q *Queries) GetWorkflow(ctx context.Context, id uuid.UUID) (Workflow, error) {
@@ -77,12 +106,13 @@ func (q *Queries) GetWorkflow(ctx context.Context, id uuid.UUID) (Workflow, erro
 		&i.DraftUpdatedBy,
 		&i.CreatedBy,
 		&i.Active,
+		&i.Key,
 	)
 	return i, err
 }
 
 const getWorkflowForUpdate = `-- name: GetWorkflowForUpdate :one
-SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active FROM workflows WHERE id = $1 FOR UPDATE
+SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key FROM workflows WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetWorkflowForUpdate(ctx context.Context, id uuid.UUID) (Workflow, error) {
@@ -102,6 +132,7 @@ func (q *Queries) GetWorkflowForUpdate(ctx context.Context, id uuid.UUID) (Workf
 		&i.DraftUpdatedBy,
 		&i.CreatedBy,
 		&i.Active,
+		&i.Key,
 	)
 	return i, err
 }
@@ -273,7 +304,7 @@ func (q *Queries) ListVersions(ctx context.Context, workflowID uuid.UUID) ([]Lis
 }
 
 const listWorkflows = `-- name: ListWorkflows :many
-SELECT id, tenant_id, project_id, name, published_version_id, active, draft_revision, draft_updated_at, created_at, updated_at
+SELECT id, tenant_id, project_id, name, published_version_id, active, draft_revision, draft_updated_at, created_at, updated_at, key
 FROM workflows WHERE project_id = $1 ORDER BY name, id
 `
 
@@ -288,6 +319,7 @@ type ListWorkflowsRow struct {
 	DraftUpdatedAt     pgtype.Timestamptz `json:"draft_updated_at"`
 	CreatedAt          time.Time          `json:"created_at"`
 	UpdatedAt          time.Time          `json:"updated_at"`
+	Key                pgtype.Text        `json:"key"`
 }
 
 func (q *Queries) ListWorkflows(ctx context.Context, projectID uuid.UUID) ([]ListWorkflowsRow, error) {
@@ -310,6 +342,87 @@ func (q *Queries) ListWorkflows(ctx context.Context, projectID uuid.UUID) ([]Lis
 			&i.DraftUpdatedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Key,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockProjectWorkflows = `-- name: LockProjectWorkflows :many
+SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key FROM workflows WHERE project_id = $1 AND key IS NOT NULL ORDER BY id FOR UPDATE
+`
+
+// Locks the project's keyed workflows for applying a deploy, in id order.
+func (q *Queries) LockProjectWorkflows(ctx context.Context, projectID uuid.UUID) ([]Workflow, error) {
+	rows, err := q.db.Query(ctx, lockProjectWorkflows, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Workflow
+	for rows.Next() {
+		var i Workflow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ProjectID,
+			&i.Name,
+			&i.PublishedVersionID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Draft,
+			&i.DraftRevision,
+			&i.DraftUpdatedAt,
+			&i.DraftUpdatedBy,
+			&i.CreatedBy,
+			&i.Active,
+			&i.Key,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const projectWorkflowsForDeploy = `-- name: ProjectWorkflowsForDeploy :many
+SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key FROM workflows WHERE project_id = $1 ORDER BY key NULLS LAST, name, id
+`
+
+// Every workflow of a project with its draft (deploy plans and exports, ADR 0027).
+func (q *Queries) ProjectWorkflowsForDeploy(ctx context.Context, projectID uuid.UUID) ([]Workflow, error) {
+	rows, err := q.db.Query(ctx, projectWorkflowsForDeploy, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Workflow
+	for rows.Next() {
+		var i Workflow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ProjectID,
+			&i.Name,
+			&i.PublishedVersionID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Draft,
+			&i.DraftRevision,
+			&i.DraftUpdatedAt,
+			&i.DraftUpdatedBy,
+			&i.CreatedBy,
+			&i.Active,
+			&i.Key,
 		); err != nil {
 			return nil, err
 		}
@@ -333,6 +446,23 @@ type SetPublishedVersionParams struct {
 func (q *Queries) SetPublishedVersion(ctx context.Context, arg SetPublishedVersionParams) error {
 	_, err := q.db.Exec(ctx, setPublishedVersion, arg.ID, arg.PublishedVersionID)
 	return err
+}
+
+const setWorkflowKey = `-- name: SetWorkflowKey :execrows
+UPDATE workflows SET key = $2, updated_at = now() WHERE id = $1
+`
+
+type SetWorkflowKeyParams struct {
+	ID  uuid.UUID   `json:"id"`
+	Key pgtype.Text `json:"key"`
+}
+
+func (q *Queries) SetWorkflowKey(ctx context.Context, arg SetWorkflowKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setWorkflowKey, arg.ID, arg.Key)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const updateDraft = `-- name: UpdateDraft :execrows
