@@ -14,6 +14,7 @@ import (
 	"cocon.xebi.io/internal/engine/runner"
 	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/store/sqlcgen"
+	"cocon.xebi.io/internal/testrun"
 	"cocon.xebi.io/internal/trigger"
 	"cocon.xebi.io/internal/workflow"
 )
@@ -77,6 +78,7 @@ func parseDefinition(raw json.RawMessage) (*workflow.Definition, error) {
 // issuesOf compiles def and returns all findings.
 func (h *handlers) issuesOf(def *workflow.Definition) workflow.Issues {
 	_, triggerIssues := trigger.Collect(def)
+	triggerIssues = append(triggerIssues, testrun.RejectPinned(def)...)
 	g, err := graph.Compile(def, h.registry)
 	var ve *workflow.ValidationError
 	switch {

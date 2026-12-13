@@ -18,6 +18,7 @@ import (
 	"cocon.xebi.io/internal/config"
 	"cocon.xebi.io/internal/deploy"
 	"cocon.xebi.io/internal/engine/graph"
+	"cocon.xebi.io/internal/testrun"
 	"cocon.xebi.io/internal/workflow"
 )
 
@@ -82,12 +83,13 @@ func validateRepo(w io.Writer, dir, output string) error {
 	}
 	var results []fileResult
 	failed := false
+	defs := map[string]*workflow.Definition{}
 	for _, it := range r.items {
 		res := fileResult{Key: it.Key}
 		def, err := workflow.Parse(it.Definition)
 		if err != nil {
 			res.Issues = workflow.Issues{{Severity: workflow.SeverityError, Code: workflow.CodeInvalidFormat, Message: err.Error()}}
-		} else if res.Issues = placeholders(def, keys); !res.Issues.HasErrors() {
+		} else if res.Issues = append(placeholders(def, keys), testrun.RejectPinned(def)...); !res.Issues.HasErrors() {
 			if _, err := graph.Compile(def, reg); err != nil {
 				var ve *workflow.ValidationError
 				if errors.As(err, &ve) {
@@ -98,10 +100,17 @@ func validateRepo(w io.Writer, dir, output string) error {
 			}
 		}
 		failed = failed || res.Issues.HasErrors()
+		if !res.Issues.HasErrors() {
+			defs[it.Key] = def
+		}
 		results = append(results, res)
 	}
+	fixtures := checkFixtures(r, defs, reg)
+	for _, fx := range fixtures {
+		failed = failed || fx.Error != ""
+	}
 	if output == "json" {
-		if err := writeIndented(w, map[string]any{"valid": !failed, "workflows": results}); err != nil {
+		if err := writeIndented(w, map[string]any{"valid": !failed, "workflows": results, "fixtures": fixtures}); err != nil {
 			return err
 		}
 	} else {
@@ -112,6 +121,16 @@ func validateRepo(w io.Writer, dir, output string) error {
 			}
 			fmt.Fprintf(w, "%-8s %s\n", status, res.Key)
 			printIssues(w, res.Issues)
+		}
+		for _, fx := range fixtures {
+			status := "ok"
+			if fx.Error != "" {
+				status = "invalid"
+			}
+			fmt.Fprintf(w, "%-8s %s (test %s)\n", status, fx.Key, fx.Name)
+			if fx.Error != "" {
+				fmt.Fprintf(w, "         %s\n", fx.Error)
+			}
 		}
 	}
 	if failed {

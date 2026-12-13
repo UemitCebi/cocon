@@ -362,13 +362,13 @@ INSERT INTO error_triggers (execution_id, tenant_id, error_workflow_id)
 SELECT e.id, e.tenant_id, (v.definition -> 'settings' ->> 'errorWorkflow')::uuid
 FROM executions e
 JOIN workflow_versions v ON v.workflow_id = e.workflow_id AND v.id = e.version_id
-WHERE e.id = $1 AND e.status = 'failed' AND e.mode <> 'error'
+WHERE e.id = $1 AND e.status = 'failed' AND e.mode NOT IN ('error', 'test')
   AND (v.definition -> 'settings' ->> 'errorWorkflow') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 ON CONFLICT DO NOTHING
 `
 
 // Called in the transaction that finished the execution (ADR 0024). Error
-// runs never trigger an error workflow.
+// runs and test runs (ADR 0028) never trigger an error workflow.
 func (q *Queries) QueueErrorTrigger(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, queueErrorTrigger, id)
 	return err

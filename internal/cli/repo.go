@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +24,9 @@ const manifestFile = "cocon.json"
 // workflowsDir holds one file per workflow: workflows/<key>.json.
 const workflowsDir = "workflows"
 
+// testsDir holds fixtures: tests/<key>/<name>.json (ADR 0028).
+const testsDir = "tests"
+
 // Manifest is cocon.json.
 type Manifest struct {
 	// Project is the project's name (or ID) on the server.
@@ -40,6 +44,15 @@ type repo struct {
 	dir      string
 	manifest Manifest
 	items    []deploy.Item // sorted by key
+	fixtures []fixtureFile // sorted by key, then name
+}
+
+// fixtureFile is one test fixture of the repository.
+type fixtureFile struct {
+	Key  string
+	Name string
+	Path string
+	Data json.RawMessage
 }
 
 // loadRepo reads cocon.json (optional) and workflows/**/*.json.
@@ -88,11 +101,54 @@ func loadRepo(dir string) (*repo, error) {
 	}
 	slices.SortFunc(r.items, func(a, b deploy.Item) int { return strings.Compare(a.Key, b.Key) })
 	for k := range r.manifest.Workflows {
-		if !slices.ContainsFunc(r.items, func(it deploy.Item) bool { return it.Key == k }) {
+		if !r.hasKey(k) {
 			return nil, fmt.Errorf("%s names workflow %q, which has no file", manifestFile, k)
 		}
 	}
+	if err := r.loadFixtures(); err != nil {
+		return nil, err
+	}
 	return r, nil
+}
+
+func (r *repo) hasKey(k string) bool {
+	return slices.ContainsFunc(r.items, func(it deploy.Item) bool { return it.Key == k })
+}
+
+// loadFixtures reads tests/<key>/<name>.json; the tests directory is
+// optional.
+func (r *repo) loadFixtures() error {
+	root := filepath.Join(r.dir, testsDir)
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".json") {
+			return err
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		key, name := filepath.Split(strings.TrimSuffix(filepath.ToSlash(rel), ".json"))
+		key = strings.TrimSuffix(key, "/")
+		if key == "" || !r.hasKey(key) {
+			return fmt.Errorf("%s: fixtures live in %s/<key>/<name>.json for a workflow of the repository", path, testsDir)
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		r.fixtures = append(r.fixtures, fixtureFile{Key: key, Name: name, Path: path, Data: b})
+		return nil
+	})
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	slices.SortFunc(r.fixtures, func(a, b fixtureFile) int {
+		return cmp.Or(strings.Compare(a.Key, b.Key), strings.Compare(a.Name, b.Name))
+	})
+	return nil
 }
 
 // activation returns the manifest's activation settings.

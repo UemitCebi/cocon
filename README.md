@@ -73,7 +73,8 @@ node.
 | Error workflows, sub-workflows, retention, binary data with a blob store | ✅ |
 | Utility nodes (date & time, CSV/JSON/XML files, crypto, compression) and declarative nodes (Slack) | ✅ |
 | Workflows as code: `cocon validate`, `plan`, `deploy`, `pull` for a repository of workflow files ([guide](docs/guides/workflows-as-code.md)) | ✅ |
-| MCP server, test fixtures, UI, plugins | 🗺️ [roadmap](#roadmap) |
+| Test fixtures: pinned nodes, assertions, safe by default, `cocon test` ([guide](docs/guides/workflows-as-code.md#testing)) | ✅ |
+| MCP server, UI, plugins | 🗺️ [roadmap](#roadmap) |
 
 ## Quick start
 

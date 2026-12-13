@@ -32,6 +32,7 @@ import (
 	"cocon.xebi.io/internal/nodes/util"
 	"cocon.xebi.io/internal/nodes/webhook"
 	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/testrun"
 	"cocon.xebi.io/internal/tracing"
 	"cocon.xebi.io/internal/version"
 )
@@ -169,6 +170,7 @@ func newRegistry(cfg config.Config) *registry.Registry {
 		Register(webhook.Trigger{}, webhook.Respond{}).
 		Register(util.All()...).
 		Register(declNodes...).
+		Register(testrun.Pinned{}).
 		RegisterCredentialTypes(httpnode.CredentialTypes()...).
 		RegisterCredentialTypes(util.CredentialTypes()...).
 		RegisterCredentialTypes(declCreds...).
