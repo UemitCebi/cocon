@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"cocon.xebi.io/internal/audit"
 	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/store/sqlcgen"
 )
@@ -573,6 +574,7 @@ func (s *Service) Authorize(ctx context.Context, p Principal, projectID uuid.UUI
 		if _, err := q.GetProject(ctx, projectID); err != nil {
 			return err
 		}
+		audit.SetProject(ctx, projectID) // the request's audit event belongs to this project
 		r, err := q.GetProjectRole(ctx, sqlcgen.GetProjectRoleParams{ProjectID: projectID, UserID: p.UserID})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err

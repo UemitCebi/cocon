@@ -30,7 +30,7 @@ Package `cocon.xebi.io/internal/auth`.
 ## Interfaces / contracts
 
 - `Authenticate(secret)` resolves a token via `store.AuthenticateToken` (the `SECURITY DEFINER` function `authenticate_token`, owned by `cocon_auth`) and returns a `Principal`; `last_used_at` is updated at most once a minute.
-- `Authorize(principal, project, perm)` is the project check for every project-scoped endpoint: `ErrNotFound` when the caller cannot read the project, `ErrForbidden` when it can but lacks `perm`. Tenant owners and admins act as project admin everywhere.
+- `Authorize(principal, project, perm)` is the project check for every project-scoped endpoint: `ErrNotFound` when the caller cannot read the project, `ErrForbidden` when it can but lacks `perm`. Tenant owners and admins act as project admin everywhere. Once the project is found, it calls `audit.SetProject`, so the running request's audit event gets its project ([ADR 0030](../../decisions/0030-audit-log.md)).
 - Users: email normalized to lower case and validated; only owners grant or change the owner role or change owners; the tenant keeps at least one enabled owner; nobody disables themselves. Disabling revokes the user's sessions; the token lookup rejects all tokens of disabled users.
 - `ChangePassword` needs the current password once one is set and revokes the user's other sessions (the session making the call stays valid).
 - **Agent tokens** (ADR 0029):

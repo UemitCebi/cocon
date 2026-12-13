@@ -69,19 +69,26 @@ func (q *Queries) PruneRunState(ctx context.Context, ids []uuid.UUID) error {
 }
 
 const setRetention = `-- name: SetRetention :one
-UPDATE tenants SET data_retention_days = $2, execution_retention_days = $3
+UPDATE tenants SET data_retention_days = $2, execution_retention_days = $3,
+    audit_retention_days = $4
 WHERE id = $1
-RETURNING id, slug, name, created_at, max_running_node_runs, data_retention_days, execution_retention_days
+RETURNING id, slug, name, created_at, max_running_node_runs, data_retention_days, execution_retention_days, audit_retention_days
 `
 
 type SetRetentionParams struct {
 	ID            uuid.UUID   `json:"id"`
 	DataDays      pgtype.Int4 `json:"data_days"`
 	ExecutionDays pgtype.Int4 `json:"execution_days"`
+	AuditDays     pgtype.Int4 `json:"audit_days"`
 }
 
 func (q *Queries) SetRetention(ctx context.Context, arg SetRetentionParams) (Tenant, error) {
-	row := q.db.QueryRow(ctx, setRetention, arg.ID, arg.DataDays, arg.ExecutionDays)
+	row := q.db.QueryRow(ctx, setRetention,
+		arg.ID,
+		arg.DataDays,
+		arg.ExecutionDays,
+		arg.AuditDays,
+	)
 	var i Tenant
 	err := row.Scan(
 		&i.ID,
@@ -91,6 +98,7 @@ func (q *Queries) SetRetention(ctx context.Context, arg SetRetentionParams) (Ten
 		&i.MaxRunningNodeRuns,
 		&i.DataRetentionDays,
 		&i.ExecutionRetentionDays,
+		&i.AuditRetentionDays,
 	)
 	return i, err
 }

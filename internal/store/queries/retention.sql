@@ -19,6 +19,7 @@ WHERE e.id = ANY(sqlc.arg('ids')::uuid[]) AND e.finished_at IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM executions r WHERE r.retry_of = e.id);
 
 -- name: SetRetention :one
-UPDATE tenants SET data_retention_days = sqlc.narg('data_days'), execution_retention_days = sqlc.narg('execution_days')
+UPDATE tenants SET data_retention_days = sqlc.narg('data_days'), execution_retention_days = sqlc.narg('execution_days'),
+    audit_retention_days = sqlc.narg('audit_days')
 WHERE id = $1
 RETURNING *;

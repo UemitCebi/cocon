@@ -61,6 +61,8 @@ func (h *handlers) routes() []route {
 		{"GET", "/v1/projects", h.authed(h.listProjects)},
 		{"POST", "/v1/projects", h.authed(h.createProject)},
 		{"GET", "/v1/projects/{id}/members", h.authed(h.listMembers)},
+		{"GET", "/v1/projects/{id}/audit", h.authed(h.listProjectAudit)},
+		{"GET", "/v1/audit", h.authed(h.listTenantAudit)},
 		{"POST", "/v1/projects/{id}/agent-tokens", h.authed(h.createAgentToken)},
 		{"GET", "/v1/projects/{id}/agent-tokens", h.authed(h.listAgentTokens)},
 		{"DELETE", "/v1/projects/{id}/agent-tokens/{tokenId}", h.authed(h.revokeAgentToken)},
@@ -119,7 +121,12 @@ func (h *handlers) authed(next func(http.ResponseWriter, *http.Request, auth.Pri
 			h.fail(w, r, err)
 			return
 		}
-		next(w, r.WithContext(context.WithValue(r.Context(), principalKey{}, p)), p)
+		r = r.WithContext(context.WithValue(r.Context(), principalKey{}, p))
+		if auditable(p, r) {
+			h.audited(w, r, p, next)
+			return
+		}
+		next(w, r, p)
 	})
 }
 

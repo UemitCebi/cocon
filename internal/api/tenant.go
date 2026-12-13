@@ -30,6 +30,7 @@ func (h *handlers) updateTenant(w http.ResponseWriter, r *http.Request, p auth.P
 	var in struct {
 		DataRetentionDays      json.RawMessage `json:"dataRetentionDays"`
 		ExecutionRetentionDays json.RawMessage `json:"executionRetentionDays"`
+		AuditRetentionDays     json.RawMessage `json:"auditRetentionDays"`
 	}
 	if err := decode(r, &in); err != nil {
 		h.fail(w, r, err)
@@ -44,7 +45,8 @@ func (h *handlers) updateTenant(w http.ResponseWriter, r *http.Request, p auth.P
 	for name, f := range map[string]struct {
 		raw json.RawMessage
 		dst **int
-	}{"dataRetentionDays": {in.DataRetentionDays, &ret.DataDays}, "executionRetentionDays": {in.ExecutionRetentionDays, &ret.ExecutionDays}} {
+	}{"dataRetentionDays": {in.DataRetentionDays, &ret.DataDays}, "executionRetentionDays": {in.ExecutionRetentionDays, &ret.ExecutionDays},
+		"auditRetentionDays": {in.AuditRetentionDays, &ret.AuditDays}} {
 		if f.raw == nil { // absent
 			continue
 		}

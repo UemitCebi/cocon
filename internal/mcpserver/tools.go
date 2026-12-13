@@ -78,12 +78,12 @@ var readOnly = &mcp.ToolAnnotations{ReadOnlyHint: true}
 // addReadTools adds the reading tools; invoke-only tokens get the execution
 // tools for their runs.
 func (t tools) addReadTools(s *mcp.Server, all bool) {
-	mcp.AddTool(s, &mcp.Tool{Name: "get_execution", Annotations: readOnly,
+	addTool(t, s, &mcp.Tool{Name: "get_execution", Annotations: readOnly,
 		Description: "An execution: status, error, and every node run with its status, error and item counts per port."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in executionIn) (*mcp.CallToolResult, any, error) {
 			return t.get(ctx, "/v1/executions/%s", in.ExecutionID)
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "get_node_output", Annotations: readOnly,
+	addTool(t, s, &mcp.Tool{Name: "get_node_output", Annotations: readOnly,
 		Description: "The input references, output items per port and attempts of one node run of an execution."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in nodeOutputIn) (*mcp.CallToolResult, any, error) {
 			if _, err := uuid.Parse(in.ExecutionID); err != nil {
@@ -98,17 +98,17 @@ func (t tools) addReadTools(s *mcp.Server, all bool) {
 	if !all {
 		return
 	}
-	mcp.AddTool(s, &mcp.Tool{Name: "list_workflows", Annotations: readOnly,
+	addTool(t, s, &mcp.Tool{Name: "list_workflows", Annotations: readOnly,
 		Description: "The project's workflows: ID, key, name, whether published and active."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, any, error) {
 			return t.result(t.api.do(ctx, "GET", "/v1/projects/"+t.project+"/workflows", nil))
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "get_workflow", Annotations: readOnly,
+	addTool(t, s, &mcp.Tool{Name: "get_workflow", Annotations: readOnly,
 		Description: "A workflow with its draft definition and the draft's validation issues."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in workflowIn) (*mcp.CallToolResult, any, error) {
 			return t.get(ctx, "/v1/workflows/%s", in.WorkflowID)
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "list_executions", Annotations: readOnly,
+	addTool(t, s, &mcp.Tool{Name: "list_executions", Annotations: readOnly,
 		Description: "A workflow's executions, newest first."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in executionsIn) (*mcp.CallToolResult, any, error) {
 			if _, err := uuid.Parse(in.WorkflowID); err != nil {
@@ -121,12 +121,12 @@ func (t tools) addReadTools(s *mcp.Server, all bool) {
 			q.Set("limit", fmt.Sprint(cmpOr(in.Limit, 20)))
 			return t.result(t.api.do(ctx, "GET", "/v1/workflows/"+in.WorkflowID+"/executions?"+q.Encode(), nil))
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "describe_node_types", Annotations: readOnly,
+	addTool(t, s, &mcp.Tool{Name: "describe_node_types", Annotations: readOnly,
 		Description: "The installed node types. Without types: type, name, category and description of each. With types: their full description, including ports, parameter schema and credential slots."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in nodeTypesIn) (*mcp.CallToolResult, any, error) {
 			return t.nodeTypes(ctx, in.Types)
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "record_fixture", Annotations: readOnly,
+	addTool(t, s, &mcp.Tool{Name: "record_fixture", Annotations: readOnly,
 		Description: "Turns a finished execution into a test fixture: trigger items as input, nodes with side effects pinned, every other node expected to do what it did. Review the warnings, and replace personal data and secrets before storing it."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in executionIn) (*mcp.CallToolResult, any, error) {
 			return t.get(ctx, "/v1/executions/%s/fixture", in.ExecutionID)
@@ -135,12 +135,12 @@ func (t tools) addReadTools(s *mcp.Server, all bool) {
 
 // addAuthorTools adds the tools that change drafts and test them.
 func (t tools) addAuthorTools(s *mcp.Server) {
-	mcp.AddTool(s, &mcp.Tool{Name: "export_workflows", Annotations: readOnly,
+	addTool(t, s, &mcp.Tool{Name: "export_workflows", Annotations: readOnly,
 		Description: "The project's drafts in source form (credentials by name, workflow references as \"key:<key>\"), ready to change and deploy."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, any, error) {
 			return t.result(t.api.do(ctx, "GET", "/v1/projects/"+t.project+"/export", nil))
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "validate_workflow", Annotations: readOnly,
+	addTool(t, s, &mcp.Tool{Name: "validate_workflow", Annotations: readOnly,
 		Description: "Validates one workflow in source form against the project (credential names, key references, node parameters) without changing anything."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in validateIn) (*mcp.CallToolResult, any, error) {
 			body := map[string]any{"workflows": []workflowItem{{Key: in.Key, Definition: in.Definition}}, "dryRun": true}
@@ -151,7 +151,7 @@ func (t tools) addAuthorTools(s *mcp.Server) {
 			}
 			return t.result(raw, err)
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "deploy",
+	addTool(t, s, &mcp.Tool{Name: "deploy",
 		Annotations: &mcp.ToolAnnotations{IdempotentHint: true, DestructiveHint: ptr(false)},
 		Description: "Saves workflows in source form as drafts, by key, in one transaction (new keys create workflows). Never publishes: a person publishes. With dryRun it only plans."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in deployIn) (*mcp.CallToolResult, any, error) {
@@ -162,7 +162,7 @@ func (t tools) addAuthorTools(s *mcp.Server) {
 			}
 			return t.result(raw, err)
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "run_tests",
+	addTool(t, s, &mcp.Tool{Name: "run_tests",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false)},
 		Description: "Runs test fixtures against workflows in source form without deploying them. Nodes that reach other systems must be pinned in the fixture. Returns pass or fail per fixture with the failed assertions and the execution ID."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in testsIn) (*mcp.CallToolResult, any, error) {
@@ -201,7 +201,7 @@ func (t tools) addRunTools(ctx context.Context, s *mcp.Server) error {
 		if w.Key != nil {
 			label = *w.Key
 		}
-		mcp.AddTool(s, &mcp.Tool{Name: name, Title: w.Name,
+		addTool(t, s, &mcp.Tool{Name: name, Title: w.Name,
 			Annotations: &mcp.ToolAnnotations{OpenWorldHint: ptr(true)},
 			Description: fmt.Sprintf("Runs the published workflow %q (%s) and returns its status and the output of its last nodes. "+
 				"Runs longer than %s return the execution ID; follow up with get_execution.", w.Name, label, t.cfg.RunWait)},
