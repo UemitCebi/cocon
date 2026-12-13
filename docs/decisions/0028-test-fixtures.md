@@ -111,6 +111,18 @@ n` turns a past execution into a fixture:
 This is also the first building block for crystallization (SPEC §10.3):
 observed runs become checked, repeatable artifacts.
 
+**Implementation notes** (recorded after the decision):
+- Recording is a server operation, `GET /v1/executions/{id}/fixture`
+  (`execution:read`), so MCP agents can use it too. It answers with
+  warnings for what a replay cannot reproduce: a pinned node that failed or
+  ran more than once, and binary data. Test runs are not recordable.
+- `credential:use` is required whenever a node of the test copy keeps
+  credentials, not only for `live` nodes. A non-action node with a
+  credential (for example HMAC signing) would otherwise use a secret
+  without the permission.
+- Recorded fixtures hold real execution data. The CLI reminds the user
+  to replace personal data and secrets with placeholders before committing.
+
 ## Consequences
 
 - A workflow change can be tested before it is deployed, by CI or by an

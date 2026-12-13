@@ -137,3 +137,36 @@ func (h *handlers) runTests(w http.ResponseWriter, r *http.Request, p auth.Princ
 	}
 	writeJSON(w, http.StatusOK, report)
 }
+
+// RecordedFixture is a fixture made from an execution.
+type RecordedFixture struct {
+	// Key is the workflow's key (null if it has none).
+	Key      *string          `json:"key"`
+	Fixture  *testrun.Fixture `json:"fixture"`
+	Warnings []string         `json:"warnings"`
+}
+
+// recordFixture turns a finished execution into a fixture (ADR 0028). The
+// fixture holds the execution's data, so it needs execution:read.
+func (h *handlers) recordFixture(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	ex, err := h.executionFor(r, p, auth.ExecutionRead)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	wf, err := h.store.Workflow(r.Context(), p.TenantID, ex.WorkflowID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	rec, err := testrun.Record(r.Context(), h.store, h.registry, p.TenantID, ex)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := RecordedFixture{Fixture: rec.Fixture, Warnings: rec.Warnings}
+	if wf.Key.Valid {
+		out.Key = &wf.Key.String
+	}
+	writeJSON(w, http.StatusOK, out)
+}

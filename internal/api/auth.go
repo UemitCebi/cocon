@@ -18,6 +18,7 @@ import (
 	"cocon.xebi.io/internal/engine/registry"
 	"cocon.xebi.io/internal/engine/runner"
 	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/testrun"
 	"cocon.xebi.io/internal/workflow"
 )
 
@@ -67,6 +68,7 @@ func (h *handlers) routes() []route {
 		{"POST", "/v1/projects/{id}/deploy", h.authed(h.deploy)},
 		{"GET", "/v1/projects/{id}/export", h.authed(h.export)},
 		{"POST", "/v1/projects/{id}/tests", h.authed(h.runTests)},
+		{"GET", "/v1/executions/{id}/fixture", h.authed(h.recordFixture)},
 		{"GET", "/v1/workflows/{id}", h.authed(h.getWorkflow)},
 		{"PUT", "/v1/workflows/{id}/key", h.authed(h.setWorkflowKey)},
 		{"PUT", "/v1/workflows/{id}/draft", h.authed(h.saveDraft)},
@@ -174,6 +176,8 @@ func (h *handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, msg = http.StatusConflict, "not_waiting", "no resumable node run is waiting (for this node)"
 	case errors.Is(err, store.ErrAmbiguousResume):
 		status, code, msg = http.StatusBadRequest, "invalid", err.Error()
+	case errors.Is(err, testrun.ErrNotRecordable):
+		status, code, msg = http.StatusConflict, "not_recordable", err.Error()
 	case errors.Is(err, store.ErrDataPruned):
 		status, code, msg = http.StatusConflict, "data_pruned", "the execution's data was removed by its retention policy; start a new execution instead"
 	case errors.Is(err, store.ErrExecutionFinished):

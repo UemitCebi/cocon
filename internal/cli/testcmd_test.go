@@ -6,6 +6,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -86,5 +88,59 @@ func TestTestCommand(t *testing.T) {
 	}
 	if err := testRepo(ctx, &out, dir, testFlags{repoFlags: repoFlags{output: "json"}}); err == nil || !strings.Contains(out.String(), `"passed": false`) {
 		t.Errorf("json: %v\n%s", err, out.String())
+	}
+
+	// --record writes a fixture from an execution of the deployed workflow.
+	if err := deployRepo(ctx, io.Discard, dir, deployFlags{}, false); err != nil {
+		t.Fatal(err)
+	}
+	var wfs struct {
+		Items []struct {
+			ID  string `json:"id"`
+			Key string `json:"key"`
+		} `json:"items"`
+	}
+	pid, err := c.projectID(ctx, "Ops")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.do(ctx, "GET", "/v1/projects/"+pid+"/workflows", nil, &wfs); err != nil || len(wfs.Items) != 1 {
+		t.Fatalf("workflows %v %v", wfs, err)
+	}
+	var started struct {
+		ExecutionID string `json:"executionId"`
+	}
+	if err := c.do(ctx, "POST", "/v1/workflows/"+wfs.Items[0].ID+"/executions", map[string]any{"version": "draft"}, &started); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(100 * time.Millisecond) {
+		var ex struct {
+			Status string `json:"status"`
+		}
+		if err := c.do(ctx, "GET", "/v1/executions/"+started.ExecutionID, nil, &ex); err != nil {
+			t.Fatal(err)
+		}
+		if ex.Status != "running" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("execution did not finish")
+		}
+	}
+	out.Reset()
+	rec := testFlags{record: started.ExecutionID, name: "from-prod"}
+	if err := recordFixture(ctx, &out, dir, rec); err != nil || !strings.Contains(out.String(), "tests/jobs/sync/from-prod.json") ||
+		!strings.Contains(out.String(), "review it for personal data") {
+		t.Fatalf("record: %v\n%s", err, out.String())
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "tests", "jobs", "sync", "from-prod.json"))
+	if err != nil || !strings.Contains(string(raw), `"pin": {`) || !strings.Contains(string(raw), `"status": "failed"`) {
+		t.Errorf("recorded file: %v\n%s", err, raw)
+	}
+	if err := recordFixture(ctx, io.Discard, dir, rec); err == nil || !strings.Contains(err.Error(), "exists") {
+		t.Errorf("overwrite: %v", err)
+	}
+	if err := validateRepo(io.Discard, dir, "text"); err != nil {
+		t.Errorf("recorded fixture does not validate: %v", err)
 	}
 }

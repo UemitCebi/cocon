@@ -1,7 +1,6 @@
 package testrun
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -187,19 +186,11 @@ func (r *Runner) items(ctx context.Context, tenantID, id uuid.UUID, run store.No
 	if err != nil {
 		return nil, err
 	}
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	var items []struct {
-		JSON map[string]any `json:"json"`
-	}
-	if err := dec.Decode(&items); err != nil {
+	items, _, err := decodeItems(raw)
+	if err != nil {
 		return nil, fmt.Errorf("decode output of %s.%s: %w", run.NodeID, port, err)
 	}
-	out := make([]map[string]any, len(items))
-	for i, it := range items {
-		out[i] = it.JSON
-	}
-	return out, nil
+	return items, nil
 }
 
 // errorMessage returns the message of a stored error ({"message": …}) or

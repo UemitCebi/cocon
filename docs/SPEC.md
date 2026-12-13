@@ -156,14 +156,14 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 ### 4.4 Slice 3 — agent-ready
 Engineers and their agents author, test and operate workflows from repositories and through MCP, within scopes an engineer sets ([ADR 0026](decisions/0026-positioning.md)).
 - Workflows as code ([ADR 0027](decisions/0027-workflows-as-code.md)): workflow keys, portable references, atomic deploy and plan, export; CLI `validate`, `plan`, `deploy`, `pull`.
-- Test fixtures ([ADR 0028](decisions/0028-test-fixtures.md)): pinned nodes, assertions on outputs, safe by default, run on the server in hidden scratch workflows; CLI `test`. Recording fixtures from executions follows.
+- Test fixtures ([ADR 0028](decisions/0028-test-fixtures.md)): pinned nodes, assertions on outputs, safe by default, run on the server in hidden scratch workflows; CLI `test`; fixtures recorded from executions (`test --record`).
 - MCP server with capability-scoped tokens (invoke, author, diagnose); traces of agent actions recorded from the start (raw material for crystallization, §10.3).
 - Audit log (API) and approval policies.
 
 #### Definition of Done (3)
 - [x] A project's workflows deploy atomically from files: keys identify workflows, credentials are referenced by name and workflows by key, the plan shows exactly what changes, a stale plan is refused as a whole, and exports return the source form. *`TestMakePlan`, `TestResolveAndPortable`, `TestKeys` (`internal/deploy`), `TestDeploy` (`internal/api`).*
 - [x] The CLI validates offline, plans, deploys and pulls a repository; CI can gate on it. *`TestValidateRepo`, `TestDeployCommands`, `TestRunWorkflow` (`internal/cli`); [guide](guides/workflows-as-code.md).*
-- [x] Fixtures: a workflow runs against pinned node outputs and its outputs are asserted on the server without being deployed; nodes with side effects run only when pinned or marked live; fixtures are checked offline. *`TestParseFixture`, `TestPrepare`, `TestCheck` (`internal/testrun`), `TestRunTests` (`internal/api`), `TestValidateFixtures`, `TestTestCommand` (`internal/cli`).*
+- [x] Fixtures: a workflow runs against pinned node outputs and its outputs are asserted on the server without being deployed; nodes with side effects run only when pinned or marked live; fixtures are checked offline and can be recorded from executions. *`TestParseFixture`, `TestPrepare`, `TestCheck`, `TestRecordRuns` (`internal/testrun`), `TestRunTests` (`internal/api`), `TestValidateFixtures`, `TestTestCommand` (`internal/cli`).*
 - [ ] An agent connected through MCP can only do what its token's capabilities allow; every action is audited.
 - [ ] Milestone: a coding agent builds, tests and operates workflows within scopes set by an engineer.
 
