@@ -53,6 +53,17 @@ func TestRunWorkflow(t *testing.T) {
 		return runOptions{file: file, input: input, tenant: "local", project: "local", timeout: time.Minute, format: "json", items: true}
 	}
 
+	t.Run("resolves portable references in the local project", func(t *testing.T) {
+		env, _ := testEnv(t, st, "")
+		wf := `{"schemaVersion":2,"name":"portable","nodes":[{"id":"t","name":"Start","type":"core.manualTrigger@1","settings":{}},
+ {"id":"h","name":"Fetch","type":"http.request@1","params":{"url":"https://example.com"},"credentials":{"auth":{"name":"nope"}},"settings":{}}],
+ "connections":[{"from":"t","fromPort":"main","to":"h","toPort":"main"}]}`
+		err := runWorkflow(ctx, opts(writeFile(t, wf), ""), env)
+		if err == nil || !strings.Contains(err.Error(), "no credential named") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+
 	t.Run("succeeds and prints items with exact numbers", func(t *testing.T) {
 		env, out := testEnv(t, st, "")
 		if err := runWorkflow(ctx, opts(writeFile(t, runWF), `[{"id":9007199254740993,"n":3},{"id":2,"n":4}]`), env); err != nil {

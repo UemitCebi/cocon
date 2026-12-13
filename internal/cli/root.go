@@ -21,13 +21,14 @@ func NewRootCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newServeCmd(), newMigrateCmd(), newRunCmd(), newAdminCmd(), &cobra.Command{
-		Use:   "version",
-		Short: "Print version information",
-		Run: func(cmd *cobra.Command, _ []string) {
-			fmt.Fprintf(cmd.OutOrStdout(), "cocon %s (%s)\n", version.Version, version.Commit)
-		},
-	})
+	root.AddCommand(newServeCmd(), newMigrateCmd(), newRunCmd(), newAdminCmd(),
+		newValidateCmd(), newPlanCmd(), newDeployCmd(), newPullCmd(), &cobra.Command{
+			Use:   "version",
+			Short: "Print version information",
+			Run: func(cmd *cobra.Command, _ []string) {
+				fmt.Fprintf(cmd.OutOrStdout(), "cocon %s (%s)\n", version.Version, version.Commit)
+			},
+		})
 	return root
 }
 

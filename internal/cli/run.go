@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
 
+	"cocon.xebi.io/internal/deploy"
 	"cocon.xebi.io/internal/engine/graph"
 	"cocon.xebi.io/internal/engine/registry"
 	"cocon.xebi.io/internal/engine/runner"
@@ -128,11 +129,20 @@ func runWorkflow(ctx context.Context, o runOptions, env runEnv) error {
 	if err != nil {
 		return fmt.Errorf("read workflow: %w", err)
 	}
-	def, err := workflow.Parse(raw)
+	// Check first with stand-in IDs for portable references (credentials by
+	// name, key: references), so nothing is stored for an invalid file.
+	check, err := workflow.Parse(raw)
 	if err != nil {
 		return err
 	}
-	if _, err := graph.Compile(def, env.registry); err != nil {
+	if issues := placeholders(check, nil); issues.HasErrors() {
+		return issues.Err()
+	}
+	if _, err := graph.Compile(check, env.registry); err != nil {
+		return err
+	}
+	def, err := workflow.Parse(raw)
+	if err != nil {
 		return err
 	}
 	var input json.RawMessage
@@ -156,6 +166,9 @@ func runWorkflow(ctx context.Context, o runOptions, env runEnv) error {
 	}
 	project, err := env.store.EnsureProject(ctx, tenant, o.project)
 	if err != nil {
+		return err
+	}
+	if err := resolveLocal(ctx, env.store, tenant, project, def); err != nil {
 		return err
 	}
 	wfID := uuid.NewSHA1(runNamespace, []byte(tenant.String()+"/"+project.String()+"/"+def.Name))
@@ -355,4 +368,23 @@ func errorMessage(raw json.RawMessage) string {
 		return string(raw)
 	}
 	return e.Message
+}
+
+// resolveLocal resolves portable references (ADR 0027) against the local
+// project: credentials by name, workflows by key.
+func resolveLocal(ctx context.Context, st *store.Store, tenant, project uuid.UUID, def *workflow.Definition) error {
+	cur, creds, err := st.DeployState(ctx, tenant, project)
+	if err != nil {
+		return err
+	}
+	refs := deploy.Refs{Credentials: creds, Workflows: map[string]string{}}
+	for _, c := range cur {
+		if c.Key != "" {
+			refs.Workflows[c.Key] = c.ID.String()
+		}
+	}
+	if issues := deploy.Resolve(def, refs); issues.HasErrors() {
+		return issues.Err()
+	}
+	return nil
 }

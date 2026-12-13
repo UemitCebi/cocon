@@ -162,7 +162,7 @@ Engineers and their agents author, test and operate workflows from repositories 
 
 #### Definition of Done (3)
 - [x] A project's workflows deploy atomically from files: keys identify workflows, credentials are referenced by name and workflows by key, the plan shows exactly what changes, a stale plan is refused as a whole, and exports return the source form. *`TestMakePlan`, `TestResolveAndPortable`, `TestKeys` (`internal/deploy`), `TestDeploy` (`internal/api`).*
-- [ ] The CLI validates offline, plans, deploys and pulls a repository; CI can gate on it.
+- [x] The CLI validates offline, plans, deploys and pulls a repository; CI can gate on it. *`TestValidateRepo`, `TestDeployCommands`, `TestRunWorkflow` (`internal/cli`); [guide](guides/workflows-as-code.md).*
 - [ ] Fixtures: a workflow runs against pinned inputs and its outputs are asserted, locally and on the server.
 - [ ] An agent connected through MCP can only do what its token's capabilities allow; every action is audited.
 - [ ] Milestone: a coding agent builds, tests and operates workflows within scopes set by an engineer.
