@@ -10,7 +10,7 @@ SELECT * FROM workflows WHERE id = $1;
 SELECT * FROM workflows WHERE id = $1 FOR UPDATE;
 
 -- name: ListWorkflows :many
-SELECT id, tenant_id, project_id, name, published_version_id, active, draft_revision, draft_updated_at, created_at, updated_at
+SELECT id, tenant_id, project_id, name, published_version_id, active, draft_revision, draft_updated_at, created_at, updated_at, key
 FROM workflows WHERE project_id = $1 ORDER BY name, id;
 
 -- name: UpdateDraft :execrows
@@ -43,3 +43,18 @@ WHERE workflow_id = $1
   AND (sqlc.narg('before')::uuid IS NULL OR id < sqlc.narg('before'))
 ORDER BY id DESC
 LIMIT sqlc.arg('max_rows');
+
+-- name: ProjectWorkflowsForDeploy :many
+-- Every workflow of a project with its draft (deploy plans and exports, ADR 0027).
+SELECT * FROM workflows WHERE project_id = $1 ORDER BY key NULLS LAST, name, id;
+
+-- name: LockProjectWorkflows :many
+-- Locks the project's keyed workflows for applying a deploy, in id order.
+SELECT * FROM workflows WHERE project_id = $1 AND key IS NOT NULL ORDER BY id FOR UPDATE;
+
+-- name: CreateKeyedWorkflow :exec
+INSERT INTO workflows (id, tenant_id, project_id, name, key, draft, draft_revision, draft_updated_at, draft_updated_by, created_by)
+VALUES ($1, $2, $3, $4, $5, $6, 1, now(), sqlc.narg('author'), sqlc.narg('author'));
+
+-- name: SetWorkflowKey :execrows
+UPDATE workflows SET key = $2, updated_at = now() WHERE id = $1;

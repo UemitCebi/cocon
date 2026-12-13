@@ -433,6 +433,85 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/projects/{id}/deploy:
+    post:
+      summary: Deploy workflows from files atomically, or plan with dryRun (workflow:write; workflow:publish for publish and activation; ADR 0027)
+      operationId: deploy
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [workflows]
+              additionalProperties: false
+              properties:
+                workflows:
+                  type: array
+                  maxItems: 500
+                  items:
+                    type: object
+                    required: [key, definition]
+                    additionalProperties: false
+                    properties:
+                      key: { type: string, example: "billing/sync-invoices", description: "the file path below workflows/ without .json" }
+                      definition: { $ref: "#/components/schemas/Definition" }
+                publish: { type: boolean, description: "also publish every workflow whose content changed" }
+                message: { type: string, description: publish message }
+                activation: { type: object, additionalProperties: { type: boolean }, description: "key → active, applied after publishing" }
+                dryRun: { type: boolean, description: "plan only" }
+      responses:
+        "200":
+          description: The plan; applied tells whether it was applied
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DeployPlan" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422":
+          description: Some workflows have validation errors; nothing was applied
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Error"
+                  - type: object
+                    required: [plan]
+                    properties:
+                      plan: { $ref: "#/components/schemas/DeployPlan" }
+  /v1/projects/{id}/export:
+    get:
+      summary: The project's drafts in source form, credentials by name and workflow references by key (workflow:read; ADR 0027)
+      operationId: exportWorkflows
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: Exported workflows
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [workflowId, key, definition]
+                      properties:
+                        workflowId: { type: string, format: uuid }
+                        key: { type: string, nullable: true }
+                        suggestedKey: { type: string, description: "a free key derived from the name, for workflows without one" }
+                        definition: { $ref: "#/components/schemas/Definition" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/workflows/{id}:
     get:
       summary: A workflow with its draft and the draft's validation issues (workflow:read)
@@ -981,6 +1060,33 @@ paths:
                 properties:
                   items: { type: array, items: { $ref: "#/components/schemas/NodeType" } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+  /v1/workflows/{id}/key:
+    put:
+      summary: Set or clear (null) the workflow's key (workflow:write; ADR 0027)
+      operationId: setWorkflowKey
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [key]
+              additionalProperties: false
+              properties:
+                key: { type: string, nullable: true, example: "billing/sync-invoices" }
+      responses:
+        "200":
+          description: The workflow
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Workflow" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /v1/workflows/{id}/activate:
     post:
       summary: Switch the workflow's triggers on; they fire the live published version (workflow:publish, ADR 0023)
@@ -1252,7 +1358,7 @@ components:
         status: { type: string, enum: [ok, unavailable] }
     Definition:
       type: object
-      description: "Workflow definition (docs/architecture/modules/workflow.md); unknown fields are rejected. Node credentials are objects, e.g. {\"auth\": {\"id\": \"<credential id>\"}}. The version id hashes only schemaVersion, nodes, connections and settings (ADR 0022)."
+      description: "Workflow definition (docs/architecture/modules/workflow.md); unknown fields are rejected. Node credentials are objects, e.g. {\"auth\": {\"id\": \"<credential id>\"}}; deploys also accept {\"name\": \"<credential name>\"} and \"key:<workflow key>\" references (ADR 0027). The version id hashes only schemaVersion, nodes, connections and settings (ADR 0022)."
       required: [schemaVersion, name, nodes, connections]
       properties:
         schemaVersion: { type: integer, enum: [1, 2], description: "2 is current; 1 is accepted and upgraded (credential references as bare ids)" }
@@ -1274,6 +1380,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         projectId: { type: string, format: uuid }
+        key: { type: string, nullable: true, description: "identifies a workflow deployed from files (ADR 0027)" }
         name: { type: string }
         publishedVersionId: { type: string, nullable: true }
         active: { type: boolean, description: "Active workflows fire their triggers (ADR 0023)" }
@@ -1283,6 +1390,26 @@ components:
         issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+    DeployPlan:
+      type: object
+      required: [workflows, unmanaged, valid, applied]
+      properties:
+        workflows:
+          type: array
+          items:
+            type: object
+            required: [key, workflowId, draft]
+            properties:
+              key: { type: string }
+              workflowId: { type: string, format: uuid, description: "new workflows get their ID in the plan" }
+              draft: { type: string, enum: [create, update, unchanged] }
+              publish: { type: string, enum: [publish, unchanged], description: "when publishing" }
+              activation: { type: string, enum: [activate, deactivate, unchanged], description: "when named in activation" }
+              versionId: { type: string }
+              issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+        unmanaged: { type: array, items: { type: string }, description: "keys of the project not in the deploy; never deleted" }
+        valid: { type: boolean }
+        applied: { type: boolean }
     Trigger:
       type: object
       required: [nodeId, type, active]

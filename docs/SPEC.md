@@ -153,6 +153,20 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 - [x] Declarative node format: a node defined as data (HTTP request template, parameter schema, credential slot, response mapping) runs like a Go node; Slack is rebuilt declaratively. *`TestSlackPostMessage`, `TestSlackErrors`, `TestSlackListChannelsPaginates`, `TestSlackGetUserPerItem`, `TestGenericFeatures`, `TestEscapedPathHeaderAndAuth`, `TestLoadRejects`, `TestRegistryAndValidateParams` (`internal/nodes/declarative`), `TestExtraNames` (`internal/expression`).*
 - *Moved to slice 4 ([ADR 0026](decisions/0026-positioning.md)):* LLM node with BYOK `llmProvider` credentials ([ADR 0012](decisions/0012-llm-byok.md)); OAuth2 client credentials; SMTP, S3 and SFTP nodes and an IMAP trigger.
 
+### 4.4 Slice 3 — agent-ready
+Engineers and their agents author, test and operate workflows from repositories and through MCP, within scopes an engineer sets ([ADR 0026](decisions/0026-positioning.md)).
+- Workflows as code ([ADR 0027](decisions/0027-workflows-as-code.md)): workflow keys, portable references, atomic deploy and plan, export; CLI `validate`, `plan`, `deploy`, `pull`.
+- Test fixtures and dry runs: pinned inputs, assertions on outputs, runnable in CI and by agents before approval.
+- MCP server with capability-scoped tokens (invoke, author, diagnose); traces of agent actions recorded from the start (raw material for crystallization, §10.3).
+- Audit log (API) and approval policies.
+
+#### Definition of Done (3)
+- [x] A project's workflows deploy atomically from files: keys identify workflows, credentials are referenced by name and workflows by key, the plan shows exactly what changes, a stale plan is refused as a whole, and exports return the source form. *`TestMakePlan`, `TestResolveAndPortable`, `TestKeys` (`internal/deploy`), `TestDeploy` (`internal/api`).*
+- [ ] The CLI validates offline, plans, deploys and pulls a repository; CI can gate on it.
+- [ ] Fixtures: a workflow runs against pinned inputs and its outputs are asserted, locally and on the server.
+- [ ] An agent connected through MCP can only do what its token's capabilities allow; every action is audited.
+- [ ] Milestone: a coding agent builds, tests and operates workflows within scopes set by an engineer.
+
 
 ---
 
@@ -212,7 +226,7 @@ Validation on save: unknown node types, required parameters, expression syntax, 
 - Each workflow has one **draft** (editable, autosaved) and a pointer to the **published** version.
 - **Publish** = snapshot draft → new version → move the published pointer (atomic). **Rollback** = move the pointer to an older version (recorded as a new event in the history).
 - Executions always reference an exact `version_id`.
-- **Git sync [LATER, slice 4]:** because versions are already content-addressed commits, mirroring a project to a Git repo (one file per workflow, one commit per version) is a natural mapping, not a redesign.
+- **Workflows as code (slice 3, [ADR 0027](decisions/0027-workflows-as-code.md)):** a repository holds `workflows/<key>.json` and an optional `cocon.json` manifest. Files use portable references: credentials by name, workflows by `key:<key>`. One atomic server-side deploy (`POST /v1/projects/{id}/deploy`, with a dry run that serves as plan) resolves the references, compares content hashes, creates, updates, publishes and activates. The CLI (`validate`, `plan`, `deploy`, `pull`) and the MCP server use it. A server-driven Git sync can come later on top of it.
 
 *Why not Git as primary storage:* tenant isolation, concurrent writes, querying ("which workflows use credential X"), and transactional consistency with executions are all much harder with Git repositories than with Postgres. Git stays an export/sync target.
 

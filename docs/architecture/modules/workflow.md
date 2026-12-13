@@ -33,7 +33,7 @@ Package `cocon.xebi.io/internal/workflow`.
 - Issue paths are JSON-path-like (`nodes[2].settings.retry.maxAttempts`) so a UI can highlight fields. Errors block publish/run; warnings do not.
 - Structural rules: required/unique node IDs (`[A-Za-z0-9_-]{1,64}`) and names (names are referenced from expressions), installed node types, at least one trigger, valid settings (`onError`, retry 1–10 attempts, durations ≤ 24h, IANA time zone, `saveData`, `errorWorkflow` as a workflow ID), existing nodes/ports in connections, no duplicate connections or self-loops. The `error` output port exists only with `onError: errorOutput` (warning if unconnected).
 - Every expression in `params` is compiled ([internal/expression](expression.md)); syntax errors and unknown names are `expression` errors at `nodes[i].params.<name>`. `settings.vars` must be static (no `{{ }}`).
-- Credentials: every key of `node.credentials` must be a slot of the node type; required slots must be set. Whether the credential exists is checked at run time.
+- Credentials: every key of `node.credentials` must be a slot of the node type; required slots must be set. `CredentialRef` has `id` (stored form) or `name` (source files, resolved by [deploy](deploy.md)); a name-only reference is an error here, so it can never be stored. Whether the credential exists is checked at run time.
 - `TypeInfo.CheckParams` checks raw params against the node type's schema; each problem is reported at `nodes[i].params.<path>` (`invalid_value`). Node types with `TypeInfo.ValidateParams` check their raw params beyond that; errors are reported at `nodes[i].params`.
 - Node types with `TypeInfo.OutputsFor` (Switch) get their output ports from the node's params; an error there is reported at `nodes[i].params`.
 

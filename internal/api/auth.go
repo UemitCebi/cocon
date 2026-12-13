@@ -64,7 +64,10 @@ func (h *handlers) routes() []route {
 		{"DELETE", "/v1/projects/{id}/members/{userId}", h.authed(h.removeMember)},
 		{"GET", "/v1/projects/{id}/workflows", h.authed(h.listWorkflows)},
 		{"POST", "/v1/projects/{id}/workflows", h.authed(h.createWorkflow)},
+		{"POST", "/v1/projects/{id}/deploy", h.authed(h.deploy)},
+		{"GET", "/v1/projects/{id}/export", h.authed(h.export)},
 		{"GET", "/v1/workflows/{id}", h.authed(h.getWorkflow)},
+		{"PUT", "/v1/workflows/{id}/key", h.authed(h.setWorkflowKey)},
 		{"PUT", "/v1/workflows/{id}/draft", h.authed(h.saveDraft)},
 		{"POST", "/v1/workflows/{id}/publish", h.authed(h.publish)},
 		{"POST", "/v1/workflows/{id}/rollback", h.authed(h.rollback)},
@@ -152,6 +155,10 @@ func (h *handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status, code, msg = http.StatusConflict, "conflict", err.Error()
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, credential.ErrNotFound):
 		status, code, msg = http.StatusNotFound, "not_found", "not found"
+	case errors.Is(err, store.ErrDeployConflict):
+		status, code, msg = http.StatusConflict, "deploy_conflict", "the project changed since the deploy was planned; plan and deploy again"
+	case errors.Is(err, store.ErrKeyTaken):
+		status, code, msg = http.StatusConflict, "conflict", "another workflow of the project has this key"
 	case errors.Is(err, store.ErrRevisionConflict):
 		status, code, msg = http.StatusConflict, "revision_conflict", "the draft was changed in the meantime; reload it and apply your change again"
 	case errors.Is(err, credential.ErrNameTaken):
@@ -202,8 +209,11 @@ type badRequest struct{ msg string }
 func (e *badRequest) Error() string { return e.msg }
 
 // decode reads a strict JSON body (unknown fields rejected, 1 MiB at most).
-func decode(r *http.Request, dst any) error {
-	dec := json.NewDecoder(io.LimitReader(r.Body, maxBody))
+func decode(r *http.Request, dst any) error { return decodeLimit(r, dst, maxBody) }
+
+// decodeLimit is decode with another size limit.
+func decodeLimit(r *http.Request, dst any, limit int64) error {
+	dec := json.NewDecoder(io.LimitReader(r.Body, limit))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		return &badRequest{msg: "invalid JSON body: " + err.Error()}

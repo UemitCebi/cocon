@@ -14,7 +14,7 @@ related_code:
 Serves the public HTTP API. The contract lives in `api/openapi.yaml`
 (spec-first: change the contract, then the handlers). Besides the operational
 endpoints it serves authentication, users, tokens, projects, memberships,
-workflows (drafts, publish, rollback, versions, activation), executions,
+workflows (drafts, publish, rollback, versions, activation, keys, deploys and exports), executions,
 credentials, and the public webhook endpoint `/v1/hooks/{tenant}/{path}`.
 
 ## Key files
@@ -25,6 +25,14 @@ Package `cocon.xebi.io/internal/api`.
 - `internal/api/server.go` — `NewHandler(log, Deps{DB, Auth, …, HTTP})` (stdlib `net/http` routing with method patterns), operational endpoints, access log (with the route pattern) and panic recovery middleware. Without `Deps.Auth` only the operational endpoints are served. `Deps.HTTP` (`HTTPObserver`, optional) receives method, route pattern, status and duration per request (Prometheus, [metrics](metrics.md)). When the request context has a recording span (`otelhttp`, set up by `serve`), the access log renames it to the route pattern and logs its `trace_id` ([tracing](tracing.md)).
 - `internal/api/auth.go` — bearer middleware (`authed`), error mapping, strict JSON decoding, the `/v1` auth, user, token, project and member handlers; `routes()` lists every `/v1` route (an empty method means any method: the webhook endpoint).
 - `internal/api/workflows.go` — workflows, drafts, publish, rollback, versions, publications, starting executions.
+- `internal/api/deploy.go` — workflows as code ([ADR 0027](../../decisions/0027-workflows-as-code.md)):
+  - `POST /v1/projects/{id}/deploy` takes up to 16 MiB. It needs `workflow:write`, plus `workflow:publish` for `publish` or `activation`. It loads `store.DeployState`, plans with [deploy](deploy.md) `MakePlan`, and compiles each workflow with the registry (`issuesOf`).
+    - An invalid plan returns 422 with `plan`.
+    - A dry run, or a plan without changes, returns 200 with the plan.
+    - Otherwise the handler applies the plan with `store.ApplyDeploy`. `liveRegs` supplies trigger registrations for workflows that are or become active. A plan gone stale returns 409 `deploy_conflict`.
+  - `GET /v1/projects/{id}/export` returns drafts in source form (`deploy.Portable`), with a free `suggestedKey` for workflows that have no key.
+  - `PUT /v1/workflows/{id}/key` sets or clears a key (`workflow:write`). A taken key returns 409.
+- `internal/api/deploy_integration_test.go` — `TestDeploy`: plan, deploy with publish, resolved references, redeploy and rename, invalid input, activation, a stale apply refused as a whole, export and keys, permissions.
 - `internal/api/webhooks.go` — activate/deactivate/triggers handlers (`GET …/triggers` lists webhooks with their URLs and, while active, schedules with spec, time zone, overlap, next and last run) and the webhook endpoint: resolve the route across tenants, rate limit (`rateLimiter`, token bucket per webhook and process), body limit, authentication with the trigger's credential, start the execution (mode `webhook`, optional dedup key), then answer by response mode. `responseNode`/`lastNode` wait for `Deps.Events` notifications (polling every 100 ms without it, every second as a safety net with it) up to `WebhookConfig.ResponseTimeout`, then 202. `WebhookConfig` (public URL, body limit, default rate limit, response timeout) comes from [configuration](../../reference/configuration.md).
 - `internal/api/webhooks_integration_test.go` — `TestWebhooks`: activation, authentication, method/tenant/body checks, all response modes, a failed execution, route conflicts between workflows, deactivation, generated paths, republish and rollback while active, dedup and rate limit, response timeout.
 - `internal/api/binary_integration_test.go` — `TestBinaryAPI`: a webhook with a PNG body stores binary data, node run `binary`, download headers, other tenant and unrelated executions 404.
