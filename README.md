@@ -23,8 +23,9 @@ node.
 > run through the HTTP API, durably and per tenant. **Slice 2 (production
 > use) is complete**: webhooks, schedules, durable waits and approvals, error
 > workflows, sub-workflows, retention, binary data, utility nodes and
-> declarative nodes (Slack). Slice 3 (agent-ready: workflows as code, an MCP
-> server with scoped capabilities, test fixtures, audit log) is next.
+> declarative nodes (Slack). Slice 3 (agent-ready) is in progress: workflows
+> as code, test fixtures, agent tokens, the MCP server and the audit log are
+> done; approval policies are next.
 > Nothing here is ready for production yet, and APIs and formats will change.
 
 ---
@@ -75,7 +76,8 @@ node.
 | Workflows as code: `cocon validate`, `plan`, `deploy`, `pull` for a repository of workflow files ([guide](docs/guides/workflows-as-code.md)) | ✅ |
 | Test fixtures: pinned nodes, assertions, safe by default, `cocon test` ([guide](docs/guides/workflows-as-code.md#testing)) | ✅ |
 | Agent tokens (invoke, diagnose, author) and an MCP server for agents ([guide](docs/guides/agents-mcp.md)) | ✅ |
-| Audit log, approval policies, UI, plugins | 🗺️ [roadmap](#roadmap) |
+| Audit log of agent actions and changes (`/v1/projects/{id}/audit`, `/v1/audit`) | ✅ |
+| Approval policies, UI, plugins | 🗺️ [roadmap](#roadmap) |
 
 ## Quick start
 

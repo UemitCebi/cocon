@@ -27,6 +27,27 @@ type ApiToken struct {
 	Workflows    []uuid.UUID        `json:"workflows"`
 }
 
+type AuditEvent struct {
+	ID            uuid.UUID          `json:"id"`
+	TenantID      uuid.UUID          `json:"tenant_id"`
+	ParentID      pgtype.UUID        `json:"parent_id"`
+	CreatedAt     time.Time          `json:"created_at"`
+	FinishedAt    pgtype.Timestamptz `json:"finished_at"`
+	UserID        uuid.UUID          `json:"user_id"`
+	TokenID       uuid.UUID          `json:"token_id"`
+	TokenKind     string             `json:"token_kind"`
+	Capabilities  []string           `json:"capabilities"`
+	ProjectID     pgtype.UUID        `json:"project_id"`
+	Via           string             `json:"via"`
+	Action        string             `json:"action"`
+	Targets       []byte             `json:"targets"`
+	RequestSha256 []byte             `json:"request_sha256"`
+	RequestBytes  pgtype.Int8        `json:"request_bytes"`
+	Status        pgtype.Int4        `json:"status"`
+	ErrorCode     pgtype.Text        `json:"error_code"`
+	Error         pgtype.Text        `json:"error"`
+}
+
 type Blob struct {
 	TenantID  uuid.UUID   `json:"tenant_id"`
 	ID        string      `json:"id"`
@@ -170,6 +191,7 @@ type Tenant struct {
 	MaxRunningNodeRuns     pgtype.Int4 `json:"max_running_node_runs"`
 	DataRetentionDays      pgtype.Int4 `json:"data_retention_days"`
 	ExecutionRetentionDays pgtype.Int4 `json:"execution_retention_days"`
+	AuditRetentionDays     pgtype.Int4 `json:"audit_retention_days"`
 }
 
 type TenantKey struct {

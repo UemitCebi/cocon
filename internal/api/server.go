@@ -84,7 +84,8 @@ func NewHandler(log *slog.Logger, d Deps) http.Handler {
 		}
 		// The MCP server for agents (ADR 0029); its tools call the routes
 		// above in-process with the agent's token.
-		mux.Handle(mcpRoute, mcpserver.New(mcpserver.Config{API: mux, Authenticate: d.Auth.Authenticate, Log: log, RunWait: d.MCPRunWait}))
+		mux.Handle(mcpRoute, mcpserver.New(mcpserver.Config{API: mux, Authenticate: d.Auth.Authenticate, Log: log, RunWait: d.MCPRunWait,
+			Audit: d.Store}))
 	}
 	return recoverer(log, accessLog(log, d.HTTP, mux))
 }

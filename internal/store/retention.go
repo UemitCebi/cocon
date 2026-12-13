@@ -98,6 +98,7 @@ func (s *Store) DeleteExpired(ctx context.Context, limit int) (int, error) {
 type Retention struct {
 	DataDays      *int `json:"dataRetentionDays"`
 	ExecutionDays *int `json:"executionRetentionDays"`
+	AuditDays     *int `json:"auditRetentionDays"`
 }
 
 func retentionOf(t sqlcgen.Tenant) Retention {
@@ -109,6 +110,10 @@ func retentionOf(t sqlcgen.Tenant) Retention {
 	if t.ExecutionRetentionDays.Valid {
 		d := int(t.ExecutionRetentionDays.Int32)
 		r.ExecutionDays = &d
+	}
+	if t.AuditRetentionDays.Valid {
+		d := int(t.AuditRetentionDays.Int32)
+		r.AuditDays = &d
 	}
 	return r
 }
@@ -146,7 +151,7 @@ func (s *Store) Tenant(ctx context.Context, tenantID uuid.UUID) (TenantSettings,
 func (s *Store) SetRetention(ctx context.Context, tenantID uuid.UUID, r Retention) (TenantSettings, error) {
 	var out TenantSettings
 	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
-		t, err := q.SetRetention(ctx, sqlcgen.SetRetentionParams{ID: tenantID, DataDays: optInt4(r.DataDays), ExecutionDays: optInt4(r.ExecutionDays)})
+		t, err := q.SetRetention(ctx, sqlcgen.SetRetentionParams{ID: tenantID, DataDays: optInt4(r.DataDays), ExecutionDays: optInt4(r.ExecutionDays), AuditDays: optInt4(r.AuditDays)})
 		if err != nil {
 			return notFound(err)
 		}

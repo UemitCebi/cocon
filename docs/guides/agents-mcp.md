@@ -56,6 +56,27 @@ With `invoke`, each published workflow appears as a tool `run_<key>`, for
 example `run_billing_sync-invoices`. The tool returns the result of the
 run, or an execution ID for runs longer than a minute.
 
+## 4. Review what the agent did
+
+Every tool call and every API request made with an agent token is recorded
+in the audit log before it runs. Changes made by people are recorded too.
+If the log cannot be written, the action is refused
+([ADR 0030](../decisions/0030-audit-log.md)).
+
+```sh
+curl "$COCON_URL/v1/projects/$PROJECT/audit?tokenId=$TOKEN_ID" \
+  -H "Authorization: Bearer $COCON_TOKEN"
+```
+
+- Each event shows:
+  - the action (`mcp run_jobs_a`, or a route such as `POST /v1/projects/{id}/deploy`);
+  - its targets and outcome;
+  - the token and its capabilities.
+- A tool's changing API calls appear as events with the tool call as `parentId`.
+- Request content is not stored, only its SHA-256. Drafts and versions hold what changed.
+- Reading the log needs project admin (`project:manage`). `GET /v1/audit` shows the whole tenant to user admins. Agents cannot read it.
+- Events are kept for 365 days. Change this with `auditRetentionDays` in `PATCH /v1/tenant`.
+
 ## Gotchas
 
 - Tokens with an invoke list and no other capability see only the listed workflows.

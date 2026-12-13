@@ -26,6 +26,7 @@ Package `cocon.xebi.io/internal/mcpserver`.
   - The per-request server factory builds the tool list from the token's capabilities.
   - `instructions` is the server's guide for agents.
 - `tools.go`: tool inputs (schemas are inferred from the structs; `omitempty` marks optional fields), the read, author and run tools, `ToolName`, and the result helpers.
+- `audit.go`: `addTool` registers every tool so that each call is one audit event (`mcp <tool>`, [ADR 0030](../../decisions/0030-audit-log.md)). The tool's in-process API calls carry the event as their parent, so the changing ones are recorded as children. If the event cannot be written, the tool answers with an error and does not run.
 - `inproc.go`: `apiCall` (an in-process request to the API with the agent's token) and `apiError`.
 - The tests are in the api package (`internal/api/mcp_integration_test.go`, `TestMCP`), because they need the full server. They use the SDK's own client.
 
@@ -48,4 +49,6 @@ Package `cocon.xebi.io/internal/mcpserver`.
 - `tools/list` runs again on every request, because the server is stateless. The run tools need one workflow listing per request.
 - A new API capability reaches agents only when a tool here maps it.
 - Tool names change when a workflow's key changes; agents list tools again.
-- In-process calls skip the access log; the `/mcp` request itself is logged. The audit log of agent actions comes in its own change.
+- In-process calls skip the access log; the `/mcp` request itself is logged.
+- Register tools with `addTool`, never `mcp.AddTool` directly, or their calls go unaudited ([audit](audit.md)).
+- Building the tool list reads the workflows with `audit.WithCoveredReads`. Those reads are not agent actions and are not recorded, so an MCP request alone adds no audit event.

@@ -5,7 +5,7 @@ openapi: 3.0.3
 info:
   title: cocon API
   version: 0.1.0
-  description: Workflow automation engine API. /v1 resources are tenant-scoped and need a bearer token (ADR 0019) unless marked otherwise.
+  description: Workflow automation engine API. /v1 resources are tenant-scoped and need a bearer token (ADR 0019) unless marked otherwise. Every request of an agent token and every changing request is written to the audit log first; if that fails, the request answers 503 audit_unavailable (components.responses.AuditUnavailable, ADR 0030) without running.
 servers:
   - url: http://localhost:8080
 security:
@@ -126,7 +126,8 @@ paths:
       description: >-
         Absent fields stay; null keeps that data forever. Item payloads of
         finished executions are removed after dataRetentionDays, whole
-        executions after executionRetentionDays (ADR 0024).
+        executions after executionRetentionDays (ADR 0024), audit events
+        after auditRetentionDays (ADR 0030).
       operationId: updateTenant
       tags: [auth]
       requestBody:
@@ -139,6 +140,7 @@ paths:
               properties:
                 dataRetentionDays: { type: integer, nullable: true, minimum: 1, maximum: 36500 }
                 executionRetentionDays: { type: integer, nullable: true, minimum: 1, maximum: 36500 }
+                auditRetentionDays: { type: integer, nullable: true, minimum: 1, maximum: 36500 }
       responses:
         "200":
           description: Tenant
@@ -336,6 +338,45 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /v1/projects/{id}/audit:
+    get:
+      summary: The project's audit log (project:manage; ADR 0030)
+      operationId: listProjectAudit
+      tags: [auth]
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { $ref: "#/components/parameters/AuditLimit" }
+        - { $ref: "#/components/parameters/AuditCursor" }
+        - { $ref: "#/components/parameters/AuditVia" }
+        - { $ref: "#/components/parameters/AuditUser" }
+        - { $ref: "#/components/parameters/AuditToken" }
+        - { $ref: "#/components/parameters/AuditSince" }
+        - { $ref: "#/components/parameters/AuditUntil" }
+      responses:
+        "200": { $ref: "#/components/responses/AuditEvents" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/audit:
+    get:
+      summary: The tenant's audit log, all projects and tenant-level actions (user:manage; ADR 0030)
+      description: Agent tokens cannot read the audit log.
+      operationId: listTenantAudit
+      tags: [auth]
+      parameters:
+        - { $ref: "#/components/parameters/AuditLimit" }
+        - { $ref: "#/components/parameters/AuditCursor" }
+        - { $ref: "#/components/parameters/AuditVia" }
+        - { $ref: "#/components/parameters/AuditUser" }
+        - { $ref: "#/components/parameters/AuditToken" }
+        - { $ref: "#/components/parameters/AuditSince" }
+        - { $ref: "#/components/parameters/AuditUntil" }
+      responses:
+        "200": { $ref: "#/components/responses/AuditEvents" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /v1/projects/{id}/agent-tokens:
     get:
       summary: The project's active agent tokens (without secrets); project admins see all, others their own (ADR 0029)
@@ -1399,6 +1440,13 @@ components:
       in: path
       required: true
       schema: { type: string, format: uuid }
+    AuditLimit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+    AuditCursor: { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string, format: uuid } }
+    AuditVia: { name: via, in: query, schema: { type: string, enum: [api, mcp] } }
+    AuditUser: { name: userId, in: query, schema: { type: string, format: uuid } }
+    AuditToken: { name: tokenId, in: query, schema: { type: string, format: uuid } }
+    AuditSince: { name: since, in: query, schema: { type: string, format: date-time } }
+    AuditUntil: { name: until, in: query, schema: { type: string, format: date-time } }
   responses:
     Invalid:
       description: Invalid request
@@ -1428,6 +1476,21 @@ components:
                 required: [issues]
                 properties:
                   issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+    AuditUnavailable:
+      description: >-
+        The action could not be recorded in the audit log, so it did not run
+        (code audit_unavailable, ADR 0030); retry later
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    AuditEvents:
+      description: Audit events, newest first
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [items, nextCursor]
+            properties:
+              items: { type: array, items: { $ref: "#/components/schemas/AuditEvent" } }
+              nextCursor: { type: string, format: uuid, nullable: true, description: "pass as cursor for the next page; null on the last page" }
     RateLimited:
       description: Too many requests (failed logins, or a webhook's rate limit)
       headers:
@@ -1478,10 +1541,11 @@ components:
         name: { type: string }
         retention:
           type: object
-          required: [dataRetentionDays, executionRetentionDays]
+          required: [dataRetentionDays, executionRetentionDays, auditRetentionDays]
           properties:
             dataRetentionDays: { type: integer, nullable: true, description: "item payloads of finished executions; null: forever" }
             executionRetentionDays: { type: integer, nullable: true, description: "whole finished executions; null: forever" }
+            auditRetentionDays: { type: integer, nullable: true, description: "audit events (default 365); null: forever" }
     User:
       type: object
       required: [id, email, displayName, tenantRole, disabled, hasPassword, createdAt]
@@ -1503,6 +1567,31 @@ components:
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
         lastUsedAt: { type: string, format: date-time }
+    AuditEvent:
+      type: object
+      description: >-
+        One recorded action (ADR 0030): every request of an agent token,
+        every changing request of a person, every MCP tool call. Request
+        content is identified by its hash, not stored.
+      required: [id, createdAt, userId, tokenId, tokenKind, via, action, targets]
+      properties:
+        id: { type: string, format: uuid }
+        parentId: { type: string, format: uuid, description: "the MCP tool call this API call was made for" }
+        createdAt: { type: string, format: date-time, description: "written before the action ran" }
+        finishedAt: { type: string, format: date-time, description: "absent: the action did not finish (crash or in progress)" }
+        userId: { type: string, format: uuid, description: "the person, or the issuer of the agent token" }
+        tokenId: { type: string, format: uuid }
+        tokenKind: { type: string, enum: [session, personal, agent] }
+        capabilities: { type: array, items: { type: string, enum: [invoke, diagnose, author] } }
+        projectId: { type: string, format: uuid }
+        via: { type: string, enum: [api, mcp] }
+        action: { type: string, description: 'route pattern ("POST /v1/workflows/{id}/executions") or MCP tool ("mcp run_jobs_a")' }
+        targets: { type: object, additionalProperties: { type: string }, description: "path parameters, identifying tool arguments, and the Location of a created resource" }
+        requestSha256: { type: string, description: "hex SHA-256 of the request body or tool arguments; absent for bodies with passwords or credential data" }
+        requestBytes: { type: integer }
+        status: { type: integer, description: "HTTP status; 200 or 400 for tool calls" }
+        errorCode: { type: string }
+        error: { type: string }
     AgentToken:
       type: object
       required: [id, name, projectId, issuerId, capabilities, workflows, createdAt]

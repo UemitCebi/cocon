@@ -15,6 +15,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"cocon.xebi.io/internal/audit"
 	"cocon.xebi.io/internal/auth"
 	"cocon.xebi.io/internal/version"
 )
@@ -31,6 +32,8 @@ type Config struct {
 	RunWait time.Duration
 	// Poll is the status polling interval of run tools (default 200ms).
 	Poll time.Duration
+	// Audit records every tool call (ADR 0030); nil records nothing.
+	Audit audit.Recorder
 }
 
 type principalKey struct{}
@@ -99,7 +102,8 @@ func (cfg Config) server(ctx context.Context, p auth.Principal, api apiCall) *mc
 		t.addAuthorTools(s)
 	}
 	if p.Scope.Has(auth.CapInvoke) {
-		if err := t.addRunTools(ctx, s); err != nil {
+		// Listing the run tools is not an action of the agent (ADR 0030).
+		if err := t.addRunTools(audit.WithCoveredReads(ctx), s); err != nil {
 			cfg.Log.WarnContext(ctx, "mcp: listing invocable workflows failed", "err", err)
 		}
 	}
