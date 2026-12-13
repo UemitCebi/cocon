@@ -196,7 +196,7 @@ func (q *Queries) FinishExecution(ctx context.Context, arg FinishExecutionParams
 }
 
 const getExecution = `-- name: GetExecution :one
-SELECT id, tenant_id, workflow_id, version_id, mode, status, retry_of, vars, error, cancel_requested_at, created_at, finished_at, traceparent, resume_token, parent_execution_id, parent_run_id, child_index, depth FROM executions WHERE id = $1
+SELECT id, tenant_id, workflow_id, version_id, mode, status, retry_of, vars, error, cancel_requested_at, created_at, finished_at, traceparent, resume_token, parent_execution_id, parent_run_id, child_index, depth, data_pruned_at FROM executions WHERE id = $1
 `
 
 func (q *Queries) GetExecution(ctx context.Context, id uuid.UUID) (Execution, error) {
@@ -221,6 +221,7 @@ func (q *Queries) GetExecution(ctx context.Context, id uuid.UUID) (Execution, er
 		&i.ParentRunID,
 		&i.ChildIndex,
 		&i.Depth,
+		&i.DataPrunedAt,
 	)
 	return i, err
 }

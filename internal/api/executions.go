@@ -31,6 +31,9 @@ type Execution struct {
 	CreatedAt         time.Time              `json:"createdAt"`
 	FinishedAt        *time.Time             `json:"finishedAt,omitempty"`
 	NodeRuns          []store.NodeRunSummary `json:"nodeRuns,omitempty"`
+	// DataPrunedAt is when saveData or the tenant's retention removed the
+	// item payloads (ADR 0024).
+	DataPrunedAt *time.Time `json:"dataPrunedAt,omitempty"`
 	// ErrorWorkflow is set on failed executions whose workflow names an
 	// error workflow (detail only).
 	ErrorWorkflow *ErrorWorkflowRun `json:"errorWorkflow,omitempty"`
@@ -51,6 +54,8 @@ type NodeRun struct {
 	Inputs   []store.InputRef            `json:"inputs"`
 	Outputs  map[string][]map[string]any `json:"outputs"`
 	Schemas  map[string]json.RawMessage  `json:"schemas"`
+	// Pruned: the outputs were removed by the retention policy.
+	Pruned bool `json:"pruned,omitempty"`
 }
 
 var executionStatuses = []string{"running", "waiting", "succeeded", "failed", "cancelled"}
@@ -84,6 +89,9 @@ func toExecution(e sqlcgen.Execution) Execution {
 	}
 	if e.FinishedAt.Valid {
 		out.FinishedAt = &e.FinishedAt.Time
+	}
+	if e.DataPrunedAt.Valid {
+		out.DataPrunedAt = &e.DataPrunedAt.Time
 	}
 	if e.ParentExecutionID.Valid {
 		id := uuid.UUID(e.ParentExecutionID.Bytes)
@@ -201,8 +209,9 @@ func (h *handlers) getNodeRun(w http.ResponseWriter, r *http.Request, p auth.Pri
 		h.fail(w, r, err)
 		return
 	}
+	out.Pruned = ex.DataPrunedAt.Valid
 	for port, n := range runs[i].ItemCounts {
-		if n == 0 {
+		if n == 0 || out.Pruned {
 			continue
 		}
 		raw, err := h.store.LoadOutputItems(r.Context(), p.TenantID, ex.ID, store.InputRef{FromNode: nodeID, FromScope: scope, FromPort: port})

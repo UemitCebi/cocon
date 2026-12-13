@@ -66,6 +66,7 @@ type Execution struct {
 	ParentRunID       pgtype.UUID        `json:"parent_run_id"`
 	ChildIndex        pgtype.Int4        `json:"child_index"`
 	Depth             int32              `json:"depth"`
+	DataPrunedAt      pgtype.Timestamptz `json:"data_pruned_at"`
 }
 
 type ExecutionResponse struct {
@@ -144,11 +145,13 @@ type Schedule struct {
 }
 
 type Tenant struct {
-	ID                 uuid.UUID   `json:"id"`
-	Slug               string      `json:"slug"`
-	Name               string      `json:"name"`
-	CreatedAt          time.Time   `json:"created_at"`
-	MaxRunningNodeRuns pgtype.Int4 `json:"max_running_node_runs"`
+	ID                     uuid.UUID   `json:"id"`
+	Slug                   string      `json:"slug"`
+	Name                   string      `json:"name"`
+	CreatedAt              time.Time   `json:"created_at"`
+	MaxRunningNodeRuns     pgtype.Int4 `json:"max_running_node_runs"`
+	DataRetentionDays      pgtype.Int4 `json:"data_retention_days"`
+	ExecutionRetentionDays pgtype.Int4 `json:"execution_retention_days"`
 }
 
 type TenantKey struct {

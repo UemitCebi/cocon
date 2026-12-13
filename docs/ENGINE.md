@@ -133,7 +133,7 @@ node_run_outputs (
 )
 ```
 - **Inputs are not copied.** A node run stores references to predecessor outputs. The input is assembled at execution time, so there is no data duplication.
-- Retention later: `executions`, `node_runs` and `node_run_outputs` partitioned by month; a retention job drops old partitions or nulls the `items` column.
+- Retention (slice 2b, [ADR 0024](decisions/0024-workflow-plumbing.md)): an hourly job nulls `node_run_outputs.items` per `saveData` (after 1 h) and the tenant's data retention, and deletes executions after the tenant's execution retention, in batches. Partitioning by month stays a later optimization.
 - Size limits (slice 1): max 16 MB inline per port, configurable max items per port. Beyond that → node error. (Blob offload comes in slice 2.)
 
 ---

@@ -109,6 +109,45 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/User" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
+  /v1/tenant:
+    get:
+      summary: The caller's tenant with its retention policy
+      operationId: getTenant
+      tags: [auth]
+      responses:
+        "200":
+          description: Tenant
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tenant" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+    patch:
+      summary: Change the retention policy (tenant:manage)
+      description: >-
+        Absent fields stay; null keeps that data forever. Item payloads of
+        finished executions are removed after dataRetentionDays, whole
+        executions after executionRetentionDays (ADR 0024).
+      operationId: updateTenant
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                dataRetentionDays: { type: integer, nullable: true, minimum: 1, maximum: 36500 }
+                executionRetentionDays: { type: integer, nullable: true, minimum: 1, maximum: 36500 }
+      responses:
+        "200":
+          description: Tenant
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Tenant" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /v1/me/password:
     put:
       summary: Set the caller's password; revokes the caller's other sessions
@@ -1123,10 +1162,23 @@ components:
       type: object
       required: [code, message]
       properties:
-        code: { type: string, enum: [invalid, invalid_workflow, unauthenticated, invalid_login, rate_limited, forbidden, not_found, conflict, revision_conflict, execution_running, execution_finished, credentials_unavailable, trigger_conflict, not_published, too_large, not_waiting, internal] }
+        code: { type: string, enum: [invalid, invalid_workflow, unauthenticated, invalid_login, rate_limited, forbidden, not_found, conflict, revision_conflict, execution_running, execution_finished, credentials_unavailable, trigger_conflict, not_published, too_large, not_waiting, data_pruned, internal] }
         message: { type: string }
     TenantRole: { type: string, enum: [owner, admin, member] }
     ProjectRole: { type: string, enum: [admin, editor, runner, viewer] }
+    Tenant:
+      type: object
+      required: [id, slug, name, retention]
+      properties:
+        id: { type: string, format: uuid }
+        slug: { type: string }
+        name: { type: string }
+        retention:
+          type: object
+          required: [dataRetentionDays, executionRetentionDays]
+          properties:
+            dataRetentionDays: { type: integer, nullable: true, description: "item payloads of finished executions; null: forever" }
+            executionRetentionDays: { type: integer, nullable: true, description: "whole finished executions; null: forever" }
     User:
       type: object
       required: [id, email, displayName, tenantRole, disabled, hasPassword, createdAt]
@@ -1283,6 +1335,7 @@ components:
                   fromScope: { type: string }
                   fromPort: { type: string }
                   items: { type: integer }
+            pruned: { type: boolean, description: "the outputs were removed by saveData or the tenant's retention (ADR 0024)" }
             outputs:
               type: object
               description: Output items (their JSON) per port
@@ -1312,6 +1365,7 @@ components:
         status: { type: string, enum: [running, waiting, succeeded, failed, cancelled], description: "waiting: only suspended node runs are left (ADR 0023)" }
         retryOf: { type: string, format: uuid }
         parentExecutionId: { type: string, format: uuid, description: "set for sub-workflow executions whose parent waits for them (ADR 0024)" }
+        dataPrunedAt: { type: string, format: date-time, description: "when saveData or the tenant's retention removed the item payloads" }
         error: { type: object }
         createdAt: { type: string, format: date-time }
         finishedAt: { type: string, format: date-time }
