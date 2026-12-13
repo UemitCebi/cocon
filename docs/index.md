@@ -86,6 +86,7 @@ humans can use the map below.
 - [Development guide](guides/development.md) — How to set up, run, and contribute to the project locally.
 - [Testing guide](guides/testing.md) — How to run and write tests, and what the CI expects to be green.
 - [Troubleshooting](guides/troubleshooting.md) — Common failures and how to resolve them.
+- [Workflows as code](guides/workflows-as-code.md) — How to keep a project's workflows in a git repository and validate, plan, deploy and pull them with the cocon CLI, including CI usage.
 
 ### Reference — factual surface (config, env, API)
 

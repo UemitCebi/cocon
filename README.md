@@ -72,7 +72,8 @@ node.
 | Webhook and schedule triggers, durable waits and approvals, resume API | ✅ |
 | Error workflows, sub-workflows, retention, binary data with a blob store | ✅ |
 | Utility nodes (date & time, CSV/JSON/XML files, crypto, compression) and declarative nodes (Slack) | ✅ |
-| MCP server, workflows as code, UI, plugins | 🗺️ [roadmap](#roadmap) |
+| Workflows as code: `cocon validate`, `plan`, `deploy`, `pull` for a repository of workflow files ([guide](docs/guides/workflows-as-code.md)) | ✅ |
+| MCP server, test fixtures, UI, plugins | 🗺️ [roadmap](#roadmap) |
 
 ## Quick start
 
