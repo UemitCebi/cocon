@@ -23,6 +23,36 @@ func (q *Queries) CancelQueuedNodeRuns(ctx context.Context, executionID uuid.UUI
 	return err
 }
 
+const childExecutions = `-- name: ChildExecutions :many
+SELECT id, status, error FROM executions WHERE parent_run_id = $1 ORDER BY child_index
+`
+
+type ChildExecutionsRow struct {
+	ID     uuid.UUID `json:"id"`
+	Status string    `json:"status"`
+	Error  []byte    `json:"error"`
+}
+
+func (q *Queries) ChildExecutions(ctx context.Context, parentRunID pgtype.UUID) ([]ChildExecutionsRow, error) {
+	rows, err := q.db.Query(ctx, childExecutions, parentRunID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChildExecutionsRow
+	for rows.Next() {
+		var i ChildExecutionsRow
+		if err := rows.Scan(&i.ID, &i.Status, &i.Error); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const completeNodeRun = `-- name: CompleteNodeRun :execrows
 UPDATE node_runs
 SET status = $3, loop_done = $4, state = $5, error = $6, metrics = $7, finished_at = clock_timestamp(),
@@ -166,7 +196,7 @@ func (q *Queries) FinishExecution(ctx context.Context, arg FinishExecutionParams
 }
 
 const getExecution = `-- name: GetExecution :one
-SELECT id, tenant_id, workflow_id, version_id, mode, status, retry_of, vars, error, cancel_requested_at, created_at, finished_at, traceparent, resume_token FROM executions WHERE id = $1
+SELECT id, tenant_id, workflow_id, version_id, mode, status, retry_of, vars, error, cancel_requested_at, created_at, finished_at, traceparent, resume_token, parent_execution_id, parent_run_id, child_index, depth FROM executions WHERE id = $1
 `
 
 func (q *Queries) GetExecution(ctx context.Context, id uuid.UUID) (Execution, error) {
@@ -187,6 +217,10 @@ func (q *Queries) GetExecution(ctx context.Context, id uuid.UUID) (Execution, er
 		&i.FinishedAt,
 		&i.Traceparent,
 		&i.ResumeToken,
+		&i.ParentExecutionID,
+		&i.ParentRunID,
+		&i.ChildIndex,
+		&i.Depth,
 	)
 	return i, err
 }
@@ -335,19 +369,25 @@ func (q *Queries) GetWorkflowVersion(ctx context.Context, arg GetWorkflowVersion
 }
 
 const insertExecution = `-- name: InsertExecution :exec
-INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, traceparent, resume_token)
-VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8)
+INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, traceparent, resume_token,
+    parent_execution_id, parent_run_id, child_index, depth)
+VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8,
+    $9, $10, $11, $12)
 `
 
 type InsertExecutionParams struct {
-	ID          uuid.UUID   `json:"id"`
-	TenantID    uuid.UUID   `json:"tenant_id"`
-	WorkflowID  uuid.UUID   `json:"workflow_id"`
-	VersionID   string      `json:"version_id"`
-	Mode        string      `json:"mode"`
-	Vars        []byte      `json:"vars"`
-	Traceparent pgtype.Text `json:"traceparent"`
-	ResumeToken pgtype.Text `json:"resume_token"`
+	ID                uuid.UUID   `json:"id"`
+	TenantID          uuid.UUID   `json:"tenant_id"`
+	WorkflowID        uuid.UUID   `json:"workflow_id"`
+	VersionID         string      `json:"version_id"`
+	Mode              string      `json:"mode"`
+	Vars              []byte      `json:"vars"`
+	Traceparent       pgtype.Text `json:"traceparent"`
+	ResumeToken       pgtype.Text `json:"resume_token"`
+	ParentExecutionID pgtype.UUID `json:"parent_execution_id"`
+	ParentRunID       pgtype.UUID `json:"parent_run_id"`
+	ChildIndex        pgtype.Int4 `json:"child_index"`
+	Depth             int32       `json:"depth"`
 }
 
 func (q *Queries) InsertExecution(ctx context.Context, arg InsertExecutionParams) error {
@@ -360,6 +400,10 @@ func (q *Queries) InsertExecution(ctx context.Context, arg InsertExecutionParams
 		arg.Vars,
 		arg.Traceparent,
 		arg.ResumeToken,
+		arg.ParentExecutionID,
+		arg.ParentRunID,
+		arg.ChildIndex,
+		arg.Depth,
 	)
 	return err
 }
@@ -616,6 +660,30 @@ func (q *Queries) ListNodeRuns(ctx context.Context, executionID uuid.UUID) ([]Li
 	return items, nil
 }
 
+const liveChildren = `-- name: LiveChildren :many
+SELECT id FROM executions WHERE parent_execution_id = $1 AND status IN ('running', 'waiting')
+`
+
+func (q *Queries) LiveChildren(ctx context.Context, parentExecutionID pgtype.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, liveChildren, parentExecutionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const loadRunStates = `-- name: LoadRunStates :many
 SELECT nr.node_id, nr.scope, nr.status, nr.loop_done,
        coalesce(jsonb_object_agg(o.port, o.item_count) FILTER (WHERE o.port IS NOT NULL), '{}'::jsonb)::jsonb AS item_counts
@@ -694,6 +762,19 @@ func (q *Queries) LockExecution(ctx context.Context, id uuid.UUID) (LockExecutio
 	return i, err
 }
 
+const lockWaitingRun = `-- name: LockWaitingRun :one
+SELECT id FROM node_runs WHERE id = $1 AND status = 'waiting' FOR UPDATE
+`
+
+// Serializes siblings that finish at the same time (ADR 0024): each locks
+// the parent run row, then counts the live siblings in a new statement.
+func (q *Queries) LockWaitingRun(ctx context.Context, id uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockWaitingRun, id)
+	var id_2 uuid.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
 const nodeRunOutputSchemas = `-- name: NodeRunOutputSchemas :many
 SELECT o.port, o.schema
 FROM node_runs nr
@@ -732,6 +813,17 @@ func (q *Queries) NodeRunOutputSchemas(ctx context.Context, arg NodeRunOutputSch
 		return nil, err
 	}
 	return items, nil
+}
+
+const parentRunOf = `-- name: ParentRunOf :one
+SELECT parent_run_id FROM executions WHERE id = $1
+`
+
+func (q *Queries) ParentRunOf(ctx context.Context, id uuid.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, parentRunOf, id)
+	var parent_run_id pgtype.UUID
+	err := row.Scan(&parent_run_id)
+	return parent_run_id, err
 }
 
 const requestCancel = `-- name: RequestCancel :execrows
@@ -842,6 +934,17 @@ func (q *Queries) SuspendNodeRun(ctx context.Context, arg SuspendNodeRunParams) 
 	return result.RowsAffected(), nil
 }
 
+const unwakeRun = `-- name: UnwakeRun :exec
+UPDATE node_runs SET available_at = '9999-12-31 00:00:00+00'::timestamptz, resume = NULL
+WHERE id = $1 AND status = 'waiting'
+`
+
+// Undoes a wake-up made while siblings were still being inserted.
+func (q *Queries) UnwakeRun(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, unwakeRun, id)
+	return err
+}
+
 const waitingRuns = `-- name: WaitingRuns :many
 SELECT id, node_id, scope, resumable FROM node_runs
 WHERE execution_id = $1 AND status = 'waiting'
@@ -883,7 +986,9 @@ func (q *Queries) WaitingRuns(ctx context.Context, executionID uuid.UUID) ([]Wai
 const wakeDueNodeRuns = `-- name: WakeDueNodeRuns :many
 UPDATE node_runs
 SET status = 'queued', available_at = now(),
-    resume = jsonb_build_object('reason', CASE WHEN resumable THEN 'timeout' ELSE 'timer' END, 'at', now())
+    -- a run woken by its children keeps that reason (ADR 0024)
+    resume = CASE WHEN resume ->> 'reason' = 'children' THEN resume
+                  ELSE jsonb_build_object('reason', CASE WHEN resumable THEN 'timeout' ELSE 'timer' END, 'at', now()) END
 WHERE execution_id = $1 AND status = 'waiting' AND available_at <= now()
 RETURNING id
 `
@@ -907,4 +1012,19 @@ func (q *Queries) WakeDueNodeRuns(ctx context.Context, executionID uuid.UUID) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const wakeParentRun = `-- name: WakeParentRun :execrows
+UPDATE node_runs nr SET available_at = now(), resume = jsonb_build_object('reason', 'children', 'at', now())
+WHERE nr.id = $1 AND nr.status = 'waiting'
+  AND NOT EXISTS (SELECT 1 FROM executions c WHERE c.parent_run_id = $1 AND c.status IN ('running', 'waiting'))
+`
+
+// The parent run becomes due once no child is live; the scheduler wakes it.
+func (q *Queries) WakeParentRun(ctx context.Context, id uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, wakeParentRun, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

@@ -15,8 +15,10 @@ WHERE excluded.kind = 'published' AND workflow_versions.kind <> 'published';
 SELECT * FROM workflow_versions WHERE workflow_id = $1 AND id = $2;
 
 -- name: InsertExecution :exec
-INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, traceparent, resume_token)
-VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8);
+INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, traceparent, resume_token,
+    parent_execution_id, parent_run_id, child_index, depth)
+VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8,
+    sqlc.narg('parent_execution_id'), sqlc.narg('parent_run_id'), sqlc.narg('child_index'), sqlc.arg('depth'));
 
 -- name: GetExecution :one
 SELECT * FROM executions WHERE id = $1;
@@ -170,7 +172,9 @@ UPDATE executions SET status = $2 WHERE id = $1 AND status IN ('running', 'waiti
 -- Wakes the execution's waits whose time has come (the execution is locked).
 UPDATE node_runs
 SET status = 'queued', available_at = now(),
-    resume = jsonb_build_object('reason', CASE WHEN resumable THEN 'timeout' ELSE 'timer' END, 'at', now())
+    -- a run woken by its children keeps that reason (ADR 0024)
+    resume = CASE WHEN resume ->> 'reason' = 'children' THEN resume
+                  ELSE jsonb_build_object('reason', CASE WHEN resumable THEN 'timeout' ELSE 'timer' END, 'at', now()) END
 WHERE execution_id = $1 AND status = 'waiting' AND available_at <= now()
 RETURNING id;
 
@@ -183,3 +187,28 @@ ORDER BY created_at, id;
 UPDATE node_runs
 SET status = 'queued', available_at = now(), resume = $2
 WHERE id = $1 AND status = 'waiting' AND resumable;
+
+-- name: ParentRunOf :one
+SELECT parent_run_id FROM executions WHERE id = $1;
+
+-- name: LockWaitingRun :one
+-- Serializes siblings that finish at the same time (ADR 0024): each locks
+-- the parent run row, then counts the live siblings in a new statement.
+SELECT id FROM node_runs WHERE id = $1 AND status = 'waiting' FOR UPDATE;
+
+-- name: WakeParentRun :execrows
+-- The parent run becomes due once no child is live; the scheduler wakes it.
+UPDATE node_runs nr SET available_at = now(), resume = jsonb_build_object('reason', 'children', 'at', now())
+WHERE nr.id = sqlc.arg('id') AND nr.status = 'waiting'
+  AND NOT EXISTS (SELECT 1 FROM executions c WHERE c.parent_run_id = sqlc.arg('id') AND c.status IN ('running', 'waiting'));
+
+-- name: ChildExecutions :many
+SELECT id, status, error FROM executions WHERE parent_run_id = $1 ORDER BY child_index;
+
+-- name: LiveChildren :many
+SELECT id FROM executions WHERE parent_execution_id = $1 AND status IN ('running', 'waiting');
+
+-- name: UnwakeRun :exec
+-- Undoes a wake-up made while siblings were still being inserted.
+UPDATE node_runs SET available_at = '9999-12-31 00:00:00+00'::timestamptz, resume = NULL
+WHERE id = $1 AND status = 'waiting';

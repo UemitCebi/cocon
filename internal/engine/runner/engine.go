@@ -246,8 +246,12 @@ func (e *Engine) FireErrorTrigger(ctx context.Context, d store.DueErrorTrigger) 
 }
 
 // Cancel requests cancellation of a running execution.
+// Its live sub-workflow executions are cancelled too, after the commit.
 func (e *Engine) Cancel(ctx context.Context, tenantID, executionID uuid.UUID) error {
-	return e.store.CancelExecution(ctx, tenantID, executionID, e.Plan)
+	if err := e.store.CancelExecution(ctx, tenantID, executionID, e.Plan); err != nil {
+		return err
+	}
+	return e.cancelChildren(ctx, tenantID, executionID)
 }
 
 // ErrRetryNode reports a node that cannot be retried from.

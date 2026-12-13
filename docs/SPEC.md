@@ -136,8 +136,8 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 
 #### Definition of Done (2b)
 - [x] A failed execution starts its error workflow once, with the failed execution's details; cancelled executions and failing error workflows do not. A broken error workflow setting is recorded, not retried forever. *`TestErrorWorkflows` (`internal/engine/runner`).*
-- [ ] Execute Sub-Workflow runs a published workflow of the same project, once or per item; the parent waits durably and gets the children's output; a failed child fails the node; depth over 10 is refused.
-- [ ] A crash between starting children and suspending the parent neither loses nor duplicates children; cancelling the parent cancels its children.
+- [x] Execute Sub-Workflow runs a published workflow of the same project, once or per item; the parent waits durably and gets the children's output; a failed child fails the node; depth over 10 is refused. *`TestSubWorkflows` (`internal/engine/runner`).*
+- [x] A crash between starting children and suspending the parent neither loses nor duplicates children; cancelling the parent cancels its children. *`TestSubWorkflowChildrenAtomic`, `TestSubWorkflows/cancel`.*
 - [ ] `saveData: errorsOnly` and `none` drop item payloads after the grace period, keeping statuses and errors; tenant retention prunes payloads and deletes old executions in batches.
 - [ ] Nodes can store and read binary data; items carry references only; another tenant's blob reference is refused; unreferenced blobs are collected.
 - [ ] Outputs above the offload threshold are stored as blobs and read back transparently; HTTP Request can return binary, the webhook trigger accepts binary bodies, and blobs can be downloaded through the API.

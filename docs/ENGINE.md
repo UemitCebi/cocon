@@ -52,7 +52,7 @@ Markers as in SPEC.md; engine decisions E1–E5 are in §13.
 
 ### 2.3 Identity of a node run
 `(execution_id, node_id, scope)`, unique.
-`scope` is a path for loop iterations and (later) sub-workflow frames: `""` for top level, `"L1#3"` = 3rd iteration of Loop `L1`, `"L1#3/L2#1"` for nested loops.
+`scope` is a path for loop iterations (sub-workflows are separate executions linked by `parent_run_id`, ADR 0024): `""` for top level, `"L1#3"` = 3rd iteration of Loop `L1`, `"L1#3/L2#1"` for nested loops.
 
 ---
 
@@ -82,7 +82,7 @@ executions (
   project_id           uuid NOT NULL,
   workflow_id          uuid NOT NULL,
   version_id           text NOT NULL REFERENCES workflow_versions,
-  mode                 text NOT NULL,       -- manual | retry | webhook | schedule | error | (subworkflow)
+  mode                 text NOT NULL,       -- manual | retry | webhook | schedule | error | subworkflow
   status               text NOT NULL,
   retry_of             uuid NULL,           -- original execution for retry-from-node
   started_by           uuid NULL,
@@ -395,6 +395,8 @@ return items.map(i => ({ json: { ...i.json, total: i.json.price * i.json.qty } }
 | `core.code@1` | Batch/PerItem | AnyItems | ✓ (pure) | §7.2. *Implemented* ([module](architecture/modules/nodes-codenode.md)). |
 | `core.wait@1` | Batch | AnyItems | ✓ | In-process up to 60 s in slice 1. Slice 2a: modes duration, until, resume; durable above 5 s (the run is `waiting`, no worker held). |
 | `core.approval@1` | Batch | AnyItems | ✓ | Slice 2a. Waits for a resume with `{approved}`; ports `approved`, `rejected` (timeouts reject). |
+| `core.executeWorkflow@1` | Batch | AnyItems | ✓ | Slice 2b. Starts children in the transaction that suspends the run; the last child to finish makes the run due ([ADR 0024](decisions/0024-workflow-plumbing.md)). |
+| `core.workflowTrigger@1` | — | — | ✓ | Slice 2b. Start of a sub-workflow. |
 | `core.errorTrigger@1` | — | — | ✓ | Slice 2b. Started by the scheduler from the `error_triggers` outbox when a workflow naming this one in `settings.errorWorkflow` fails ([ADR 0024](decisions/0024-workflow-plumbing.md)). |
 | `core.scheduleTrigger@1` | — | — | ✓ | Slice 2a. Cron or interval in the workflow time zone, fired by the scheduler role (`FOR UPDATE SKIP LOCKED`, catch-up once, overlap skip/allow). |
 | `core.webhookTrigger@1` | — | — | ✓ | Slice 2a. Started by the API (`/v1/hooks/{tenant}/{path}`), never executed; emits the request as one item ([ADR 0023](decisions/0023-triggers-and-durable-waits.md), [module](architecture/modules/nodes-webhook.md)). |

@@ -231,14 +231,21 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger, s
 		return fail(execErr)
 	}
 
+	var children []store.StartParams
+	if out.children != nil {
+		if children, err = w.engine.childParams(ctx, c, rc, out.children); err != nil {
+			return fail(err)
+		}
+	}
 	if wt := out.wait; wt != nil {
-		if wt.Until.IsZero() && !wt.Resumable {
+		if wt.Until.IsZero() && !wt.Resumable && (out.children == nil || !out.children.wait) {
 			return fail(sdk.Permanent(errors.New("node suspended without a wake time and not resumable")))
 		}
 		st.outcome = OutcomeWaiting
-		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Wait: &store.Wait{Until: wt.Until, Resumable: wt.Resumable}, Metrics: m}, w.engine.Plan)
+		return w.engine.store.CompleteNodeRun(ctx, c, store.Result{Wait: &store.Wait{Until: wt.Until, Resumable: wt.Resumable},
+			Children: children, Metrics: m}, w.engine.Plan)
 	}
-	res := store.Result{LoopDone: out.loopDone, State: out.state, Metrics: m}
+	res := store.Result{LoopDone: out.loopDone, State: out.state, Metrics: m, Children: children}
 	if r := out.response; r != nil && rc.Execution.Mode == "webhook" {
 		res.Response = &store.Response{Status: r.Status, Headers: r.Headers, Body: in.redact.bytes(r.Body)}
 	}
@@ -365,7 +372,7 @@ func (w *Worker) buildInput(ctx context.Context, c store.Claim, rc store.RunCont
 			return nil, fmt.Errorf("runner: decode resume: %w", err)
 		}
 	}
-	in := &input{resume: resume, ports: map[string][]sdk.Item{}, params: node.Params, state: rc.PrevState, log: log,
+	in := &input{store: w.engine.store, runID: c.NodeRunID, resume: resume, ports: map[string][]sdk.Item{}, params: node.Params, state: rc.PrevState, log: log,
 		itemPort: firstInput(impl), paramSchema: w.engine.registry.ParamSchema(node.Type),
 		tenantID: c.TenantID, workflowID: rc.Execution.WorkflowID, creds: node.Def.Credentials,
 		slots: impl.Describe().Credentials, vault: w.engine.vault,
@@ -435,6 +442,8 @@ type input struct {
 	info        sdk.ExecutionInfo
 	state       json.RawMessage
 	resume      *sdk.Resume // set when a suspended run woke
+	store       *store.Store
+	runID       uuid.UUID
 	log         *slog.Logger
 }
 
@@ -610,6 +619,7 @@ type output struct {
 	loopDone bool
 	response *sdk.Response // Respond to Webhook
 	wait     *sdk.Wait     // sdk.Suspend
+	children *children     // subworkflow.Starter
 	err      error         // first invalid Emit; fails the run
 }
 
