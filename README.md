@@ -14,7 +14,8 @@ node.
 > This is a solo project. **Slice 1 (engine MVP) is complete**: a workflow
 > with HTTP, branching, Code and Postgres nodes can be created, published and
 > run through the HTTP API, durably and per tenant. Slice 2 (production
-> use) is in progress, starting with webhooks, schedules and durable waits.
+> use) is in progress: 2a (webhooks, schedules, durable waits and approvals)
+> is done; 2b (error workflows, sub-workflows, retention, binary data) is next.
 > Nothing here is ready for production yet, and APIs and formats will change.
 
 ---

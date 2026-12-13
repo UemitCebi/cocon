@@ -110,7 +110,7 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 - Durable Wait (duration, until a time, until resumed) and Approval; execution status `waiting`; resume API and resume URLs (`execution.resumeUrl`).
 - Execution modes `webhook` and `schedule`; the transaction round trip saved by sending `set_config` with `BEGIN`.
 
-**2b — Workflow plumbing**
+**2b — Workflow plumbing** ([ADR 0024](decisions/0024-workflow-plumbing.md))
 - Error workflows (`settings.errorWorkflow`, Error Trigger node).
 - Sub-workflows (Execute Sub-Workflow node; the parent waits durably; same project, published version).
 - `saveData` enforced and a tenant retention job.
@@ -133,6 +133,14 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 - [x] An approval waits until resumed through the API or the resume URL; approve and reject take the matching port; timeouts go to `rejected`. *`TestResume` (`internal/api`), `TestDurableWaits`, `TestApproval`.*
 - [x] Cancelling a waiting execution cancels it; tenants cannot resume or trigger each other's executions. *`TestDurableWaits`, `TestResume`, `TestWebhooks`.*
 - [x] Publishing or rolling back an active workflow changes what the next firing runs. *`TestWebhooks` (republish and rollback while active), `TestSchedules` (republish keeps or resets the next run).*
+
+#### Definition of Done (2b)
+- [ ] A failed execution starts its error workflow once, with the failed execution's details; cancelled executions and failing error workflows do not. A broken error workflow setting is recorded, not retried forever.
+- [ ] Execute Sub-Workflow runs a published workflow of the same project, once or per item; the parent waits durably and gets the children's output; a failed child fails the node; depth over 10 is refused.
+- [ ] A crash between starting children and suspending the parent neither loses nor duplicates children; cancelling the parent cancels its children.
+- [ ] `saveData: errorsOnly` and `none` drop item payloads after the grace period, keeping statuses and errors; tenant retention prunes payloads and deletes old executions in batches.
+- [ ] Nodes can store and read binary data; items carry references only; another tenant's blob reference is refused; unreferenced blobs are collected.
+- [ ] Outputs above the offload threshold are stored as blobs and read back transparently; HTTP Request can return binary, the webhook trigger accepts binary bodies, and blobs can be downloaded through the API.
 
 
 ---
@@ -527,6 +535,7 @@ Significant decisions are recorded as ADRs in [`decisions/`](decisions/README.md
 | D29 | One-way doors: version content hash, upgrades on load, node refs by id, credential refs as objects, own date API, one value domain, SDK module | [ADR 0022](decisions/0022-one-way-doors.md) |
 | D30 | Slice 2 in three parts (2a triggers and waits, 2b plumbing, 2c nodes); Microsoft 365 to slice 3 | §4.3 |
 | D31 | Explicit activation; webhooks, schedules and durable waits | [ADR 0023](decisions/0023-triggers-and-durable-waits.md) |
+| D32 | Error workflows via outbox, sub-workflows started with the parent's suspend, retention jobs, per-tenant blob store | [ADR 0024](decisions/0024-workflow-plumbing.md) |
 
 ---
 
