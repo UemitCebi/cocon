@@ -707,6 +707,27 @@ paths:
               schema: { $ref: "#/components/schemas/NodeRun" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/executions/{id}/blobs/{blobId}:
+    get:
+      summary: Download binary data that the execution's items reference (execution:read)
+      description: >-
+        Always sent as an attachment with X-Content-Type-Options nosniff and
+        Content-Security-Policy sandbox (ADR 0024). 404 if the execution does
+        not reference the blob or binary data is not configured.
+      operationId: getExecutionBlob
+      tags: [executions]
+      parameters:
+        - $ref: "#/components/parameters/Id"
+        - { name: blobId, in: path, required: true, schema: { type: string, pattern: "^sha256:[0-9a-f]{64}$" } }
+      responses:
+        "200":
+          description: The bytes, with the stored media type
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/executions/{id}/cancel:
     post:
       summary: Request cancellation (execution:cancel)
@@ -1166,6 +1187,14 @@ components:
         message: { type: string }
     TenantRole: { type: string, enum: [owner, admin, member] }
     ProjectRole: { type: string, enum: [admin, editor, runner, viewer] }
+    BlobRef:
+      type: object
+      required: [id, size]
+      properties:
+        id: { type: string, description: "sha256:<hex>, content-addressed per tenant" }
+        size: { type: integer, format: int64 }
+        mimeType: { type: string }
+        fileName: { type: string }
     Tenant:
       type: object
       required: [id, slug, name, retention]
@@ -1336,6 +1365,14 @@ components:
                   fromPort: { type: string }
                   items: { type: integer }
             pruned: { type: boolean, description: "the outputs were removed by saveData or the tenant's retention (ADR 0024)" }
+            binary:
+              type: object
+              description: "Binary data references per port, then per item index (only items with binary data), then by name"
+              additionalProperties:
+                type: object
+                additionalProperties:
+                  type: object
+                  additionalProperties: { $ref: "#/components/schemas/BlobRef" }
             outputs:
               type: object
               description: Output items (their JSON) per port

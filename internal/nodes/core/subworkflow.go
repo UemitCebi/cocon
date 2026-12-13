@@ -75,7 +75,7 @@ func (ExecuteWorkflow) Execute(ctx context.Context, in sdk.Input, out sdk.Output
 	}
 	var items []sdk.Item
 	for _, it := range in.Items("main") {
-		items = append(items, sdk.Item{JSON: it.JSON})
+		items = append(items, sdk.Item{JSON: it.JSON, Binary: it.Binary})
 	}
 	if len(items) == 0 {
 		return nil

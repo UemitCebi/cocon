@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,6 +15,7 @@ import (
 	"cocon.xebi.io/internal/auth"
 	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/store/sqlcgen"
+	"cocon.xebi.io/pkg/sdk"
 )
 
 // Execution is an execution with its node runs.
@@ -56,6 +58,9 @@ type NodeRun struct {
 	Schemas  map[string]json.RawMessage  `json:"schemas"`
 	// Pruned: the outputs were removed by the retention policy.
 	Pruned bool `json:"pruned,omitempty"`
+	// Binary lists the binary data references per port and item index
+	// (only items that have some); download with GET .../blobs/{blobId}.
+	Binary map[string]map[int]map[string]sdk.BlobRef `json:"binary,omitempty"`
 }
 
 var executionStatuses = []string{"running", "waiting", "succeeded", "failed", "cancelled"}
@@ -222,7 +227,8 @@ func (h *handlers) getNodeRun(w http.ResponseWriter, r *http.Request, p auth.Pri
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		dec.UseNumber()
 		var its []struct {
-			JSON map[string]any `json:"json"`
+			JSON   map[string]any         `json:"json"`
+			Binary map[string]sdk.BlobRef `json:"binary"`
 		}
 		if err := dec.Decode(&its); err != nil {
 			h.fail(w, r, err)
@@ -231,6 +237,15 @@ func (h *handlers) getNodeRun(w http.ResponseWriter, r *http.Request, p auth.Pri
 		objs := make([]map[string]any, len(its))
 		for k, it := range its {
 			objs[k] = it.JSON
+			if len(it.Binary) > 0 {
+				if out.Binary == nil {
+					out.Binary = map[string]map[int]map[string]sdk.BlobRef{}
+				}
+				if out.Binary[port] == nil {
+					out.Binary[port] = map[int]map[string]sdk.BlobRef{}
+				}
+				out.Binary[port][k] = it.Binary
+			}
 		}
 		out.Outputs[port] = objs
 	}
@@ -367,4 +382,37 @@ func queryValue(s string) any {
 		return false
 	}
 	return s
+}
+
+// getBlob downloads binary data that the execution's items reference. It is
+// always sent as an attachment with nosniff and a sandbox CSP, so uploaded
+// HTML or SVG never runs in the API's origin.
+func (h *handlers) getBlob(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	ex, err := h.executionFor(r, p, auth.ExecutionRead)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	rc, info, err := h.store.ExecutionBlob(r.Context(), p.TenantID, ex.ID, r.PathValue("blobId"))
+	if errors.Is(err, store.ErrNoBlobStore) {
+		err = store.ErrNotFound
+	}
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	defer func() { _ = rc.Close() }()
+	ct := info.MimeType
+	if ct == "" {
+		ct = "application/octet-stream"
+	}
+	hd := w.Header()
+	hd.Set("Content-Type", ct)
+	hd.Set("Content-Length", strconv.FormatInt(info.Size, 10))
+	hd.Set("Content-Disposition", "attachment")
+	hd.Set("X-Content-Type-Options", "nosniff")
+	hd.Set("Content-Security-Policy", "sandbox")
+	hd.Set("Cache-Control", "private, no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.Copy(w, rc)
 }

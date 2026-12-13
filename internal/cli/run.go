@@ -78,6 +78,9 @@ cancels the execution.`,
 			if err := st.CheckSchema(cmd.Context()); err != nil {
 				return err
 			}
+			if err := setupBlobs(cfg, st, log); err != nil {
+				return err
+			}
 			engine, reg, _ := newEngine(cfg, st, log)
 			return runWorkflow(cmd.Context(), o, runEnv{store: st, engine: engine, registry: reg, log: log,
 				concurrency: cfg.WorkerConcurrency, stdin: cmd.InOrStdin(), stdout: cmd.OutOrStdout()})

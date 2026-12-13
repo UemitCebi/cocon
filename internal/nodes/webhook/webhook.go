@@ -149,7 +149,7 @@ func (Respond) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
 		in.Logger().Warn("respond to webhook: the engine cannot answer requests", "err", err)
 	}
 	for i, it := range in.Items("main") {
-		out.Emit("main", sdk.Item{JSON: it.JSON, Lineage: []sdk.ItemRef{{Port: "main", Index: i}}})
+		out.Emit("main", sdk.Item{JSON: it.JSON, Binary: it.Binary, Lineage: []sdk.ItemRef{{Port: "main", Index: i}}})
 	}
 	return nil
 }
@@ -285,6 +285,25 @@ func verifyStripe(c sdk.Credential, header string, body []byte, now time.Time) e
 		}
 	}
 	return ErrUnauthorized
+}
+
+// IsBinary reports whether a request body is stored as binary data
+// (binary.data) instead of body: not JSON, form or text, and either a
+// clearly binary media type or not valid UTF-8 (ADR 0024).
+func IsBinary(contentType string, body []byte) bool {
+	if len(body) == 0 {
+		return false
+	}
+	mt, _, _ := mime.ParseMediaType(contentType)
+	switch {
+	case mt == "application/json" || strings.HasSuffix(mt, "+json"), mt == "application/x-www-form-urlencoded",
+		strings.HasPrefix(mt, "text/"), mt == "application/xml" || strings.HasSuffix(mt, "+xml"):
+		return !utf8.Valid(body)
+	case strings.HasPrefix(mt, "image/"), strings.HasPrefix(mt, "audio/"), strings.HasPrefix(mt, "video/"),
+		mt == "application/octet-stream", mt == "application/pdf", mt == "application/zip", mt == "application/gzip":
+		return true
+	}
+	return !utf8.Valid(body)
 }
 
 // Item turns a request into the trigger item. dropHeader (the header used

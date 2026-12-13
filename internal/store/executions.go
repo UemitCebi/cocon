@@ -64,6 +64,8 @@ type StartParams struct {
 	Depth int
 	// Parent is set for a child execution whose parent run waits for it.
 	Parent *Parent
+	// BlobIDs are the blobs the trigger items reference (checked by the caller).
+	BlobIDs []string
 }
 
 // Parent links a child execution to the Execute Sub-Workflow run that
@@ -131,6 +133,9 @@ func startExecution(ctx context.Context, q *sqlcgen.Queries, p StartParams, plan
 	if err := insertOutputs(ctx, q, p.TenantID, runID, []Output{p.TriggerOutput}); err != nil {
 		return err
 	}
+	if err := insertBlobRefs(ctx, q, p.TenantID, p.ExecutionID, p.BlobIDs); err != nil {
+		return err
+	}
 	return replan(ctx, q, p.ExecutionID, plan)
 }
 
@@ -192,6 +197,8 @@ type Result struct {
 	Response *Response
 	// Wait suspends the run instead of completing it; Outputs are ignored.
 	Wait *Wait
+	// BlobIDs are the blobs the outputs reference (checked by the caller).
+	BlobIDs []string
 	// Children are sub-workflow executions started in the same transaction
 	// (ADR 0024): a crash can neither lose nor duplicate them.
 	Children []StartParams
@@ -251,6 +258,9 @@ func (s *Store) CompleteNodeRun(ctx context.Context, c Claim, r Result, plan Pla
 			return ErrLeaseLost
 		}
 		if err := insertOutputs(ctx, q, c.TenantID, c.NodeRunID, r.Outputs); err != nil {
+			return err
+		}
+		if err := insertBlobRefs(ctx, q, c.TenantID, c.ExecutionID, r.BlobIDs); err != nil {
 			return err
 		}
 		if err := startChildren(ctx, q, r.Children, plan); err != nil {

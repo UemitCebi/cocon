@@ -16,6 +16,7 @@ import (
 
 	"cocon.xebi.io/internal/api"
 	"cocon.xebi.io/internal/auth"
+	"cocon.xebi.io/internal/blob"
 	"cocon.xebi.io/internal/config"
 	"cocon.xebi.io/internal/credential"
 	"cocon.xebi.io/internal/crypto"
@@ -85,6 +86,9 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 	}
 	defer st.Close()
 	if err := st.CheckSchema(ctx); err != nil {
+		return err
+	}
+	if err := setupBlobs(cfg, st, log); err != nil {
 		return err
 	}
 
@@ -191,6 +195,20 @@ func workerID(cfg config.Config) string {
 	return fmt.Sprintf("%s-%d", host, os.Getpid())
 }
 
+// setupBlobs enables binary data when COCON_BLOB_DIR is set.
+func setupBlobs(cfg config.Config, st *store.Store, log *slog.Logger) error {
+	if cfg.BlobDir == "" {
+		log.Warn("COCON_BLOB_DIR is not set: binary data (files) is disabled")
+		return nil
+	}
+	fs, err := blob.NewFS(cfg.BlobDir, cfg.BlobMaxSize)
+	if err != nil {
+		return err
+	}
+	st.SetBlobs(fs)
+	return nil
+}
+
 // retention applies saveData and the tenants' retention policies hourly
 // (ADR 0024), in batches so that no transaction grows large.
 func retention(ctx context.Context, st *store.Store, log *slog.Logger) error {
@@ -219,6 +237,7 @@ func retention(ctx context.Context, st *store.Store, log *slog.Logger) error {
 	for {
 		run("prune_data", func() (int, error) { return st.PruneData(ctx, store.PruneGrace, batch) })
 		run("delete_executions", func() (int, error) { return st.DeleteExpired(ctx, batch) })
+		run("collect_blobs", func() (int, error) { return st.CollectBlobs(ctx, store.BlobGrace, batch) })
 		select {
 		case <-ctx.Done():
 			return nil

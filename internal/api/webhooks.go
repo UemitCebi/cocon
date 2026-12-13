@@ -1,12 +1,15 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"maps"
+	"mime"
 	"net/http"
+	pathpkg "path"
 	"slices"
 	"strconv"
 	"sync"
@@ -216,6 +219,22 @@ func (h *handlers) hook(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	var items []sdk.Item
+	if webhook.IsBinary(r.Header.Get("Content-Type"), body) {
+		mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		var name string
+		if _, ps, err := mime.ParseMediaType(r.Header.Get("Content-Disposition")); err == nil && ps["filename"] != "" {
+			name = pathpkg.Base(ps["filename"])
+		}
+		ref, err := h.store.PutBlob(ctx, target.TenantID, bytes.NewReader(body), sdk.BlobMeta{MimeType: mt, FileName: name})
+		switch {
+		case err == nil:
+			items = []sdk.Item{{JSON: webhook.Item(r, path, nil, drop), Binary: map[string]sdk.BlobRef{"data": ref}}}
+		case !errors.Is(err, store.ErrNoBlobStore): // without a blob store the body stays inline (bodyBase64)
+			h.fail(w, r, err)
+			return
+		}
+	}
 	input, _ := json.Marshal(webhook.Item(r, path, body, drop)) // plain maps: cannot fail
 	var dedup string
 	if opts.DedupHeader != "" {
@@ -229,7 +248,7 @@ func (h *handlers) hook(w http.ResponseWriter, r *http.Request) {
 		events = ch
 	}
 	_, err = h.engine.Start(ctx, runner.StartRequest{TenantID: target.TenantID, WorkflowID: target.WorkflowID, VersionID: version,
-		TriggerNodeID: target.NodeID, Input: input, Mode: "webhook", ExecutionID: id, DedupKey: dedup})
+		TriggerNodeID: target.NodeID, Input: input, Items: items, Mode: "webhook", ExecutionID: id, DedupKey: dedup})
 	var dup *store.DuplicateError
 	if errors.As(err, &dup) {
 		writeJSON(w, http.StatusOK, map[string]any{"executionId": dup.ExecutionID, "duplicate": true})

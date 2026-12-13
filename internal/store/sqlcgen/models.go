@@ -24,6 +24,20 @@ type ApiToken struct {
 	RevokedAt  pgtype.Timestamptz `json:"revoked_at"`
 }
 
+type Blob struct {
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	ID        string      `json:"id"`
+	Size      int64       `json:"size"`
+	MimeType  pgtype.Text `json:"mime_type"`
+	CreatedAt time.Time   `json:"created_at"`
+}
+
+type BlobRef struct {
+	ExecutionID uuid.UUID `json:"execution_id"`
+	TenantID    uuid.UUID `json:"tenant_id"`
+	BlobID      string    `json:"blob_id"`
+}
+
 type Credential struct {
 	ID          uuid.UUID `json:"id"`
 	TenantID    uuid.UUID `json:"tenant_id"`

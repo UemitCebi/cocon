@@ -58,6 +58,9 @@ func (s *Store) PruneData(ctx context.Context, grace time.Duration, limit int) (
 			if err := q.DeleteResponses(ctx, ids); err != nil {
 				return err
 			}
+			if err := q.DeleteBlobRefs(ctx, ids); err != nil { // the blobs become collectable
+				return err
+			}
 			n, err := q.MarkPruned(ctx, ids)
 			total += int(n)
 			return err

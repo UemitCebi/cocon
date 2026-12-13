@@ -39,6 +39,9 @@ services:
       # Development only: a fixed, public key. Production installations must
       # generate their own (openssl rand -base64 32) and keep it secret.
       COCON_MASTER_KEY: ZGV2LW9ubHktbWFzdGVyLWtleS1kby1ub3QtdXNlISE=
+      COCON_BLOB_DIR: /data/blobs       # binary data; share it between all cocon processes
+    volumes:
+      - blobs:/data/blobs
     ports:
       - "8080:8080"
       - "127.0.0.1:9464:9464"
@@ -47,4 +50,5 @@ services:
         condition: service_completed_successfully
 
 volumes:
+  blobs:
   pgdata:

@@ -246,6 +246,15 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger, s
 			Children: children, Metrics: m}, w.engine.Plan)
 	}
 	res := store.Result{LoopDone: out.loopDone, State: out.state, Metrics: m, Children: children}
+	for _, port := range slices.Sorted(maps.Keys(out.ports)) {
+		res.BlobIDs = append(res.BlobIDs, blobIDs(out.ports[port])...)
+	}
+	if err := w.engine.store.CheckBlobs(ctx, c.TenantID, res.BlobIDs); err != nil {
+		if errors.Is(err, store.ErrUnknownBlob) {
+			return fail(sdk.Permanent(err))
+		}
+		return err
+	}
 	if r := out.response; r != nil && rc.Execution.Mode == "webhook" {
 		res.Response = &store.Response{Status: r.Status, Headers: r.Headers, Body: in.redact.bytes(r.Body)}
 	}

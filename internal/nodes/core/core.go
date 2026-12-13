@@ -87,7 +87,7 @@ func (NoOp) Describe() sdk.Description {
 
 func (NoOp) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
 	for i, it := range in.Items("main") {
-		out.Emit("main", sdk.Item{JSON: it.JSON, Lineage: []sdk.ItemRef{{Port: "main", Index: i}}})
+		out.Emit("main", sdk.Item{JSON: it.JSON, Binary: it.Binary, Lineage: []sdk.ItemRef{{Port: "main", Index: i}}})
 	}
 	return nil
 }
@@ -121,7 +121,7 @@ func (Set) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
 		for k, v := range fields {
 			res[k] = v
 		}
-		return []sdk.Item{{JSON: res}}, nil
+		return []sdk.Item{{JSON: res, Binary: it.Binary}}, nil
 	})
 }
 
@@ -138,7 +138,7 @@ func (Merge) Describe() sdk.Description {
 func (Merge) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
 	for _, port := range []string{"input1", "input2"} {
 		for i, it := range in.Items(port) {
-			out.Emit("main", sdk.Item{JSON: it.JSON, Lineage: []sdk.ItemRef{{Port: port, Index: i}}})
+			out.Emit("main", sdk.Item{JSON: it.JSON, Binary: it.Binary, Lineage: []sdk.ItemRef{{Port: port, Index: i}}})
 		}
 	}
 	return nil

@@ -7,6 +7,7 @@ This file indexes the project's documentation for AI agents and tools. Each link
 ## Architecture — how the system is built
 - [api module](docs/architecture/modules/api.md): HTTP API — handlers, middleware and the OpenAPI contract.
 - [auth module](docs/architecture/modules/auth.md): Authentication and authorization — argon2id passwords, opaque bearer tokens (sessions and personal API tokens), tenant/project roles as permission strings, and the service behind the user, token, project and membership endpoints.
+- [blob module](docs/architecture/modules/blob.md): Filesystem blob backend for binary data — content-addressed per tenant ({root}/{tenant}/{aa}/{hash}), staged to a temporary file while hashing and renamed into place, size-limited; no database knowledge.
 - [cli module](docs/architecture/modules/cli.md): The cocon binary — command tree, server roles, configuration loading and logging.
 - [credential module](docs/architecture/modules/credential.md): Credential vault — create/update/rename/delete/list encrypted credentials per project, lazy tenant keys, decryption for workflow runs with secrets for redaction.
 - [crypto module](docs/architecture/modules/crypto.md): Envelope encryption primitives — master key parsing, tenant key wrapping, AES-256-GCM sealing of credential data with associated data.

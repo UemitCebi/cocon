@@ -58,6 +58,11 @@ type Config struct {
 	// WebhookResponseTimeout bounds how long a webhook request waits for the
 	// workflow's answer before it gets 202 with the execution id.
 	WebhookResponseTimeout time.Duration
+	// BlobDir is where binary data is stored (ADR 0024); empty disables
+	// binary data. Workers and API processes must share it.
+	BlobDir string
+	// BlobMaxSize is the largest blob in bytes.
+	BlobMaxSize int64
 }
 
 // Load reads the configuration using getenv (usually os.Getenv).
@@ -80,6 +85,8 @@ func Load(getenv func(string) string) (Config, error) {
 		WebhookRateLimit:     600,
 
 		WebhookResponseTimeout: 30 * time.Second,
+		BlobDir:                getenv("COCON_BLOB_DIR"),
+		BlobMaxSize:            256 << 20,
 	}
 	var errs []error
 
@@ -149,6 +156,14 @@ func Load(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("COCON_WEBHOOK_MAX_BODY: must be a byte count between 1024 and %d, got %q", 256<<20, v))
 		} else {
 			cfg.WebhookMaxBody = n
+		}
+	}
+	if v := getenv("COCON_BLOB_MAX_SIZE"); v != "" {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 1024 || n > 16<<30 {
+			errs = append(errs, fmt.Errorf("COCON_BLOB_MAX_SIZE: must be a byte count between 1024 and %d, got %q", int64(16<<30), v))
+		} else {
+			cfg.BlobMaxSize = n
 		}
 	}
 	if v := getenv("COCON_WEBHOOK_RATE_LIMIT"); v != "" {
