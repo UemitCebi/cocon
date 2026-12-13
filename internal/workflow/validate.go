@@ -81,6 +81,7 @@ const (
 	CodeUnreachable       = "unreachable"
 	CodeUnusedErrorOutput = "unused_error_output"
 	CodeExpression        = "expression"
+	CodeExpressionPrefix  = "expression_prefix"
 )
 
 var nodeIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -237,6 +238,7 @@ func (v *validator) nodes(nodes []Node) map[string]TypeInfo {
 			if err := expression.Check(n.Params[name]); err != nil {
 				v.add(SeverityError, CodeExpression, fmt.Sprintf("%s.params.%s", p, name), "%v", err)
 			}
+			v.equalsPrefix(fmt.Sprintf("%s.params.%s", p, name), n.Params[name])
 		}
 		if info.CheckParams != nil {
 			for _, pr := range info.CheckParams(n.Params) {
@@ -373,4 +375,24 @@ func (v *validator) endpoint(path, id string, infos map[string]TypeInfo, def *De
 		v.add(SeverityError, CodeUnknownNode, path, "no node with id %q", id)
 	}
 	return TypeInfo{}, false
+}
+
+// equalsPrefix warns about n8n's "=" expression prefix: cocon expressions
+// are {{ }} only, so "={{ x }}" renders as the string "=…".
+func (v *validator) equalsPrefix(path string, val any) {
+	switch t := val.(type) {
+	case string:
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(t), "="); ok && strings.HasPrefix(strings.TrimSpace(rest), "{{") {
+			v.add(SeverityWarning, CodeExpressionPrefix, path,
+				`starts with "=": cocon expressions are {{ … }} without a prefix, so the "=" stays as text and the value becomes a string; remove the "="`)
+		}
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(t)) {
+			v.equalsPrefix(path+"."+k, t[k])
+		}
+	case []any:
+		for i, e := range t {
+			v.equalsPrefix(fmt.Sprintf("%s[%d]", path, i), e)
+		}
+	}
 }

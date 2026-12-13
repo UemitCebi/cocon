@@ -63,6 +63,9 @@ func TestValidateIssues(t *testing.T) {
 			d.Nodes[1].Params = map[string]any{"fields": map[string]any{"x": "{{ json. }}"}}
 		}, workflow.CodeExpression, "nodes[1].params.fields", workflow.SeverityError},
 		{"expression unknown name", func(d *workflow.Definition) { d.Nodes[1].Params = map[string]any{"v": "{{ jsn.a }}"} }, workflow.CodeExpression, "nodes[1].params.v", workflow.SeverityError},
+		{"n8n expression prefix", func(d *workflow.Definition) {
+			d.Nodes[1].Params = map[string]any{"fields": map[string]any{"gross": "={{ json.net * 1.19 }}"}}
+		}, workflow.CodeExpressionPrefix, "nodes[1].params.fields.gross", workflow.SeverityWarning},
 		{"expression in vars", func(d *workflow.Definition) { d.Settings.Vars = map[string]any{"u": "{{ json.a }}"} }, workflow.CodeInvalidValue, "settings.vars.u", workflow.SeverityError},
 		{"dynamic outputs", func(d *workflow.Definition) { d.Nodes[1].Type = "test.switch@1"; d.Connections[1].FromPort = "nope" }, workflow.CodeUnknownPort, "connections[1].fromPort", workflow.SeverityError},
 		{"param validator", func(d *workflow.Definition) { d.Nodes[1].Type = "test.strict@1" }, workflow.CodeInvalidValue, "nodes[1].params", workflow.SeverityError},

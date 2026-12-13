@@ -1,0 +1,46 @@
+{
+  "type": "object",
+  "description": "A test of one workflow: start it with input, assert on node outputs. Call get_authoring_guide for an example.",
+  "required": ["expect"],
+  "properties": {
+    "description": {"type": "string"},
+    "trigger": {"type": "string", "description": "the trigger node id; only needed with several triggers"},
+    "input": {
+      "description": "the trigger items: an object or an array of objects",
+      "anyOf": [{"type": "object"}, {"type": "array", "items": {"type": "object"}}]
+    },
+    "pin": {
+      "type": "object",
+      "description": "node id -> port -> fixed output items; pinned nodes do not run. Nodes that reach other systems must be pinned or live.",
+      "additionalProperties": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "object"}}}
+    },
+    "live": {"type": "array", "items": {"type": "string"}, "description": "node ids with side effects that may run for real"},
+    "timeout": {"type": "string", "description": "Go duration; default 60s, at most 5m"},
+    "expect": {
+      "type": "object",
+      "properties": {
+        "status": {"enum": ["succeeded", "failed"], "description": "default succeeded"},
+        "nodes": {
+          "type": "object",
+          "description": "node id -> assertions",
+          "additionalProperties": {
+            "type": "object",
+            "description": "ran, error, and per output port (e.g. main) the expected output",
+            "properties": {
+              "ran": {"type": "boolean"},
+              "error": {"type": "string", "description": "a substring of the node's error"}
+            },
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "items": {"type": "array", "items": {"type": "object"}},
+                "count": {"type": "integer", "minimum": 0},
+                "match": {"enum": ["exact", "subset"], "description": "subset: each item needs only the listed fields"}
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
