@@ -264,7 +264,7 @@ It needs only item **counts** per port, never payloads, so loading state stays c
 - Every node gets an **idempotency key** `{execution_id}:{node_id}:{scope}` (stable across attempts). Nodes pass it to APIs that support it (e.g. `Idempotency-Key` header option in the HTTP node).
 
 ### 5.7 Cancellation & timeouts
-- `POST /executions/{id}/cancel` → sets `cancel_requested_at`, marks `queued`/`pending` runs `cancelled`, `NOTIFY`; running nodes see the cancel flag on their next heartbeat (or immediately via LISTEN) → `ctx` cancelled.
+- `POST /executions/{id}/cancel` → sets `cancel_requested_at`, marks `queued`/`pending` runs `cancelled`, `NOTIFY`; running nodes see the cancel flag on their next heartbeat (or immediately via LISTEN) → `ctx` cancelled. A running node that returns a wait after the cancel request is cancelled instead of waiting, so the execution finishes as `cancelled`.
 - Node timeout (default 5 min, configurable) and execution deadline (default 1 h, configurable per workflow/tenant).
 
 ### 5.8 Retry from node & draft runs

@@ -643,7 +643,8 @@ func optText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != "
 func (s *Store) suspend(ctx context.Context, c Claim, w Wait, children []StartParams, m *RunMetrics, plan PlanFunc) error {
 	until := pgtype.Timestamptz{Time: w.Until, Valid: !w.Until.IsZero()} // NULL: no time (9999-12-31)
 	return s.InTenant(ctx, c.TenantID, func(q *sqlcgen.Queries) error {
-		if _, err := q.LockExecution(ctx, c.ExecutionID); err != nil {
+		exec, err := q.LockExecution(ctx, c.ExecutionID)
+		if err != nil {
 			return fmt.Errorf("store: lock execution: %w", err)
 		}
 		n, err := q.SuspendNodeRun(ctx, sqlcgen.SuspendNodeRunParams{ID: c.NodeRunID, LeaseToken: pgUUID(c.LeaseToken),
@@ -653,6 +654,15 @@ func (s *Store) suspend(ctx context.Context, c Claim, w Wait, children []StartPa
 		}
 		if n == 0 {
 			return ErrLeaseLost
+		}
+		if exec.CancelRequestedAt.Valid {
+			// Cancelled while the node ran: CancelExecution only cancelled
+			// queued and waiting runs, so cancel this one now instead of
+			// letting it wait, and start no children.
+			if err := q.CancelQueuedNodeRuns(ctx, c.ExecutionID); err != nil {
+				return fmt.Errorf("store: cancel waiting run: %w", err)
+			}
+			return replan(ctx, q, c.ExecutionID, plan)
 		}
 		if err := startChildren(ctx, q, children, plan); err != nil {
 			return err
