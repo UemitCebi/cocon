@@ -2,10 +2,17 @@
 
 [![ci](https://github.com/UemitCebi/cocon/actions/workflows/ci.yml/badge.svg)](https://github.com/UemitCebi/cocon/actions/workflows/ci.yml)
 
-**A multi-tenant workflow automation engine in Go, built on Postgres.**
+**Reliable, secure automation for engineers and their AI agents. Agents decide, cocon executes.**
 
-cocon is in the spirit of n8n: you build workflows out of nodes, and data
-flows through them as lists of items. It runs as one Go binary with Postgres
+cocon runs the glue work engineers don't want to do by hand: syncing data
+between systems, ingestion pipelines, connecting proprietary systems with
+their own. Increasingly, AI agents write those workflows and call them.
+cocon is the deterministic, credential-safe, auditable layer in between.
+Agents draft, engineers approve, and agents invoke only what they are
+scoped to ([why](docs/decisions/0026-positioning.md)).
+
+Workflows are graphs of nodes, and data flows through them as lists of
+items. cocon runs as one Go binary with Postgres
 as its only stateful dependency. Every node run is checkpointed, so if a
 worker dies partway through, another worker picks up from the last completed
 node.
@@ -13,10 +20,11 @@ node.
 > **Status: experimental, early work in progress.** `cocon` is a working name.
 > This is a solo project. **Slice 1 (engine MVP) is complete**: a workflow
 > with HTTP, branching, Code and Postgres nodes can be created, published and
-> run through the HTTP API, durably and per tenant. Slice 2 (production
-> use) is in progress: 2a (webhooks, schedules, durable waits and approvals)
-> and 2b (error workflows, sub-workflows, retention, binary data) are done;
-> 2c (LLM node, declarative nodes, Slack, email, S3, SFTP) is next.
+> run through the HTTP API, durably and per tenant. **Slice 2 (production
+> use) is complete**: webhooks, schedules, durable waits and approvals, error
+> workflows, sub-workflows, retention, binary data, utility nodes and
+> declarative nodes (Slack). Slice 3 (agent-ready: workflows as code, an MCP
+> server with scoped capabilities, test fixtures, audit log) is next.
 > Nothing here is ready for production yet, and APIs and formats will change.
 
 ---
@@ -61,7 +69,10 @@ node.
 | Observability: Prometheus metrics, OpenTelemetry traces, structured logs | ✅ |
 | Chaos tests (real processes killed mid-run), golden workflow tests, an API end-to-end test, benchmarks | ✅ |
 | Inferred output schemas per node and port (`GET /v1/workflows/{id}/schemas`) | ✅ |
-| Webhooks, schedules, UI, AI agent, plugins | 🗺️ [roadmap](#roadmap) |
+| Webhook and schedule triggers, durable waits and approvals, resume API | ✅ |
+| Error workflows, sub-workflows, retention, binary data with a blob store | ✅ |
+| Utility nodes (date & time, CSV/JSON/XML files, crypto, compression) and declarative nodes (Slack) | ✅ |
+| MCP server, workflows as code, UI, plugins | 🗺️ [roadmap](#roadmap) |
 
 ## Quick start
 
@@ -211,10 +222,11 @@ in the same change as the code. The
 |---|---|
 | **0: Foundations** ✅ | Repo, CI, Compose, migrations, RLS skeleton, CLI, queue and sandbox spikes |
 | **1: Pilot** ✅ | Engine, typed items, expressions, Code node, ~15 nodes, versions with draft/publish/rollback, tenants/projects/RBAC basics, credentials |
-| **2: Production use** 🚧 | 2a: webhooks, schedules, durable waits and approvals. 2b: error workflows, sub-workflows, retention, binary data. 2c: LLM node (bring your own key), declarative nodes, Slack, email, S3, SFTP |
-| **3: UI** | SvelteKit editor, schema-driven forms, execution viewer, version diff, folders, Microsoft 365 |
-| **4: Teams & governance** | Groups, personal projects, fork/reference across projects, Git sync, audit log, SSO (OIDC), the cocon Agent |
-| **5: Ecosystem & scale** | WASM plugins, MCP server, NATS, chunked streaming, real-time co-editing |
+| **2: Production use** ✅ | Webhooks, schedules, durable waits and approvals, error workflows, sub-workflows, retention, binary data, utility nodes, declarative nodes (Slack) |
+| **3: Agent-ready** | Workflows as code (files, CLI, CI), test fixtures and dry runs, MCP server with capability-scoped tokens, audit log, approval policies |
+| **4: Glue work** | Incremental sync state, polling triggers, deduplication; SMTP, S3, SFTP, IMAP; OAuth2 client credentials; LLM node (bring your own key); OpenAPI-generated nodes |
+| **5: Review UI & crystallization** | Review and observability UI (diffs, executions, approvals); turning repeated agent work into reviewed deterministic workflows |
+| **6: Teams & ecosystem** | Groups, SSO (OIDC), fork/reference, WASM plugins, the cocon Agent, NATS |
 
 ## Contributing
 

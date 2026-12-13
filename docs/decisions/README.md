@@ -20,6 +20,7 @@ Newest first.
 
 - [0024 Error workflows, sub-workflows, retention and binary data](0024-workflow-plumbing.md) — accepted
 - [0025 Declarative node format](0025-declarative-nodes.md) — accepted
+- [0026 Positioning: agents decide, cocon executes](0026-positioning.md) — accepted
 - [0023 Trigger model, webhooks, schedules and durable waits](0023-triggers-and-durable-waits.md) — accepted
 - [0022 One-way doors settled before slice 2](0022-one-way-doors.md) — accepted
 - [0021 Folders, groups and personal projects move to the UI and teams slices](0021-defer-folders-groups-personal-projects.md) — accepted

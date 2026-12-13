@@ -1,6 +1,6 @@
 # Ma'at configuration. All keys are optional; defaults shown below.
 project_name: cocon
-project_summary: cocon (working name) is an experimental, multi-tenant workflow automation platform in the spirit of n8n: node-based workflows, durable execution, typed items, built in Go on Postgres. The project is in slice 1 (engine MVP): workflows run end to end on workers; API, expressions and integration nodes are in progress.
+project_summary: cocon (working name) is an experimental, multi-tenant workflow automation engine for engineers and their AI agents ("agents decide, cocon executes", ADR 0026): durable, versioned, credential-safe workflows for glue work (sync, ingestion, integration) and for scoped agent actions, built in Go on Postgres. Slices 1 and 2 (engine, triggers, durable waits, plumbing, utility and declarative nodes) are built; slice 3 (agent-ready: workflows as code, MCP server with scoped capabilities, fixtures, audit) is next.
 
 docs_dir: docs
 instructions_file: AGENTS.md
