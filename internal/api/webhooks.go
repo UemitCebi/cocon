@@ -106,10 +106,16 @@ func (h *handlers) listTriggers(w http.ResponseWriter, r *http.Request, p auth.P
 // Trigger is a live (or inactive) trigger registration of a workflow.
 type Trigger struct {
 	NodeID string `json:"nodeId"`
-	Type   string `json:"type"` // webhook
+	Type   string `json:"type"` // webhook | schedule
 	Method string `json:"method,omitempty"`
 	URL    string `json:"url,omitempty"`
-	Active bool   `json:"active"`
+	// Schedules (only while active).
+	Spec      string     `json:"spec,omitempty"`
+	Timezone  string     `json:"timezone,omitempty"`
+	Overlap   string     `json:"overlap,omitempty"`
+	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
+	LastRunAt *time.Time `json:"lastRunAt,omitempty"`
+	Active    bool       `json:"active"`
 }
 
 func (h *handlers) writeTriggers(w http.ResponseWriter, r *http.Request, tenantID, workflowID uuid.UUID, active bool) {
@@ -123,10 +129,19 @@ func (h *handlers) writeTriggers(w http.ResponseWriter, r *http.Request, tenantI
 		h.fail(w, r, err)
 		return
 	}
+	scheds, err := h.store.Schedules(r.Context(), tenantID, workflowID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	out := []Trigger{}
 	for _, wh := range hooks {
 		out = append(out, Trigger{NodeID: wh.NodeID, Type: "webhook", Method: wh.Method,
 			URL: h.webhooks.PublicURL + "/v1/hooks/" + slug + "/" + wh.Path, Active: wh.Active && active})
+	}
+	for _, sc := range scheds {
+		out = append(out, Trigger{NodeID: sc.NodeID, Type: "schedule", Spec: sc.Spec, Timezone: sc.Timezone, Overlap: sc.Overlap,
+			NextRunAt: &sc.NextRunAt, LastRunAt: sc.LastRunAt, Active: active})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"active": active, "triggers": out})
 }

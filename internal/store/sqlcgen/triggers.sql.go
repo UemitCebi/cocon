@@ -7,9 +7,26 @@ package sqlcgen
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
+
+const advanceSchedule = `-- name: AdvanceSchedule :exec
+UPDATE schedules SET next_run_at = $3 WHERE workflow_id = $1 AND node_id = $2
+`
+
+type AdvanceScheduleParams struct {
+	WorkflowID uuid.UUID `json:"workflow_id"`
+	NodeID     string    `json:"node_id"`
+	NextRunAt  time.Time `json:"next_run_at"`
+}
+
+func (q *Queries) AdvanceSchedule(ctx context.Context, arg AdvanceScheduleParams) error {
+	_, err := q.db.Exec(ctx, advanceSchedule, arg.WorkflowID, arg.NodeID, arg.NextRunAt)
+	return err
+}
 
 const deactivateWebhooks = `-- name: DeactivateWebhooks :exec
 UPDATE webhooks SET active = false WHERE workflow_id = $1
@@ -17,6 +34,29 @@ UPDATE webhooks SET active = false WHERE workflow_id = $1
 
 func (q *Queries) DeactivateWebhooks(ctx context.Context, workflowID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deactivateWebhooks, workflowID)
+	return err
+}
+
+const deleteSchedules = `-- name: DeleteSchedules :exec
+DELETE FROM schedules WHERE workflow_id = $1
+`
+
+func (q *Queries) DeleteSchedules(ctx context.Context, workflowID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteSchedules, workflowID)
+	return err
+}
+
+const deleteStaleSchedules = `-- name: DeleteStaleSchedules :exec
+DELETE FROM schedules WHERE workflow_id = $1 AND NOT (node_id = ANY($2::text[]))
+`
+
+type DeleteStaleSchedulesParams struct {
+	WorkflowID uuid.UUID `json:"workflow_id"`
+	Keep       []string  `json:"keep"`
+}
+
+func (q *Queries) DeleteStaleSchedules(ctx context.Context, arg DeleteStaleSchedulesParams) error {
+	_, err := q.db.Exec(ctx, deleteStaleSchedules, arg.WorkflowID, arg.Keep)
 	return err
 }
 
@@ -140,6 +180,40 @@ func (q *Queries) LastMainOutput(ctx context.Context, executionID uuid.UUID) ([]
 	return items, err
 }
 
+const listSchedules = `-- name: ListSchedules :many
+SELECT tenant_id, workflow_id, node_id, spec, timezone, overlap, next_run_at, last_execution_id, last_run_at FROM schedules WHERE workflow_id = $1 ORDER BY node_id
+`
+
+func (q *Queries) ListSchedules(ctx context.Context, workflowID uuid.UUID) ([]Schedule, error) {
+	rows, err := q.db.Query(ctx, listSchedules, workflowID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Schedule
+	for rows.Next() {
+		var i Schedule
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.WorkflowID,
+			&i.NodeID,
+			&i.Spec,
+			&i.Timezone,
+			&i.Overlap,
+			&i.NextRunAt,
+			&i.LastExecutionID,
+			&i.LastRunAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWebhooks = `-- name: ListWebhooks :many
 SELECT node_id, method, path, active FROM webhooks WHERE workflow_id = $1 ORDER BY node_id
 `
@@ -176,6 +250,56 @@ func (q *Queries) ListWebhooks(ctx context.Context, workflowID uuid.UUID) ([]Lis
 	return items, nil
 }
 
+const lockDueSchedule = `-- name: LockDueSchedule :one
+SELECT tenant_id, workflow_id, node_id, spec, timezone, overlap, next_run_at, last_execution_id, last_run_at FROM schedules
+WHERE workflow_id = $1 AND node_id = $2 AND next_run_at <= now()
+FOR UPDATE SKIP LOCKED
+`
+
+type LockDueScheduleParams struct {
+	WorkflowID uuid.UUID `json:"workflow_id"`
+	NodeID     string    `json:"node_id"`
+}
+
+func (q *Queries) LockDueSchedule(ctx context.Context, arg LockDueScheduleParams) (Schedule, error) {
+	row := q.db.QueryRow(ctx, lockDueSchedule, arg.WorkflowID, arg.NodeID)
+	var i Schedule
+	err := row.Scan(
+		&i.TenantID,
+		&i.WorkflowID,
+		&i.NodeID,
+		&i.Spec,
+		&i.Timezone,
+		&i.Overlap,
+		&i.NextRunAt,
+		&i.LastExecutionID,
+		&i.LastRunAt,
+	)
+	return i, err
+}
+
+const scheduleFired = `-- name: ScheduleFired :exec
+UPDATE schedules SET next_run_at = $3, last_execution_id = $4, last_run_at = now()
+WHERE workflow_id = $1 AND node_id = $2
+`
+
+type ScheduleFiredParams struct {
+	WorkflowID      uuid.UUID   `json:"workflow_id"`
+	NodeID          string      `json:"node_id"`
+	NextRunAt       time.Time   `json:"next_run_at"`
+	LastExecutionID pgtype.UUID `json:"last_execution_id"`
+}
+
+func (q *Queries) ScheduleFired(ctx context.Context, arg ScheduleFiredParams) error {
+	_, err := q.db.Exec(ctx, scheduleFired,
+		arg.WorkflowID,
+		arg.NodeID,
+		arg.NextRunAt,
+		arg.LastExecutionID,
+	)
+	return err
+}
+
 const setWorkflowActive = `-- name: SetWorkflowActive :exec
 UPDATE workflows SET active = $2, updated_at = now() WHERE id = $1
 `
@@ -187,6 +311,40 @@ type SetWorkflowActiveParams struct {
 
 func (q *Queries) SetWorkflowActive(ctx context.Context, arg SetWorkflowActiveParams) error {
 	_, err := q.db.Exec(ctx, setWorkflowActive, arg.ID, arg.Active)
+	return err
+}
+
+const upsertSchedule = `-- name: UpsertSchedule :exec
+INSERT INTO schedules (tenant_id, workflow_id, node_id, spec, timezone, overlap, next_run_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (workflow_id, node_id) DO UPDATE
+SET spec = excluded.spec, timezone = excluded.timezone, overlap = excluded.overlap,
+    next_run_at = CASE WHEN schedules.spec = excluded.spec AND schedules.timezone = excluded.timezone
+                       THEN schedules.next_run_at ELSE excluded.next_run_at END
+`
+
+type UpsertScheduleParams struct {
+	TenantID   uuid.UUID `json:"tenant_id"`
+	WorkflowID uuid.UUID `json:"workflow_id"`
+	NodeID     string    `json:"node_id"`
+	Spec       string    `json:"spec"`
+	Timezone   string    `json:"timezone"`
+	Overlap    string    `json:"overlap"`
+	NextRunAt  time.Time `json:"next_run_at"`
+}
+
+// A changed spec or time zone takes the new next_run_at; otherwise the
+// schedule keeps its rhythm.
+func (q *Queries) UpsertSchedule(ctx context.Context, arg UpsertScheduleParams) error {
+	_, err := q.db.Exec(ctx, upsertSchedule,
+		arg.TenantID,
+		arg.WorkflowID,
+		arg.NodeID,
+		arg.Spec,
+		arg.Timezone,
+		arg.Overlap,
+		arg.NextRunAt,
+	)
 	return err
 }
 

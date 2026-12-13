@@ -8,8 +8,10 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
+	"go.opentelemetry.io/otel/trace"
 
 	"cocon.xebi.io/internal/credential"
 	"cocon.xebi.io/internal/engine/graph"
@@ -107,40 +109,70 @@ var ErrTrigger = errors.New("runner: cannot pick the trigger")
 
 // Start validates the request, creates the execution and plans its first runs.
 func (e *Engine) Start(ctx context.Context, r StartRequest) (_ uuid.UUID, err error) {
-	id := r.ExecutionID
-	if id == uuid.Nil {
-		id = uuid.Must(uuid.NewV7())
+	if r.ExecutionID == uuid.Nil {
+		r.ExecutionID = uuid.Must(uuid.NewV7())
 	}
 	if r.Mode == "" {
 		r.Mode = "manual"
 	}
-	ctx, span := startExecutionSpan(ctx, r.TenantID, r.WorkflowID, id, r.VersionID, r.Mode)
+	ctx, span := startExecutionSpan(ctx, r.TenantID, r.WorkflowID, r.ExecutionID, r.VersionID, r.Mode)
 	defer func() { endSpan(span, err) }()
-	g, err := e.Graph(ctx, r.TenantID, r.WorkflowID, r.VersionID)
+	p, err := e.startParams(ctx, r)
 	if err != nil {
 		return uuid.Nil, err
+	}
+	if err := e.store.StartExecution(ctx, p, e.Plan); err != nil {
+		return uuid.Nil, err
+	}
+	return r.ExecutionID, nil
+}
+
+// startParams validates a start request (ExecutionID and Mode set) and
+// builds the stored execution: trigger, items and vars.
+func (e *Engine) startParams(ctx context.Context, r StartRequest) (store.StartParams, error) {
+	g, err := e.Graph(ctx, r.TenantID, r.WorkflowID, r.VersionID)
+	if err != nil {
+		return store.StartParams{}, err
 	}
 	trigger, err := pickTrigger(g, r.TriggerNodeID)
 	if err != nil {
-		return uuid.Nil, err
+		return store.StartParams{}, err
 	}
 	items, count, err := triggerItems(r.Input)
 	if err != nil {
-		return uuid.Nil, err
+		return store.StartParams{}, err
 	}
 	vars, jerr := json.Marshal(g.Settings.Vars)
 	if jerr != nil || g.Settings.Vars == nil {
 		vars = []byte(`{}`)
 	}
-	err = e.store.StartExecution(ctx, store.StartParams{
-		ExecutionID: id, TenantID: r.TenantID, WorkflowID: r.WorkflowID, VersionID: r.VersionID, Mode: r.Mode, Vars: vars,
+	return store.StartParams{
+		ExecutionID: r.ExecutionID, TenantID: r.TenantID, WorkflowID: r.WorkflowID, VersionID: r.VersionID, Mode: r.Mode, Vars: vars,
 		TriggerNodeID: trigger.ID, TriggerOutput: store.Output{Port: workflow.PortMain, Items: items, Count: count, Schema: inferSchema(items)},
 		Traceparent: tracing.Traceparent(ctx), DedupKey: r.DedupKey,
+	}, nil
+}
+
+// FireSchedule starts the execution of a due schedule, unless another
+// scheduler claimed it or the overlap policy skips it. The trigger item has
+// scheduledAt (the due run time), firedAt and timezone.
+func (e *Engine) FireSchedule(ctx context.Context, d store.DueSchedule) (store.FireOutcome, error) {
+	var span trace.Span
+	defer func() {
+		if span != nil {
+			span.End()
+		}
+	}()
+	return e.store.FireSchedule(ctx, d, func(f store.Firing) (store.StartParams, error) {
+		id := uuid.Must(uuid.NewV7())
+		var sctx context.Context
+		sctx, span = startExecutionSpan(ctx, d.TenantID, d.WorkflowID, id, f.VersionID, "schedule")
+		input, _ := json.Marshal(map[string]any{ // strings only: cannot fail
+			"scheduledAt": f.Due.UTC().Format(time.RFC3339), "firedAt": time.Now().UTC().Format(time.RFC3339Nano), "timezone": f.Timezone,
+		})
+		return e.startParams(sctx, StartRequest{TenantID: d.TenantID, WorkflowID: d.WorkflowID, VersionID: f.VersionID,
+			TriggerNodeID: d.NodeID, Input: input, Mode: "schedule", ExecutionID: id})
 	}, e.Plan)
-	if err != nil {
-		return uuid.Nil, err
-	}
-	return id, nil
 }
 
 // Cancel requests cancellation of a running execution.

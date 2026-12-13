@@ -65,47 +65,55 @@ type StartParams struct {
 // StartExecution creates the execution with its succeeded trigger run and
 // plans the first node runs, all in one transaction.
 func (s *Store) StartExecution(ctx context.Context, p StartParams, plan PlanFunc) error {
+	if err := checkOutputs([]Output{p.TriggerOutput}); err != nil {
+		return err // before opening a transaction
+	}
+	return s.InTenant(ctx, p.TenantID, func(q *sqlcgen.Queries) error {
+		return startExecution(ctx, q, p, plan)
+	})
+}
+
+// startExecution is StartExecution inside a caller's tenant transaction.
+func startExecution(ctx context.Context, q *sqlcgen.Queries, p StartParams, plan PlanFunc) error {
 	if len(p.Vars) == 0 {
 		p.Vars = json.RawMessage(`{}`)
 	}
 	if err := checkOutputs([]Output{p.TriggerOutput}); err != nil {
 		return err
 	}
-	return s.InTenant(ctx, p.TenantID, func(q *sqlcgen.Queries) error {
-		if p.DedupKey != "" {
-			n, err := q.InsertDelivery(ctx, sqlcgen.InsertDeliveryParams{TenantID: p.TenantID, WorkflowID: p.WorkflowID,
-				NodeID: p.TriggerNodeID, Key: p.DedupKey, ExecutionID: p.ExecutionID})
+	if p.DedupKey != "" {
+		n, err := q.InsertDelivery(ctx, sqlcgen.InsertDeliveryParams{TenantID: p.TenantID, WorkflowID: p.WorkflowID,
+			NodeID: p.TriggerNodeID, Key: p.DedupKey, ExecutionID: p.ExecutionID})
+		if err != nil {
+			return fmt.Errorf("store: insert delivery: %w", err)
+		}
+		if n == 0 {
+			first, err := q.GetDelivery(ctx, sqlcgen.GetDeliveryParams{WorkflowID: p.WorkflowID, NodeID: p.TriggerNodeID, Key: p.DedupKey})
 			if err != nil {
-				return fmt.Errorf("store: insert delivery: %w", err)
+				return fmt.Errorf("store: load delivery: %w", err)
 			}
-			if n == 0 {
-				first, err := q.GetDelivery(ctx, sqlcgen.GetDeliveryParams{WorkflowID: p.WorkflowID, NodeID: p.TriggerNodeID, Key: p.DedupKey})
-				if err != nil {
-					return fmt.Errorf("store: load delivery: %w", err)
-				}
-				return &DuplicateError{ExecutionID: first}
-			}
+			return &DuplicateError{ExecutionID: first}
 		}
-		if err := q.InsertExecution(ctx, sqlcgen.InsertExecutionParams{
-			ID: p.ExecutionID, TenantID: p.TenantID, WorkflowID: p.WorkflowID,
-			VersionID: p.VersionID, Mode: p.Mode, Vars: p.Vars, Traceparent: optText(p.Traceparent),
-		}); err != nil {
-			return fmt.Errorf("store: insert execution: %w", err)
-		}
-		runID := uuid.Must(uuid.NewV7())
-		now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
-		if err := q.InsertNodeRun(ctx, sqlcgen.InsertNodeRunParams{
-			ID: runID, TenantID: p.TenantID, ExecutionID: p.ExecutionID, NodeID: p.TriggerNodeID,
-			Status: string(planner.StatusSucceeded), Idempotent: true, Inputs: []byte(`[]`),
-			StartedAt: now, FinishedAt: now,
-		}); err != nil {
-			return fmt.Errorf("store: insert trigger run: %w", err)
-		}
-		if err := insertOutputs(ctx, q, p.TenantID, runID, []Output{p.TriggerOutput}); err != nil {
-			return err
-		}
-		return replan(ctx, q, p.ExecutionID, plan)
-	})
+	}
+	if err := q.InsertExecution(ctx, sqlcgen.InsertExecutionParams{
+		ID: p.ExecutionID, TenantID: p.TenantID, WorkflowID: p.WorkflowID,
+		VersionID: p.VersionID, Mode: p.Mode, Vars: p.Vars, Traceparent: optText(p.Traceparent),
+	}); err != nil {
+		return fmt.Errorf("store: insert execution: %w", err)
+	}
+	runID := uuid.Must(uuid.NewV7())
+	now := pgtype.Timestamptz{Time: time.Now(), Valid: true}
+	if err := q.InsertNodeRun(ctx, sqlcgen.InsertNodeRunParams{
+		ID: runID, TenantID: p.TenantID, ExecutionID: p.ExecutionID, NodeID: p.TriggerNodeID,
+		Status: string(planner.StatusSucceeded), Idempotent: true, Inputs: []byte(`[]`),
+		StartedAt: now, FinishedAt: now,
+	}); err != nil {
+		return fmt.Errorf("store: insert trigger run: %w", err)
+	}
+	if err := insertOutputs(ctx, q, p.TenantID, runID, []Output{p.TriggerOutput}); err != nil {
+		return err
+	}
+	return replan(ctx, q, p.ExecutionID, plan)
 }
 
 // Claim is a node run leased to a worker.

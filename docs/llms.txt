@@ -18,7 +18,7 @@ This file indexes the project's documentation for AI agents and tools. Each link
 - [metrics module](docs/architecture/modules/metrics.md): Prometheus metrics — worker, sweeper and HTTP observers, queue gauges per tenant from queue_stats(), the /metrics listener.
 - [netguard module](docs/architecture/modules/netguard.md): Guarded HTTP client for node traffic — blocks internal and special-purpose IP ranges at dial time (DNS rebinding safe), configurable allow-list, redirect checks.
 - [nodes/codenode module](docs/architecture/modules/nodes-codenode.md): Code node (core.code@1) — user JavaScript in a fresh modernc QuickJS VM per invocation, with memory/time/stack limits, no host access and user errors as data.
-- [nodes/core module](docs/architecture/modules/nodes-core.md): Built-in core nodes — manual trigger, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
+- [nodes/core module](docs/architecture/modules/nodes-core.md): Built-in core nodes — manual and schedule trigger, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
 - [nodes/httpnode module](docs/architecture/modules/nodes-httpnode.md): HTTP Request node (http.request@1) and the HTTP auth credential types httpBasic, httpBearer, httpHeader, httpQuery.
 - [nodes/pgnode module](docs/architecture/modules/nodes-pgnode.md): Postgres node (postgres.query@1) — parameterized queries, insert/update/upsert, exact value conversion — and the postgres credential type.
 - [nodes/webhook module](docs/architecture/modules/nodes-webhook.md): Webhook trigger and Respond to Webhook node types, the webhookHmac credential type, request authentication (header, basic, HMAC plain and Stripe-style) and request → trigger item.
@@ -26,7 +26,7 @@ This file indexes the project's documentation for AI agents and tools. Each link
 - [sdk package](docs/architecture/modules/sdk.md): Public node SDK (pkg/sdk) — the Node interface, items, input/output, error classification, per-item helper and test doubles.
 - [store module](docs/architecture/modules/store.md): Postgres access — tenant-scoped transactions with RLS, migrations, workflows/versions, executions and the node run queue.
 - [tracing module](docs/architecture/modules/tracing.md): OpenTelemetry tracing — OTLP/HTTP exporter set up from OTEL_* variables, W3C traceparent stored on executions so node spans on any worker join the execution's trace.
-- [trigger module](docs/architecture/modules/trigger.md): Reads trigger registrations (webhook paths, methods, response modes) from workflow definitions and validates them; pure, no database.
+- [trigger module](docs/architecture/modules/trigger.md): Reads trigger registrations (webhooks, schedules) from workflow definitions and validates them; parses cron and interval specs and computes run times; pure, no database.
 - [workflow module](docs/architecture/modules/workflow.md): Workflow definition format — strict parsing, canonical encoding, content-addressed version IDs, structural validation.
 - [Architecture Overview](docs/architecture/overview.md): High-level shape of the system — components and how they interact.
 
