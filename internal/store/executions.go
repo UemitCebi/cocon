@@ -60,6 +60,18 @@ type StartParams struct {
 	// DedupKey deduplicates webhook deliveries per trigger node: a key seen
 	// before returns *DuplicateError and starts nothing.
 	DedupKey string
+	// Depth is the sub-workflow nesting depth (0 for top-level executions).
+	Depth int
+	// Parent is set for a child execution whose parent run waits for it.
+	Parent *Parent
+}
+
+// Parent links a child execution to the Execute Sub-Workflow run that
+// waits for it (ADR 0024).
+type Parent struct {
+	ExecutionID uuid.UUID
+	RunID       uuid.UUID
+	Index       int // position among the run's children
 }
 
 // StartExecution creates the execution with its succeeded trigger run and
@@ -95,10 +107,16 @@ func startExecution(ctx context.Context, q *sqlcgen.Queries, p StartParams, plan
 			return &DuplicateError{ExecutionID: first}
 		}
 	}
-	if err := q.InsertExecution(ctx, sqlcgen.InsertExecutionParams{
+	ins := sqlcgen.InsertExecutionParams{
 		ID: p.ExecutionID, TenantID: p.TenantID, WorkflowID: p.WorkflowID,
 		VersionID: p.VersionID, Mode: p.Mode, Vars: p.Vars, Traceparent: optText(p.Traceparent), ResumeToken: optText(ResumeToken()),
-	}); err != nil {
+		Depth: int32(p.Depth), //nolint:gosec // capped by the engine
+	}
+	if p.Parent != nil {
+		ins.ParentExecutionID, ins.ParentRunID = pgUUID(p.Parent.ExecutionID), pgUUID(p.Parent.RunID)
+		ins.ChildIndex = pgtype.Int4{Int32: int32(p.Parent.Index), Valid: true} //nolint:gosec // at most MaxChildren
+	}
+	if err := q.InsertExecution(ctx, ins); err != nil {
 		return fmt.Errorf("store: insert execution: %w", err)
 	}
 	runID := uuid.Must(uuid.NewV7())
@@ -174,6 +192,9 @@ type Result struct {
 	Response *Response
 	// Wait suspends the run instead of completing it; Outputs are ignored.
 	Wait *Wait
+	// Children are sub-workflow executions started in the same transaction
+	// (ADR 0024): a crash can neither lose nor duplicate them.
+	Children []StartParams
 }
 
 // Wait is a suspension of a node run (ADR 0023).
@@ -197,8 +218,16 @@ func (s *Store) CompleteNodeRun(ctx context.Context, c Claim, r Result, plan Pla
 	if err := checkOutputs(r.Outputs); err != nil {
 		return err
 	}
+	if r.Failed || r.Cancelled {
+		r.Children = nil
+	}
+	for _, p := range r.Children {
+		if err := checkOutputs([]Output{p.TriggerOutput}); err != nil {
+			return err
+		}
+	}
 	if r.Wait != nil && !r.Cancelled && !r.Failed {
-		return s.suspend(ctx, c, *r.Wait, r.Metrics, plan)
+		return s.suspend(ctx, c, *r.Wait, r.Children, r.Metrics, plan)
 	}
 	status := planner.StatusSucceeded
 	switch {
@@ -222,6 +251,9 @@ func (s *Store) CompleteNodeRun(ctx context.Context, c Claim, r Result, plan Pla
 			return ErrLeaseLost
 		}
 		if err := insertOutputs(ctx, q, c.TenantID, c.NodeRunID, r.Outputs); err != nil {
+			return err
+		}
+		if err := startChildren(ctx, q, r.Children, plan); err != nil {
 			return err
 		}
 		if r.Response != nil {
@@ -416,6 +448,9 @@ func applyActions(ctx context.Context, q *sqlcgen.Queries, exec ExecutionRef, ac
 			if err := q.FinishExecution(ctx, sqlcgen.FinishExecutionParams{ID: exec.ID, Status: string(a.Status), Error: errJSON}); err != nil {
 				return fmt.Errorf("store: finish execution: %w", err)
 			}
+			if err := wakeParent(ctx, q, exec.ID); err != nil {
+				return err
+			}
 			if a.Status == planner.ExecutionFailed {
 				if err := q.QueueErrorTrigger(ctx, exec.ID); err != nil {
 					return fmt.Errorf("store: queue error trigger: %w", err)
@@ -572,7 +607,7 @@ func optText(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != "
 
 // suspend puts a running node run into status waiting and replans, which
 // marks the execution waiting when nothing else runs.
-func (s *Store) suspend(ctx context.Context, c Claim, w Wait, m *RunMetrics, plan PlanFunc) error {
+func (s *Store) suspend(ctx context.Context, c Claim, w Wait, children []StartParams, m *RunMetrics, plan PlanFunc) error {
 	until := pgtype.Timestamptz{Time: w.Until, Valid: !w.Until.IsZero()} // NULL: no time (9999-12-31)
 	return s.InTenant(ctx, c.TenantID, func(q *sqlcgen.Queries) error {
 		if _, err := q.LockExecution(ctx, c.ExecutionID); err != nil {
@@ -586,6 +621,33 @@ func (s *Store) suspend(ctx context.Context, c Claim, w Wait, m *RunMetrics, pla
 		if n == 0 {
 			return ErrLeaseLost
 		}
+		if err := startChildren(ctx, q, children, plan); err != nil {
+			return err
+		}
 		return replan(ctx, q, c.ExecutionID, plan)
 	})
+}
+
+// startChildren starts sub-workflow executions inside the parent run's
+// transaction. The children are new rows, so no second execution lock is
+// waited for.
+func startChildren(ctx context.Context, q *sqlcgen.Queries, children []StartParams, plan PlanFunc) error {
+	for _, p := range children {
+		if err := startExecution(ctx, q, p, plan); err != nil {
+			return fmt.Errorf("store: start child execution: %w", err)
+		}
+	}
+	if len(children) == 0 || children[0].Parent == nil {
+		return nil
+	}
+	// A child that finished while starting woke the parent before its later
+	// siblings existed: decide again now that all of them do.
+	run := children[0].Parent.RunID
+	if err := q.UnwakeRun(ctx, run); err != nil {
+		return fmt.Errorf("store: reset parent run: %w", err)
+	}
+	if _, err := q.WakeParentRun(ctx, run); err != nil {
+		return fmt.Errorf("store: wake parent run: %w", err)
+	}
+	return nil
 }

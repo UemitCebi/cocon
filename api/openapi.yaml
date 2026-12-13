@@ -1311,6 +1311,7 @@ components:
         mode: { type: string, enum: [manual, retry, webhook, schedule, subworkflow, error] }
         status: { type: string, enum: [running, waiting, succeeded, failed, cancelled], description: "waiting: only suspended node runs are left (ADR 0023)" }
         retryOf: { type: string, format: uuid }
+        parentExecutionId: { type: string, format: uuid, description: "set for sub-workflow executions whose parent waits for them (ADR 0024)" }
         error: { type: object }
         createdAt: { type: string, format: date-time }
         finishedAt: { type: string, format: date-time }

@@ -62,6 +62,10 @@ type Execution struct {
 	FinishedAt        pgtype.Timestamptz `json:"finished_at"`
 	Traceparent       pgtype.Text        `json:"traceparent"`
 	ResumeToken       pgtype.Text        `json:"resume_token"`
+	ParentExecutionID pgtype.UUID        `json:"parent_execution_id"`
+	ParentRunID       pgtype.UUID        `json:"parent_run_id"`
+	ChildIndex        pgtype.Int4        `json:"child_index"`
+	Depth             int32              `json:"depth"`
 }
 
 type ExecutionResponse struct {

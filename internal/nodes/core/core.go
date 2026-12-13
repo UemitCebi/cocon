@@ -13,7 +13,7 @@ import (
 
 // All returns every core node type.
 func All() []sdk.Node {
-	return []sdk.Node{ManualTrigger{}, ScheduleTrigger{}, ErrorTrigger{}, NoOp{}, Set{}, Merge{}, Loop{}, SplitOut{}, Aggregate{}, StopAndError{}, Wait{}, Approval{}, If{}, Filter{}, Switch{}}
+	return []sdk.Node{ManualTrigger{}, ScheduleTrigger{}, ErrorTrigger{}, WorkflowTrigger{}, ExecuteWorkflow{}, NoOp{}, Set{}, Merge{}, Loop{}, SplitOut{}, Aggregate{}, StopAndError{}, Wait{}, Approval{}, If{}, Filter{}, Switch{}}
 }
 
 var (

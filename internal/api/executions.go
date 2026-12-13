@@ -18,16 +18,19 @@ import (
 
 // Execution is an execution with its node runs.
 type Execution struct {
-	ID         uuid.UUID              `json:"id"`
-	WorkflowID uuid.UUID              `json:"workflowId"`
-	VersionID  string                 `json:"versionId"`
-	Mode       string                 `json:"mode"`
-	Status     string                 `json:"status"`
-	RetryOf    *uuid.UUID             `json:"retryOf,omitempty"`
-	Error      json.RawMessage        `json:"error,omitempty"`
-	CreatedAt  time.Time              `json:"createdAt"`
-	FinishedAt *time.Time             `json:"finishedAt,omitempty"`
-	NodeRuns   []store.NodeRunSummary `json:"nodeRuns,omitempty"`
+	ID         uuid.UUID  `json:"id"`
+	WorkflowID uuid.UUID  `json:"workflowId"`
+	VersionID  string     `json:"versionId"`
+	Mode       string     `json:"mode"`
+	Status     string     `json:"status"`
+	RetryOf    *uuid.UUID `json:"retryOf,omitempty"`
+	// ParentExecutionID is the execution whose Execute Sub-Workflow node
+	// waits for this one (ADR 0024).
+	ParentExecutionID *uuid.UUID             `json:"parentExecutionId,omitempty"`
+	Error             json.RawMessage        `json:"error,omitempty"`
+	CreatedAt         time.Time              `json:"createdAt"`
+	FinishedAt        *time.Time             `json:"finishedAt,omitempty"`
+	NodeRuns          []store.NodeRunSummary `json:"nodeRuns,omitempty"`
 	// ErrorWorkflow is set on failed executions whose workflow names an
 	// error workflow (detail only).
 	ErrorWorkflow *ErrorWorkflowRun `json:"errorWorkflow,omitempty"`
@@ -81,6 +84,10 @@ func toExecution(e sqlcgen.Execution) Execution {
 	}
 	if e.FinishedAt.Valid {
 		out.FinishedAt = &e.FinishedAt.Time
+	}
+	if e.ParentExecutionID.Valid {
+		id := uuid.UUID(e.ParentExecutionID.Bytes)
+		out.ParentExecutionID = &id
 	}
 	return out
 }

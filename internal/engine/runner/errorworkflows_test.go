@@ -25,35 +25,13 @@ func TestErrorWorkflows(t *testing.T) {
 	sched := runner.NewScheduler(e.engine, time.Second, e.log)
 	e.engine.SetPublicURL("https://flows.example.com")
 
-	// publish creates a workflow and publishes the definition def builds
-	// from its ID (so it can name itself).
-	publish := func(def func(self uuid.UUID) string) (uuid.UUID, string) {
-		t.Helper()
-		d0, err := workflow.Parse([]byte(def(uuid.Nil)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		w, err := st.CreateWorkflowDraft(ctx, e.tenant, e.project, d0, uuid.Nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		d, err := workflow.Parse([]byte(def(w.ID)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		v, _, err := st.Publish(ctx, e.tenant, w.ID, 1, d, "", uuid.Nil, trig.Set{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return w.ID, v
-	}
 	withSettings := func(def, settings string) string {
 		return strings.Replace(def, `"settings":{}`, `"settings":`+settings, 1)
 	}
 	errTrigger := `{"id":"et","name":"et","type":"core.errorTrigger@1","settings":{}}`
 	// The error workflow fails itself and names itself as error workflow:
 	// error runs must not trigger again.
-	handler, hv := publish(func(self uuid.UUID) string {
+	handler, hv := e.publish(func(self uuid.UUID) string {
 		return withSettings(wf(errTrigger+","+node("copy", "core.set@1", `{"fields":{"failed":"{{ json.execution.id }}"}}`, "")+","+
 			node("boom", "test.fail@1", "", ""),
 			conn("et", "main", "copy", "main")+","+conn("copy", "main", "boom", "main")), `{"errorWorkflow":"`+self.String()+`"}`)
@@ -63,7 +41,7 @@ func TestErrorWorkflows(t *testing.T) {
 		return withSettings(wf(trigger+","+node("bad", "test.fail@1", "", ""), conn("t", "main", "bad", "main")),
 			`{"errorWorkflow":"`+target.String()+`"}`)
 	}
-	src, sv := publish(func(uuid.UUID) string { return failingDef(handler) })
+	src, sv := e.publish(func(uuid.UUID) string { return failingDef(handler) })
 	failed := e.start(src, sv, `{}`)
 	if ex := e.wait(failed); ex.Status != "failed" {
 		t.Fatalf("source: %s", ex.Status)
@@ -128,7 +106,7 @@ func TestErrorWorkflows(t *testing.T) {
 	if err := st.CreateWorkflow(ctx, e.tenant, e.project, unpublished, "draft only"); err != nil {
 		t.Fatal(err)
 	}
-	noTrigger, _ := publish(func(uuid.UUID) string { return wf(trigger, "") })
+	noTrigger, _ := e.publish(func(uuid.UUID) string { return wf(trigger, "") })
 	for name, target := range map[string]uuid.UUID{"not found": uuid.Must(uuid.NewV7()), "not published": unpublished,
 		"in another project": other, "no error trigger": noTrigger} {
 		w, v := e.deploy(failingDef(target))
@@ -161,4 +139,28 @@ func waitStatus(t *testing.T, st *store.Store, tenant, id uuid.UUID, status stri
 		}
 	}
 	t.Fatalf("execution %s did not become %s", id, status)
+}
+
+// publish creates a workflow in the env's project and publishes the
+// definition def builds from the workflow's ID (so it can name itself).
+func (e *env) publish(def func(self uuid.UUID) string) (uuid.UUID, string) {
+	e.t.Helper()
+	ctx := context.Background()
+	d0, err := workflow.Parse([]byte(def(uuid.Nil)))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	w, err := e.st.CreateWorkflowDraft(ctx, e.tenant, e.project, d0, uuid.Nil)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	d, err := workflow.Parse([]byte(def(w.ID)))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	v, _, err := e.st.Publish(ctx, e.tenant, w.ID, 1, d, "", uuid.Nil, trig.Set{})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return w.ID, v
 }

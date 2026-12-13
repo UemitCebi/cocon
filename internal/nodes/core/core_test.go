@@ -255,3 +255,13 @@ func TestErrorsClassification(t *testing.T) {
 		t.Error("classification wrong")
 	}
 }
+
+// TestExecuteWorkflowNeedsRunner: outside the cocon runner the node fails
+// clearly instead of silently doing nothing.
+func TestExecuteWorkflowNeedsRunner(t *testing.T) {
+	in := &sdktest.Input{Ports: map[string][]sdk.Item{"main": sdktest.Items(obj{"a": 1.0})},
+		Params: map[string]any{"workflowId": "0193b0c4-1c2d-7e3f-8a9b-0c1d2e3f4a5b"}}
+	if _, err := sdktest.Run(context.Background(), core.ExecuteWorkflow{}, in); !errors.Is(err, sdk.ErrUnsupported) {
+		t.Errorf("err = %v", err)
+	}
+}
