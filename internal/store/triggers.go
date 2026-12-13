@@ -193,11 +193,14 @@ func (s *Store) WebhookOutcome(ctx context.Context, tenantID, executionID uuid.U
 func (s *Store) LastMainOutput(ctx context.Context, tenantID, executionID uuid.UUID) (json.RawMessage, error) {
 	var items json.RawMessage
 	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
-		var err error
-		items, err = q.LastMainOutput(ctx, executionID)
+		o, err := q.LastMainOutput(ctx, executionID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
+		if err != nil {
+			return err
+		}
+		items, err = s.outputItems(tenantID, o.Items, o.ItemsBlob)
 		return err
 	})
 	return items, err

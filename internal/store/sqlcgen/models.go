@@ -122,13 +122,14 @@ type NodeRun struct {
 }
 
 type NodeRunOutput struct {
-	NodeRunID uuid.UUID `json:"node_run_id"`
-	Port      string    `json:"port"`
-	TenantID  uuid.UUID `json:"tenant_id"`
-	ItemCount int32     `json:"item_count"`
-	SizeBytes int32     `json:"size_bytes"`
-	Items     []byte    `json:"items"`
-	Schema    []byte    `json:"schema"`
+	NodeRunID uuid.UUID   `json:"node_run_id"`
+	Port      string      `json:"port"`
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	ItemCount int32       `json:"item_count"`
+	SizeBytes int32       `json:"size_bytes"`
+	Items     []byte      `json:"items"`
+	Schema    []byte      `json:"schema"`
+	ItemsBlob pgtype.Text `json:"items_blob"`
 }
 
 type Project struct {

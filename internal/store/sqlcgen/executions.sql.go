@@ -309,7 +309,7 @@ func (q *Queries) GetNodeRunByKey(ctx context.Context, arg GetNodeRunByKeyParams
 }
 
 const getNodeRunOutput = `-- name: GetNodeRunOutput :one
-SELECT o.node_run_id, o.port, o.tenant_id, o.item_count, o.size_bytes, o.items, o.schema FROM node_runs nr
+SELECT o.node_run_id, o.port, o.tenant_id, o.item_count, o.size_bytes, o.items, o.schema, o.items_blob FROM node_runs nr
 JOIN node_run_outputs o ON (o.node_run_id = nr.id OR o.node_run_id = nr.output_source)
 WHERE nr.execution_id = $1 AND nr.node_id = $2 AND nr.scope = $3 AND o.port = $4
 `
@@ -338,6 +338,7 @@ func (q *Queries) GetNodeRunOutput(ctx context.Context, arg GetNodeRunOutputPara
 		&i.SizeBytes,
 		&i.Items,
 		&i.Schema,
+		&i.ItemsBlob,
 	)
 	return i, err
 }
@@ -446,18 +447,19 @@ func (q *Queries) InsertNodeRun(ctx context.Context, arg InsertNodeRunParams) er
 }
 
 const insertNodeRunOutput = `-- name: InsertNodeRunOutput :exec
-INSERT INTO node_run_outputs (node_run_id, port, tenant_id, item_count, size_bytes, items, schema)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO node_run_outputs (node_run_id, port, tenant_id, item_count, size_bytes, items, schema, items_blob)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertNodeRunOutputParams struct {
-	NodeRunID uuid.UUID `json:"node_run_id"`
-	Port      string    `json:"port"`
-	TenantID  uuid.UUID `json:"tenant_id"`
-	ItemCount int32     `json:"item_count"`
-	SizeBytes int32     `json:"size_bytes"`
-	Items     []byte    `json:"items"`
-	Schema    []byte    `json:"schema"`
+	NodeRunID uuid.UUID   `json:"node_run_id"`
+	Port      string      `json:"port"`
+	TenantID  uuid.UUID   `json:"tenant_id"`
+	ItemCount int32       `json:"item_count"`
+	SizeBytes int32       `json:"size_bytes"`
+	Items     []byte      `json:"items"`
+	Schema    []byte      `json:"schema"`
+	ItemsBlob pgtype.Text `json:"items_blob"`
 }
 
 func (q *Queries) InsertNodeRunOutput(ctx context.Context, arg InsertNodeRunOutputParams) error {
@@ -469,6 +471,7 @@ func (q *Queries) InsertNodeRunOutput(ctx context.Context, arg InsertNodeRunOutp
 		arg.SizeBytes,
 		arg.Items,
 		arg.Schema,
+		arg.ItemsBlob,
 	)
 	return err
 }

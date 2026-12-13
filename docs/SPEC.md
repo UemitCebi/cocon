@@ -140,7 +140,7 @@ Slice 2 is split into three parts, each finished by its own Definition of Done.
 - [x] A crash between starting children and suspending the parent neither loses nor duplicates children; cancelling the parent cancels its children. *`TestSubWorkflowChildrenAtomic`, `TestSubWorkflows/cancel`.*
 - [x] `saveData: errorsOnly` and `none` drop item payloads after the grace period, keeping statuses and errors; tenant retention prunes payloads and deletes old executions in batches. *`TestRetention` (`internal/engine/runner`), `TestRetentionAPI` (`internal/api`).*
 - [x] Nodes can store and read binary data; items carry references only; another tenant's blob reference is refused; unreferenced blobs are collected. *`TestBinaryData` (`internal/engine/runner`), `TestFS` (`internal/blob`), `TestBinary` (`internal/nodes/httpnode`), `TestBinaryAPI` (`internal/api`).*
-- [ ] Outputs above the offload threshold are stored as blobs and read back transparently; HTTP Request can return binary, the webhook trigger accepts binary bodies, and blobs can be downloaded through the API.
+- [x] Outputs above the offload threshold are stored as blobs and read back transparently; HTTP Request can return binary, the webhook trigger accepts binary bodies, and blobs can be downloaded through the API. *`TestOutputOffload`, `TestBinaryData` (`internal/engine/runner`), `TestBinary` (`internal/nodes/httpnode`), `TestBinaryAPI` (`internal/api`).*
 
 
 ---

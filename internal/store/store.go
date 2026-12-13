@@ -20,6 +20,8 @@ import (
 type Store struct {
 	pool  *pgxpool.Pool
 	blobs *blob.FS // nil: binary data disabled
+	// offloadAbove: outputs larger than this are stored as blobs (0: never).
+	offloadAbove int
 }
 
 // Option configures Open.

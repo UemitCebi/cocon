@@ -98,3 +98,21 @@ func TestWebhookSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestBlobSettings(t *testing.T) {
+	cfg, err := Load(env(map[string]string{"COCON_DATABASE_URL": "postgres://app@db/cocon"}))
+	if err != nil || cfg.BlobDir != "" || cfg.BlobMaxSize != 256<<20 || cfg.OffloadThreshold != 1<<20 {
+		t.Fatalf("defaults: %+v %v", cfg, err)
+	}
+	cfg, err = Load(env(map[string]string{"COCON_DATABASE_URL": "postgres://app@db/cocon", "COCON_BLOB_DIR": "/data/blobs",
+		"COCON_BLOB_MAX_SIZE": "2048", "COCON_OFFLOAD_THRESHOLD": "0"}))
+	if err != nil || cfg.BlobDir != "/data/blobs" || cfg.BlobMaxSize != 2048 || cfg.OffloadThreshold != 0 {
+		t.Fatalf("set: %+v %v", cfg, err)
+	}
+	_, err = Load(env(map[string]string{"COCON_DATABASE_URL": "postgres://app@db/cocon", "COCON_BLOB_MAX_SIZE": "1", "COCON_OFFLOAD_THRESHOLD": "10"}))
+	for _, want := range []string{"COCON_BLOB_MAX_SIZE", "COCON_OFFLOAD_THRESHOLD"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error %v does not mention %s", err, want)
+		}
+	}
+}

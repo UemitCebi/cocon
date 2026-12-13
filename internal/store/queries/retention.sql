@@ -1,6 +1,6 @@
 -- name: PruneOutputs :exec
-UPDATE node_run_outputs SET items = NULL
-WHERE items IS NOT NULL AND node_run_id IN (SELECT nr.id FROM node_runs nr WHERE nr.execution_id = ANY(sqlc.arg('ids')::uuid[]));
+UPDATE node_run_outputs SET items = NULL, items_blob = NULL
+WHERE (items IS NOT NULL OR items_blob IS NOT NULL) AND node_run_id IN (SELECT nr.id FROM node_runs nr WHERE nr.execution_id = ANY(sqlc.arg('ids')::uuid[]));
 
 -- name: PruneRunState :exec
 UPDATE node_runs SET state = NULL, resume = NULL
