@@ -140,6 +140,9 @@ type Execution struct {
 	ChildIndex        pgtype.Int4        `json:"child_index"`
 	Depth             int32              `json:"depth"`
 	DataPrunedAt      pgtype.Timestamptz `json:"data_pruned_at"`
+	State             []byte             `json:"state"`
+	StateVersion      int64              `json:"state_version"`
+	StateAfter        []byte             `json:"state_after"`
 }
 
 type ExecutionResponse struct {
@@ -178,6 +181,7 @@ type NodeRun struct {
 	Metrics      []byte             `json:"metrics"`
 	Resumable    bool               `json:"resumable"`
 	Resume       []byte             `json:"resume"`
+	StateWrites  []byte             `json:"state_writes"`
 }
 
 type NodeRunOutput struct {
@@ -294,6 +298,16 @@ type WorkflowPublication struct {
 	Action     string      `json:"action"`
 	ActorID    pgtype.UUID `json:"actor_id"`
 	CreatedAt  time.Time   `json:"created_at"`
+}
+
+type WorkflowState struct {
+	WorkflowID  uuid.UUID   `json:"workflow_id"`
+	TenantID    uuid.UUID   `json:"tenant_id"`
+	State       []byte      `json:"state"`
+	Version     int64       `json:"version"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+	ExecutionID pgtype.UUID `json:"execution_id"`
+	UpdatedBy   pgtype.UUID `json:"updated_by"`
 }
 
 type WorkflowVersion struct {

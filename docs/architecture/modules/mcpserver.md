@@ -28,7 +28,7 @@ Package `cocon.xebi.io/internal/mcpserver`.
 - `tools.go`: tool inputs (schemas are inferred from the structs; `omitempty` marks optional fields), the read, author and run tools, `ToolName`, and the result helpers.
 - `audit.go`: `addTool` registers every tool so that each call is one audit event (`mcp <tool>`, [ADR 0030](../../decisions/0030-audit-log.md)). The tool's in-process API calls carry the event as their parent, so the changing ones are recorded as children. If the event cannot be written, the tool answers with an error and does not run.
 - `schemas.go`, `schemas/definition.json`, `schemas/fixture.json`: the input schemas of definitions (`validate_workflow`, `deploy`, `run_tests`) and fixtures (`run_tests`). `inputSchema` puts them into the inferred tool schema at dot paths such as `workflows[].definition`. The schemas describe the formats and accept extra fields; the server still validates strictly. `TestSchemas` checks them against the golden workflows and the guide's examples.
-- `guide.md`: the authoring guide returned by `get_authoring_guide`. `TestMCP` runs its example workflow and fixture as written, so the guide cannot drift from what cocon accepts.
+- `guide.md`: the authoring guide returned by `get_authoring_guide`. `TestMCP` runs its example workflows and fixtures (VAT, and the incremental GitHub sync with state and pagination) as written, so the guide cannot drift from what cocon accepts.
 - `inproc.go`: `apiCall` (an in-process request to the API with the agent's token) and `apiError`.
 - The tests are in the api package (`internal/api/mcp_integration_test.go`, `TestMCP`), because they need the full server. They use the SDK's own client.
 
@@ -37,7 +37,7 @@ Package `cocon.xebi.io/internal/mcpserver`.
 - **Endpoint:** `POST /mcp`, Streamable HTTP, stateless: no sessions and no SSE. GET answers 405. Any API replica can serve any request. Mounted by `api.NewHandler`.
 - **Tools by capability:**
   - **All tokens with `invoke`, `diagnose` or `author`:** `get_execution`, `get_node_output`, `get_approval`.
-  - **`diagnose` or `author`:** `get_authoring_guide`, `list_approval_policies`, `list_workflows`, `get_workflow`, `list_executions`, `describe_node_types` (a summary, or full descriptions for the named types), `record_fixture`.
+  - **`diagnose` or `author`:** `get_authoring_guide`, `list_approval_policies`, `list_workflows`, `get_workflow`, `list_executions`, `get_workflow_state`, `describe_node_types` (a summary, or full descriptions for the named types), `record_fixture`.
   - **`author`:** `export_workflows`, `validate_workflow` (a dry-run deploy of one workflow; the plan with issues is the answer), `deploy` (drafts by key, optional `dryRun`; it has no publish parameter), `request_publish` (needs a publish approval policy), `run_tests`.
   - **`invoke`:** `run_workflow` (by key or ID, resolved at call time) and one `run_<key>` tool per published workflow the token may invoke. `/` becomes `_` (keys contain no `_`, so names stay unique); workflows without a key get `run_<id>`.
 - **`run_<key>`:**

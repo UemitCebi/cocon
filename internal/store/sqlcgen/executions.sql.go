@@ -55,19 +55,20 @@ func (q *Queries) ChildExecutions(ctx context.Context, parentRunID pgtype.UUID) 
 
 const completeNodeRun = `-- name: CompleteNodeRun :execrows
 UPDATE node_runs
-SET status = $3, loop_done = $4, state = $5, error = $6, metrics = $7, finished_at = clock_timestamp(),
+SET status = $3, loop_done = $4, state = $5, error = $6, metrics = $7, state_writes = $8, finished_at = clock_timestamp(),
     lease_token = NULL, lease_until = NULL
 WHERE id = $1 AND lease_token = $2 AND status = 'running'
 `
 
 type CompleteNodeRunParams struct {
-	ID         uuid.UUID   `json:"id"`
-	LeaseToken pgtype.UUID `json:"lease_token"`
-	Status     string      `json:"status"`
-	LoopDone   bool        `json:"loop_done"`
-	State      []byte      `json:"state"`
-	Error      []byte      `json:"error"`
-	Metrics    []byte      `json:"metrics"`
+	ID          uuid.UUID   `json:"id"`
+	LeaseToken  pgtype.UUID `json:"lease_token"`
+	Status      string      `json:"status"`
+	LoopDone    bool        `json:"loop_done"`
+	State       []byte      `json:"state"`
+	Error       []byte      `json:"error"`
+	Metrics     []byte      `json:"metrics"`
+	StateWrites []byte      `json:"state_writes"`
 }
 
 // Fenced: only the worker holding the current lease may complete the run.
@@ -80,6 +81,7 @@ func (q *Queries) CompleteNodeRun(ctx context.Context, arg CompleteNodeRunParams
 		arg.State,
 		arg.Error,
 		arg.Metrics,
+		arg.StateWrites,
 	)
 	if err != nil {
 		return 0, err
@@ -89,9 +91,10 @@ func (q *Queries) CompleteNodeRun(ctx context.Context, arg CompleteNodeRunParams
 
 const copyNodeRuns = `-- name: CopyNodeRuns :execrows
 INSERT INTO node_runs (id, tenant_id, execution_id, node_id, scope, iteration, status, idempotent, loop_done,
-                       attempt, inputs, state, output_source, metrics, created_at, started_at, finished_at)
+                       attempt, inputs, state, output_source, metrics, created_at, started_at, finished_at, state_writes)
 SELECT gen_random_uuid(), nr.tenant_id, $1, nr.node_id, nr.scope, nr.iteration, nr.status, nr.idempotent,
-       nr.loop_done, nr.attempt, nr.inputs, nr.state, coalesce(nr.output_source, nr.id), nr.metrics, nr.created_at, nr.started_at, nr.finished_at
+       nr.loop_done, nr.attempt, nr.inputs, nr.state, coalesce(nr.output_source, nr.id), nr.metrics, nr.created_at, nr.started_at, nr.finished_at,
+       nr.state_writes
 FROM node_runs nr
 WHERE nr.execution_id = $2
   AND nr.status IN ('succeeded', 'skipped')
@@ -196,7 +199,7 @@ func (q *Queries) FinishExecution(ctx context.Context, arg FinishExecutionParams
 }
 
 const getExecution = `-- name: GetExecution :one
-SELECT id, tenant_id, workflow_id, version_id, mode, status, retry_of, vars, error, cancel_requested_at, created_at, finished_at, traceparent, resume_token, parent_execution_id, parent_run_id, child_index, depth, data_pruned_at FROM executions WHERE id = $1
+SELECT id, tenant_id, workflow_id, version_id, mode, status, retry_of, vars, error, cancel_requested_at, created_at, finished_at, traceparent, resume_token, parent_execution_id, parent_run_id, child_index, depth, data_pruned_at, state, state_version, state_after FROM executions WHERE id = $1
 `
 
 func (q *Queries) GetExecution(ctx context.Context, id uuid.UUID) (Execution, error) {
@@ -222,12 +225,15 @@ func (q *Queries) GetExecution(ctx context.Context, id uuid.UUID) (Execution, er
 		&i.ChildIndex,
 		&i.Depth,
 		&i.DataPrunedAt,
+		&i.State,
+		&i.StateVersion,
+		&i.StateAfter,
 	)
 	return i, err
 }
 
 const getNodeRun = `-- name: GetNodeRun :one
-SELECT id, tenant_id, execution_id, node_id, scope, iteration, status, idempotent, loop_done, attempt, crash_attempt, available_at, lease_token, lease_until, worker_id, inputs, state, output_source, error, attempts_log, created_at, started_at, finished_at, metrics, resumable, resume FROM node_runs WHERE id = $1
+SELECT id, tenant_id, execution_id, node_id, scope, iteration, status, idempotent, loop_done, attempt, crash_attempt, available_at, lease_token, lease_until, worker_id, inputs, state, output_source, error, attempts_log, created_at, started_at, finished_at, metrics, resumable, resume, state_writes FROM node_runs WHERE id = $1
 `
 
 func (q *Queries) GetNodeRun(ctx context.Context, id uuid.UUID) (NodeRun, error) {
@@ -260,12 +266,13 @@ func (q *Queries) GetNodeRun(ctx context.Context, id uuid.UUID) (NodeRun, error)
 		&i.Metrics,
 		&i.Resumable,
 		&i.Resume,
+		&i.StateWrites,
 	)
 	return i, err
 }
 
 const getNodeRunByKey = `-- name: GetNodeRunByKey :one
-SELECT id, tenant_id, execution_id, node_id, scope, iteration, status, idempotent, loop_done, attempt, crash_attempt, available_at, lease_token, lease_until, worker_id, inputs, state, output_source, error, attempts_log, created_at, started_at, finished_at, metrics, resumable, resume FROM node_runs WHERE execution_id = $1 AND node_id = $2 AND scope = $3
+SELECT id, tenant_id, execution_id, node_id, scope, iteration, status, idempotent, loop_done, attempt, crash_attempt, available_at, lease_token, lease_until, worker_id, inputs, state, output_source, error, attempts_log, created_at, started_at, finished_at, metrics, resumable, resume, state_writes FROM node_runs WHERE execution_id = $1 AND node_id = $2 AND scope = $3
 `
 
 type GetNodeRunByKeyParams struct {
@@ -304,6 +311,7 @@ func (q *Queries) GetNodeRunByKey(ctx context.Context, arg GetNodeRunByKeyParams
 		&i.Metrics,
 		&i.Resumable,
 		&i.Resume,
+		&i.StateWrites,
 	)
 	return i, err
 }
@@ -372,9 +380,10 @@ func (q *Queries) GetWorkflowVersion(ctx context.Context, arg GetWorkflowVersion
 
 const insertExecution = `-- name: InsertExecution :exec
 INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, traceparent, resume_token,
-    parent_execution_id, parent_run_id, child_index, depth)
+    parent_execution_id, parent_run_id, child_index, depth, state, state_version)
 VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8,
-    $9, $10, $11, $12)
+    $9, $10, $11, $12,
+    $13, $14)
 `
 
 type InsertExecutionParams struct {
@@ -390,6 +399,8 @@ type InsertExecutionParams struct {
 	ParentRunID       pgtype.UUID `json:"parent_run_id"`
 	ChildIndex        pgtype.Int4 `json:"child_index"`
 	Depth             int32       `json:"depth"`
+	State             []byte      `json:"state"`
+	StateVersion      int64       `json:"state_version"`
 }
 
 func (q *Queries) InsertExecution(ctx context.Context, arg InsertExecutionParams) error {
@@ -406,6 +417,8 @@ func (q *Queries) InsertExecution(ctx context.Context, arg InsertExecutionParams
 		arg.ParentRunID,
 		arg.ChildIndex,
 		arg.Depth,
+		arg.State,
+		arg.StateVersion,
 	)
 	return err
 }
@@ -477,19 +490,22 @@ func (q *Queries) InsertNodeRunOutput(ctx context.Context, arg InsertNodeRunOutp
 }
 
 const insertRetryExecution = `-- name: InsertRetryExecution :exec
-INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, retry_of, traceparent, resume_token)
-VALUES ($1, $2, $3, $4, 'retry', 'running', $5, $6, $7, $8)
+INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, retry_of, traceparent, resume_token,
+    state, state_version)
+VALUES ($1, $2, $3, $4, 'retry', 'running', $5, $6, $7, $8, $9, $10)
 `
 
 type InsertRetryExecutionParams struct {
-	ID          uuid.UUID   `json:"id"`
-	TenantID    uuid.UUID   `json:"tenant_id"`
-	WorkflowID  uuid.UUID   `json:"workflow_id"`
-	VersionID   string      `json:"version_id"`
-	Vars        []byte      `json:"vars"`
-	RetryOf     pgtype.UUID `json:"retry_of"`
-	Traceparent pgtype.Text `json:"traceparent"`
-	ResumeToken pgtype.Text `json:"resume_token"`
+	ID           uuid.UUID   `json:"id"`
+	TenantID     uuid.UUID   `json:"tenant_id"`
+	WorkflowID   uuid.UUID   `json:"workflow_id"`
+	VersionID    string      `json:"version_id"`
+	Vars         []byte      `json:"vars"`
+	RetryOf      pgtype.UUID `json:"retry_of"`
+	Traceparent  pgtype.Text `json:"traceparent"`
+	ResumeToken  pgtype.Text `json:"resume_token"`
+	State        []byte      `json:"state"`
+	StateVersion int64       `json:"state_version"`
 }
 
 func (q *Queries) InsertRetryExecution(ctx context.Context, arg InsertRetryExecutionParams) error {
@@ -502,6 +518,8 @@ func (q *Queries) InsertRetryExecution(ctx context.Context, arg InsertRetryExecu
 		arg.RetryOf,
 		arg.Traceparent,
 		arg.ResumeToken,
+		arg.State,
+		arg.StateVersion,
 	)
 	return err
 }

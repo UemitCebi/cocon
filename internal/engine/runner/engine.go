@@ -117,7 +117,8 @@ type StartRequest struct {
 	DedupKey string
 	// Items, if set, are the trigger items instead of Input; they may
 	// reference binary data of the tenant.
-	Items []sdk.Item
+	Items []sdk.Item // State is the workflow state snapshot of a test execution (ADR 0032).
+	State json.RawMessage
 }
 
 // ErrInvalidInput reports an unusable trigger payload.
@@ -175,7 +176,7 @@ func (e *Engine) startParams(ctx context.Context, r StartRequest) (store.StartPa
 	p := store.StartParams{
 		ExecutionID: r.ExecutionID, TenantID: r.TenantID, WorkflowID: r.WorkflowID, VersionID: r.VersionID, Mode: r.Mode, Vars: vars,
 		TriggerNodeID: trigger.ID, TriggerOutput: store.Output{Port: workflow.PortMain, Items: items, Count: count, Schema: inferSchema(items)},
-		Traceparent: tracing.Traceparent(ctx), DedupKey: r.DedupKey,
+		Traceparent: tracing.Traceparent(ctx), DedupKey: r.DedupKey, State: r.State,
 	}
 	if err := e.checkBlobs(ctx, &p, blobIDs(r.Items)); err != nil {
 		return store.StartParams{}, err

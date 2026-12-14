@@ -39,6 +39,8 @@ type Execution struct {
 	// ErrorWorkflow is set on failed executions whose workflow names an
 	// error workflow (detail only).
 	ErrorWorkflow *ErrorWorkflowRun `json:"errorWorkflow,omitempty"`
+	// StateAfter is the workflow state this execution saved (ADR 0032).
+	StateAfter json.RawMessage `json:"stateAfter,omitempty"`
 }
 
 // ErrorWorkflowRun says whether a failed execution's error workflow was started.
@@ -90,7 +92,7 @@ func (h *handlers) executionFor(r *http.Request, p auth.Principal, perm auth.Per
 
 func toExecution(e sqlcgen.Execution) Execution {
 	out := Execution{ID: e.ID, WorkflowID: e.WorkflowID, VersionID: e.VersionID, Mode: e.Mode, Status: e.Status,
-		Error: e.Error, CreatedAt: e.CreatedAt}
+		Error: e.Error, CreatedAt: e.CreatedAt, StateAfter: e.StateAfter}
 	if e.RetryOf.Valid {
 		id := uuid.UUID(e.RetryOf.Bytes)
 		out.RetryOf = &id

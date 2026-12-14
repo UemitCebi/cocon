@@ -15,6 +15,9 @@ type Observed struct {
 	// Error is the execution's error message, if it failed.
 	Error string
 	Nodes map[string]*ObservedNode
+	// State is the workflow state the run would save (its snapshot if it
+	// changed nothing).
+	State map[string]any
 }
 
 // ObservedNode collects all runs of a node (loops and sub-scopes run a node
@@ -84,6 +87,9 @@ func Check(e Expect, o Observed) []Failure {
 				out = append(out, Failure{Node: id, Port: port, Message: msg})
 			}
 		}
+	}
+	if e.State != nil && !subset(e.State, o.State) {
+		out = append(out, Failure{Message: fmt.Sprintf("state is %s, want %s", compact(o.State), compact(e.State))})
 	}
 	return out
 }

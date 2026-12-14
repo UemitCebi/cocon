@@ -1,7 +1,7 @@
 ---
 title: store module
 status: current
-summary: Postgres access — tenant-scoped transactions with RLS, migrations, workflows/versions, executions and the node run queue.
+summary: Postgres access — tenant-scoped transactions with RLS, migrations, workflows/versions, executions, the node run queue and workflow state.
 related_code:
   - internal/store
   - deploy/postgres/init
@@ -60,6 +60,7 @@ Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store
   - Both tables have forced RLS.
   - Execution mode `approval`, and audit `via` `approval`.
   - `prune_approvals(limit)` is `SECURITY DEFINER`, owned by `cocon_queue`. It marks expired requests and deletes decided ones older than the audit retention.
+- `state.go`: workflow state ([ADR 0032](../../decisions/0032-sync-primitives.md)). `startExecution` and `RetryExecution` store the snapshot (`executions.state`, `state_version`; test executions take `StartParams.State`); `CompleteNodeRun` stores `Result.StateWrites`; on `planner.Finish` with success `commitState` merges the succeeded runs' writes in finish order onto the snapshot and saves it by compare-and-set on the version (insert for version 0). No match: the execution finishes `failed` with `state_conflict`; over the limits `state_too_large`; test executions only record the result. The saved state is recorded as `executions.state_after`. `WorkflowState`, `PutWorkflowState` (a person; `IsStateInvalid`). Migration `00024_workflow_state.sql` (table `workflow_state` with forced RLS, the execution and node run columns); `CopyNodeRuns` copies `state_writes` for retries.
 - `approvals.go`: policies, approvals (`DecideApproval` locks the pending row and returns it with its request), `PruneApprovals`, `ActiveTokenOwner` (a token's owner by ID, under the conditions of `authenticate_token`), `ProjectHasWorkflows`.
 - `audit.go`:
   - `BeginEvent` and `EndEvent` implement `audit.Recorder`. `EndEvent` fails with `ErrNotFound` when the event is already finished.

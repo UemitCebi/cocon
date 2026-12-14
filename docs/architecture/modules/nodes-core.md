@@ -1,7 +1,7 @@
 ---
 title: nodes/core module
 status: current
-summary: Built-in core nodes — manual, schedule, error and sub-workflow trigger, execute sub-workflow, wait and approval, no-op, set, merge, split out, aggregate, loop, stop and error, wait.
+summary: Built-in core nodes — manual, schedule, error and sub-workflow trigger, execute sub-workflow, wait and approval, no-op, set, merge, split out, aggregate, loop, stop and error, wait, set workflow state.
 related_code:
   - internal/nodes/core
 ---
@@ -46,6 +46,7 @@ Package `cocon.xebi.io/internal/nodes/core`.
 | `core.switch@1` | `rules` `[{output, condition}]`, `allMatching` (false) | One output per rule (names are literals) plus `fallback`; first match wins unless `allMatching`. |
 | `core.stopAndError@1` | `message` | Fails permanently. |
 | `core.wait@1` | `mode` (`duration` \| `until` \| `resume`), `seconds` (≤ 366 days), `until` (RFC 3339), `timeout` (Go duration, mode resume) | Up to `InlineWait` (5 s) in-process, longer waits suspend the run durably ([ADR 0023](../../decisions/0023-triggers-and-durable-waits.md)). Mode resume emits one item `{reason, data, by, at}` (reason `resumed` or `timeout`). |
+| `core.setState@1` | `set`, `max`, `min` (objects: state key → value, per item) | Stages workflow state changes, saved only when the execution succeeds ([ADR 0032](../../decisions/0032-sync-primitives.md), [wfstate](wfstate.md)): `set` keeps the last item's value, `max`/`min` the greatest/smallest over all items and the snapshot (unchanged values are not written); `null` removes a key; a key may appear in only one of them. Items pass through. Batch, idempotent, category transform (fixtures need not pin it). |
 | `core.approval@1` | `timeout` (Go duration; empty: forever) | Suspends until resumed; one item `{approved, comment, by, at}` on `approved` if the resume data has `approved: true`, else on `rejected`; a timeout goes to `rejected` with `timedOut: true`. |
 
 The webhook trigger and Respond to Webhook node live in [nodes/webhook](nodes-webhook.md).

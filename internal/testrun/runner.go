@@ -13,7 +13,9 @@ import (
 	"cocon.xebi.io/internal/engine/registry"
 	"cocon.xebi.io/internal/engine/runner"
 	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/wfstate"
 	"cocon.xebi.io/internal/workflow"
+	"cocon.xebi.io/pkg/sdk"
 )
 
 // Mode is the execution mode of test runs.
@@ -89,8 +91,12 @@ func (r *Runner) Run(ctx context.Context, tenantID, projectID, author uuid.UUID,
 	if err != nil {
 		return fail(err)
 	}
+	state, err := wfstate.Check(c.Fixture.State)
+	if err != nil {
+		return fail(err)
+	}
 	id, err := r.Engine.Start(ctx, runner.StartRequest{TenantID: tenantID, WorkflowID: wf, VersionID: version,
-		TriggerNodeID: c.Fixture.Trigger, Input: c.Fixture.Input, Mode: Mode})
+		TriggerNodeID: c.Fixture.Trigger, Input: c.Fixture.Input, Mode: Mode, State: state})
 	if err != nil {
 		return fail(err)
 	}
@@ -155,6 +161,13 @@ func (r *Runner) observe(ctx context.Context, tenantID, id uuid.UUID) (Observed,
 		return Observed{}, err
 	}
 	o := Observed{Status: ex.Status, Error: errorMessage(ex.Error), Nodes: map[string]*ObservedNode{}}
+	stateJSON := ex.State
+	if len(ex.StateAfter) > 0 {
+		stateJSON = ex.StateAfter
+	}
+	if err := sdk.DecodeJSON(stateJSON, &o.State); err != nil {
+		return Observed{}, fmt.Errorf("decode state: %w", err)
+	}
 	for _, run := range runs {
 		n := o.Nodes[run.NodeID]
 		if n == nil {

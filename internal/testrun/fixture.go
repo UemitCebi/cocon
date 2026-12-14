@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"io"
 	"time"
+
+	"cocon.xebi.io/internal/wfstate"
 )
 
 // Fixture is one test of a workflow (tests/<key>/<name>.json).
@@ -26,7 +28,9 @@ type Fixture struct {
 	Live []string `json:"live,omitempty"`
 	// Timeout bounds the run (Go duration, default 60s, at most 5m).
 	Timeout string `json:"timeout,omitempty"`
-	Expect  Expect `json:"expect"`
+	// State is the workflow state the run reads (ADR 0032); default empty.
+	State  map[string]any `json:"state,omitempty"`
+	Expect Expect         `json:"expect"`
 }
 
 // Expect holds the assertions.
@@ -34,6 +38,9 @@ type Expect struct {
 	// Status is the expected execution status: succeeded (default) or failed.
 	Status string                `json:"status,omitempty"`
 	Nodes  map[string]NodeExpect `json:"nodes,omitempty"`
+	// State: keys the workflow state must have after the run, as the run
+	// would save it (subset match).
+	State map[string]any `json:"state,omitempty"`
 }
 
 // NodeExpect holds the assertions on one node: ran, error, and per port
@@ -120,6 +127,9 @@ func ParseFixture(data []byte) (*Fixture, error) {
 	}
 	if _, err := f.RunTimeout(); err != nil {
 		return nil, err
+	}
+	if _, err := wfstate.Check(f.State); err != nil {
+		return nil, fmt.Errorf("fixture: state: %w", err)
 	}
 	return &f, nil
 }

@@ -246,6 +246,13 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger, s
 			Children: children, Metrics: m}, w.engine.Plan)
 	}
 	res := store.Result{LoopDone: out.loopDone, State: out.state, Metrics: m, Children: children}
+	if out.wfWrites != nil {
+		b, err := json.Marshal(out.wfWrites)
+		if err != nil {
+			return fail(sdk.Permanent(fmt.Errorf("encode state changes: %w", err)))
+		}
+		res.StateWrites = in.redact.bytes(b)
+	}
 	for _, port := range slices.Sorted(maps.Keys(out.ports)) {
 		res.BlobIDs = append(res.BlobIDs, blobIDs(out.ports[port])...)
 	}
@@ -373,6 +380,13 @@ func (w *Worker) buildInput(ctx context.Context, c store.Claim, rc store.RunCont
 		}
 	}
 	nvars, _ := expression.Normalize(vars).(map[string]any)
+	var wstate map[string]any
+	if len(rc.Execution.State) > 0 {
+		if err := sdk.DecodeJSON(rc.Execution.State, &wstate); err != nil {
+			return nil, fmt.Errorf("runner: decode workflow state: %w", err)
+		}
+	}
+	nstate, _ := expression.Normalize(wstate).(map[string]any)
 	resumeURL := w.engine.resumeURL(c.ExecutionID, rc.Execution.ResumeToken.String)
 	var resume *sdk.Resume
 	if len(rc.Run.Resume) > 0 {
@@ -385,7 +399,7 @@ func (w *Worker) buildInput(ctx context.Context, c store.Claim, rc store.RunCont
 		itemPort: firstInput(impl), paramSchema: w.engine.registry.ParamSchema(node.Type),
 		tenantID: c.TenantID, workflowID: rc.Execution.WorkflowID, creds: node.Def.Credentials,
 		slots: impl.Describe().Credentials, vault: w.engine.vault,
-		vars: nvars,
+		vars: nvars, wfState: wstate, wfStateNorm: nstate,
 		execution: map[string]any{
 			"id": c.ExecutionID.String(), "mode": rc.Execution.Mode, "startedAt": rc.Execution.CreatedAt,
 			"workflowId": rc.Execution.WorkflowID.String(), "versionId": rc.Execution.VersionID, "resumeUrl": resumeURL,
@@ -435,6 +449,8 @@ type input struct {
 	params      map[string]expression.Value
 	itemPort    string          // item indexes in Param refer to this input port
 	vars        map[string]any  // normalized execution variables
+	wfState     map[string]any  // workflow state snapshot, numbers as json.Number (wfstate.Reader)
+	wfStateNorm map[string]any  // the same, normalized for expressions
 	execution   map[string]any  // execution context for expressions
 	ctx         context.Context // the run's context (timeout, cancellation)
 	tenantID    uuid.UUID
@@ -487,7 +503,7 @@ func (in *input) Param(name string, i int) (any, bool, error) {
 		r, _ := v.Eval(expression.Env{})
 		return r, true, nil // literals from the definition are already in the value domain
 	}
-	return in.eval(name, v, expression.Env{JSON: in.item(i), Index: i, Vars: in.vars, Execution: in.execution})
+	return in.eval(name, v, expression.Env{JSON: in.item(i), Index: i, Vars: in.vars, Execution: in.execution, State: in.wfStateNorm})
 }
 
 // NodeParam evaluates an item-independent parameter: json is empty.
@@ -500,7 +516,7 @@ func (in *input) NodeParam(name string) (any, bool, error) {
 		r, _ := v.Eval(expression.Env{})
 		return r, true, nil
 	}
-	return in.eval(name, v, expression.Env{Vars: in.vars, Execution: in.execution})
+	return in.eval(name, v, expression.Env{Vars: in.vars, Execution: in.execution, State: in.wfStateNorm})
 }
 
 // eval evaluates a dynamic parameter and converts the result into the SDK
@@ -619,6 +635,9 @@ func (in *input) Execution() sdk.ExecutionInfo { return in.info }
 func (in *input) State() json.RawMessage       { return in.state }
 func (in *input) Logger() *slog.Logger         { return in.log }
 
+// WorkflowState implements wfstate.Reader.
+func (in *input) WorkflowState() map[string]any { return maps.Clone(in.wfState) }
+
 // output collects a run's results.
 type output struct {
 	mu       sync.Mutex
@@ -626,10 +645,11 @@ type output struct {
 	inputs   map[string]int // item count per input port, for lineage checks
 	state    json.RawMessage
 	loopDone bool
-	response *sdk.Response // Respond to Webhook
-	wait     *sdk.Wait     // sdk.Suspend
-	children *children     // subworkflow.Starter
-	err      error         // first invalid Emit; fails the run
+	response *sdk.Response  // Respond to Webhook
+	wait     *sdk.Wait      // sdk.Suspend
+	children *children      // subworkflow.Starter
+	wfWrites map[string]any // wfstate.Writer
+	err      error          // first invalid Emit; fails the run
 }
 
 // Emit records an item. Lineage must point at items of this run's inputs;
@@ -649,6 +669,16 @@ func (o *output) Emit(port string, it sdk.Item) {
 }
 func (o *output) SetState(s json.RawMessage) { o.mu.Lock(); o.state = s; o.mu.Unlock() }
 func (o *output) LoopDone()                  { o.mu.Lock(); o.loopDone = true; o.mu.Unlock() }
+
+// SetWorkflowState implements wfstate.Writer; later calls add to earlier ones.
+func (o *output) SetWorkflowState(writes map[string]any) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.wfWrites == nil {
+		o.wfWrites = map[string]any{}
+	}
+	maps.Copy(o.wfWrites, writes)
+}
 
 // Suspend implements sdk.Suspender; the last call counts.
 func (o *output) Suspend(w sdk.Wait) { o.mu.Lock(); o.wait = &w; o.mu.Unlock() }

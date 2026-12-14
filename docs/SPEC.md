@@ -171,6 +171,20 @@ Engineers and their agents author, test and operate workflows from repositories 
 - [x] Milestone: a coding agent builds, tests and operates workflows within scopes set by an engineer. *Shown in three Claude Code sessions over MCP against a local server (2026-12-13/14). The agent built `demo/vat2` with fixtures, deployed drafts, requested a publish under a publish policy, reported the pending approval, saw it approved, and ran the workflow with `run_workflow`. The audit log shows every step. Agents may run fixtures with `live` nodes only where they could run the workflow without a person (`TestApprovals`).*
 
 
+### 4.5 Slice 4 — glue work (MVP)
+Agents build real incremental syncs that people can review and approve in a browser ([ADR 0026](decisions/0026-positioning.md)). **MVP milestone:** a coding agent builds the reference job, a person approves it in the review view, and it runs on a schedule. The reference job syncs the issues of a public GitHub repository into Postgres every 15 minutes, fetching only what changed since the last successful run.
+- **4a Sync primitives** ([ADR 0032](decisions/0032-sync-primitives.md)): workflow state across executions (`state.<key>`, `core.setState`), saved only when an execution succeeds and by compare-and-set; HTTP Request pagination. Polling triggers are schedules plus state; deduplication waits for the first connector that needs it.
+- **4b Minimal review view:** a server-rendered page set in the binary (approvals with approve/reject, executions, audit log) on the existing login. It is a stopgap; the SvelteKit UI (D15) replaces or absorbs it in slice 5.
+- **4c Reference job:** the job above as a CI test against a fake API, and a real agent session that builds it.
+- **After the MVP (4d):** OAuth2 client credentials, SMTP, S3, the LLM node (BYOK), SFTP and the IMAP trigger. The OpenAPI-to-node generator moves to slice 5: agents write HTTP Request nodes well, so it is built only if they struggle with an API.
+
+#### Definition of Done (4)
+- [x] A workflow keeps state across executions: expressions read a snapshot, `core.setState` stages `set`/`max`/`min` changes that are saved only when the execution succeeds; a concurrent change fails the later execution (`state_conflict`); a watermark never skips data or moves back; fixtures seed and assert state and never save it; people read and reset state through the API, agents only read it. *`TestWorkflowState` (`internal/engine/runner`), `TestWorkflowStateAPI`, `TestMCP` (`internal/api`), `TestCompare`, `TestCheckAndApply` (`internal/wfstate`).*
+- [x] HTTP Request follows Link-header, next-URL, cursor, page and offset pagination and emits one item per record; credentials stay on the first host; more pages than allowed fail unless told to stop. *`TestPagination` (`internal/nodes/httpnode`).*
+- [ ] Review view: people see and decide approvals and read executions and the audit log in a browser.
+- [ ] The reference sync runs twice against a fake API: the second run fetches nothing new; a crash mid-run does not move the watermark.
+- [ ] Milestone: a coding agent builds the reference job, a person approves it in the review view, and it runs on its schedule.
+
 ---
 
 ## 5. Data Model
@@ -541,8 +555,8 @@ Re-cut after slice 2b by [ADR 0026](decisions/0026-positioning.md). The remainin
 | **1 — Pilot** ✅ | §4: engine, typed items, expressions, Code node, ~15 nodes, manual trigger, versions/draft/publish/rollback, tenants/projects/RBAC basics, credentials. |
 | **2 — Production use** ✅ | §4.3. **2a:** activation, webhook, schedule, durable Wait/approval. **2b:** error workflows, sub-workflows, retention, binary data. **2c (done part):** utility nodes, declarative nodes with Slack. |
 | **3 — Agent-ready** ✅ | Workflows as code (files, `cocon` CLI validate/plan/deploy, CI-friendly). Test fixtures and dry runs. MCP server with capability-scoped tokens (invoke, author, diagnose). Audit log (API). Approval policies. **Milestone:** a coding agent builds, tests and operates workflows within scopes set by an engineer. |
-| **4 — Glue work** | Incremental sync primitives (durable workflow state, watermarks, polling triggers, deduplication). Connectors: SMTP, S3 (also as a blob backend), SFTP, IMAP trigger; OAuth2 client credentials. LLM node (BYOK). OpenAPI-to-declarative-node generator. |
-| **5 — Review UI & crystallization** | Review and observability UI: diffs, executions, approvals, credentials, audit. OAuth2 authorization-code flow (Microsoft 365). Crystallization: traces to drafts, promotion on evidence, regression flags (§10.3). |
+| **4 — Glue work** (§4.5) | **MVP:** sync primitives (workflow state, pagination; ADR 0032), a minimal review view (approvals, executions, audit), a reference incremental sync built by an agent. **Then:** OAuth2 client credentials, SMTP, S3 (also as a blob backend), LLM node (BYOK), SFTP, IMAP trigger with deduplication. |
+| **5 — Review UI & crystallization** | OpenAPI-to-declarative-node generator (if agents need it). Review and observability UI (SvelteKit, replacing the 4b view): diffs, executions, approvals, credentials, audit. OAuth2 authorization-code flow (Microsoft 365). Crystallization: traces to drafts, promotion on evidence, regression flags (§10.3). |
 | **6 — Teams & ecosystem** | Groups, personal projects, fork/reference, SSO (OIDC), WASM plugins + registry, cocon Agent (maintain, report, RAG), NATS, chunked streaming; canvas editor and n8n importer if still wanted. |
 
 ---

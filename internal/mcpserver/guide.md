@@ -31,7 +31,7 @@ letters, digits, dashes, `/` between folders) is given next to it, not inside.
 String parameters may contain `{{ … }}` (expr-lang).
 - A parameter that is exactly one `{{ … }}` keeps the value's type: `"{{ json.net * 2 }}"` is a number. Text around it makes a string: `"Total: {{ json.net }}"`.
 - There is no `=` prefix (that is n8n). `"={{ json.net }}"` gives the string `"=…"`.
-- Variables: `json` (the current item), `item.index`, `vars`, `execution` (`id`, `mode`, `startedAt`). There is no `$json`, `$node` or `$input`.
+- Variables: `json` (the current item), `item.index`, `vars`, `execution` (`id`, `mode`, `startedAt`), `state` (the workflow state, see Incremental sync). There is no `$json`, `$node` or `$input`.
 - Operators: arithmetic, `==`, `and`/`or`/`not`, `cond ? a : b`, `a ?? default`, `in`, `contains`, `startsWith`, `endsWith`, `matches`, `x.y?.z`.
 - Functions: `round`, `floor`, `ceil`, `abs`, `min`, `max`, `sum`, `mean`, `int`, `float`, `string`, `len`, `upper`, `lower`, `trim`, `split`, `join`, `replace`, `hasPrefix`, `hasSuffix`, `indexOf`, `filter`, `map`, `all`, `any`, `count`, `first`, `last`, `keys`, `values`, `toJSON`, `fromJSON`; dates `now()`, `date(s)`, `formatDate(d, "yyyy-MM-dd")`, `dateAdd(d, 1, "day")`, `dateDiff(a, b, "day")` in the workflow's time zone. Method calls (`x.Format()`) are not allowed; there is no `Math`.
 - Numbers are floating point: `10 * 1.19` is `11.899999999999999`. Round money explicitly: `round(x * 100) / 100`.
@@ -67,6 +67,55 @@ A fixture tests one workflow: it starts it with `input` and asserts on node outp
 - Safe by default: nodes that reach other systems (HTTP, Postgres, Slack, sub-workflows, approvals) must be pinned or listed in `live`, or the fixture is refused.
 - `trigger` picks the trigger node when there are several; `timeout` (default 60s, at most 5m).
 - Test edge values: zero, decimals such as 19.99, missing fields.
+
+## Incremental sync (state and pagination)
+
+A sync remembers how far it got in the **workflow state** and fetches only what changed since.
+
+```json
+{
+  "schemaVersion": 2,
+  "name": "GitHub issues",
+  "settings": {"vars": {"repo": "golang/go"}},
+  "nodes": [
+    {"id": "every15m", "name": "Every 15 minutes", "type": "core.scheduleTrigger@1", "params": {"interval": "15m"}, "settings": {}},
+    {"id": "fetch", "name": "Changed issues", "type": "http.request@1",
+     "params": {"url": "https://api.github.com/repos/{{ vars.repo }}/issues",
+                "query": {"state": "all", "per_page": 100, "since": "{{ state.since ?? '1970-01-01T00:00:00Z' }}"},
+                "pagination": {"mode": "linkHeader"}}, "settings": {}},
+    {"id": "store", "name": "Upsert", "type": "postgres.query@1", "credentials": {"db": {"name": "warehouse"}},
+     "params": {"operation": "upsert", "table": "issues", "conflictColumns": ["id"],
+                "columns": {"id": "{{ json.id }}", "title": "{{ json.title }}", "updated_at": "{{ json.updated_at }}"}}, "settings": {}},
+    {"id": "mark", "name": "Watermark", "type": "core.setState@1", "params": {"max": {"since": "{{ json.updated_at }}"}}, "settings": {}}
+  ],
+  "connections": [
+    {"from": "every15m", "fromPort": "main", "to": "fetch", "toPort": "main"},
+    {"from": "fetch", "fromPort": "main", "to": "store", "toPort": "main"},
+    {"from": "fetch", "fromPort": "main", "to": "mark", "toPort": "main"}
+  ]
+}
+```
+
+- `state.<key>` reads the state as it was when the execution started. `core.setState@1` changes it: `set` (the last item's value), `max` / `min` (over all items and the current value: numbers, RFC 3339 times, text). `null` removes a key. Keys: letters, digits, `_`; at most 100 keys and 64 KiB.
+- Changes are saved **only when the whole execution succeeds**: if the upsert fails, the watermark stays and the next run fetches the same records again. So `mark` may sit next to `store`, as above. Upserts make repeats harmless.
+- If another execution or a person changed the state meanwhile, the execution fails with `state_conflict` and saves nothing. `get_workflow_state` shows the state; only a person can reset it.
+- `http.request@1` with `pagination` follows the pages and emits **one item per record** instead of one response item. `mode`: `linkHeader` (GitHub), `nextUrl` (`nextPath` to the next URL), `cursor` (`cursorPath`, sent as `param`), `page` or `offset` (`param`, optional `start` and `pageSize`). Records come from `itemsPath` in the body (empty: the body is the array). More pages than `maxPages` (default 100) fail the node unless `onMaxPages` is `stop`.
+- Fixtures: `state` is the state the run reads; `expect.state` checks what it would save (only the keys you list). Test runs never save state.
+
+```json
+{
+  "description": "moves the watermark to the newest change",
+  "trigger": "every15m",
+  "state": {"since": "2026-12-01T00:00:00Z"},
+  "pin": {
+    "fetch": {"main": [
+      {"id": 1, "title": "a", "updated_at": "2026-12-03T09:30:00Z"},
+      {"id": 2, "title": "b", "updated_at": "2026-12-02T08:00:00Z"}]},
+    "store": {"main": []}
+  },
+  "expect": {"state": {"since": "2026-12-03T09:30:00Z"}}
+}
+```
 
 ## Repository layout
 
