@@ -81,7 +81,7 @@ A sync remembers how far it got in the **workflow state** and fetches only what 
     {"id": "every15m", "name": "Every 15 minutes", "type": "core.scheduleTrigger@1", "params": {"interval": "15m"}, "settings": {}},
     {"id": "fetch", "name": "Changed issues", "type": "http.request@1",
      "params": {"url": "https://api.github.com/repos/{{ vars.repo }}/issues",
-                "query": {"state": "all", "per_page": 100, "since": "{{ state.since ?? '1970-01-01T00:00:00Z' }}"},
+                "query": {"state": "all", "per_page": 100, "since": "{{ state.since }}"},
                 "pagination": {"mode": "linkHeader"}}, "settings": {}},
     {"id": "store", "name": "Upsert", "type": "postgres.query@1", "credentials": {"db": {"name": "warehouse"}},
      "params": {"operation": "upsert", "table": "issues", "conflictColumns": ["id"],
@@ -96,6 +96,7 @@ A sync remembers how far it got in the **workflow state** and fetches only what 
 }
 ```
 
+- On the first run `state.since` is `null`, and a `null` query value is left out, so the first run fetches everything. Don't default it to a made-up date: GitHub, for one, returns nothing for `since=1970-01-01T00:00:00Z`.
 - `state.<key>` reads the state as it was when the execution started. `core.setState@1` changes it: `set` (the last item's value), `max` / `min` (over all items and the current value: numbers, RFC 3339 times, text). `null` removes a key. Keys: letters, digits, `_`; at most 100 keys and 64 KiB.
 - Changes are saved **only when the whole execution succeeds**: if the upsert fails, the watermark stays and the next run fetches the same records again. So `mark` may sit next to `store`, as above. Upserts make repeats harmless.
 - If another execution or a person changed the state meanwhile, the execution fails with `state_conflict` and saves nothing. `get_workflow_state` shows the state; only a person can reset it.
