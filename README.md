@@ -112,6 +112,10 @@ tenant and prints every node's output):
 go run ./cmd/cocon run examples/vat.json -i '[{"net":100},{"net":50}]' -o text
 ```
 
+[`examples/github-sync`](examples/github-sync/README.md) is the reference
+incremental sync (GitHub issues → Postgres) with its fixture, as a repository
+the `cocon` CLI can validate, test and deploy.
+
 ## Architecture
 
 ```

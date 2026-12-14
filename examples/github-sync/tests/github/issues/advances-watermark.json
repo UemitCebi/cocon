@@ -1,0 +1,16 @@
+{
+  "description": "upserts the fetched issues and moves the watermark to the newest change",
+  "trigger": "every15m",
+  "state": {"since": "2026-12-01T00:00:00Z"},
+  "pin": {
+    "fetch": {"main": [
+      {"id": 101, "number": 1, "title": "first", "state": "open", "html_url": "https://github.com/o/r/issues/1", "updated_at": "2026-12-02T08:00:00Z"},
+      {"id": 102, "number": 2, "title": "second", "state": "closed", "html_url": "https://github.com/o/r/pull/2", "pull_request": {}, "updated_at": "2026-12-03T09:30:00Z"}
+    ]},
+    "store": {"main": []}
+  },
+  "expect": {
+    "nodes": {"mark": {"main": {"count": 2}}},
+    "state": {"since": "2026-12-03T09:30:00Z"}
+  }
+}

@@ -51,7 +51,7 @@ func TestSchemas(t *testing.T) {
 		}
 	}
 	files, _ := filepath.Glob("../engine/runner/testdata/golden/*.workflow.json")
-	files = append(files, "../../examples/vat.json")
+	files = append(files, "../../examples/vat.json", "../../examples/github-sync/workflows/github/issues.json")
 	for _, f := range files {
 		var m map[string]any
 		raw, err := os.ReadFile(f)
@@ -61,6 +61,20 @@ func TestSchemas(t *testing.T) {
 		if err := defs.Validate(m); err != nil {
 			t.Errorf("%s: %v", f, err)
 		}
+	}
+	fixtureFiles, _ := filepath.Glob("../../examples/*/tests/*/*/*.json")
+	for _, f := range fixtureFiles {
+		var m map[string]any
+		raw, err := os.ReadFile(f)
+		if err != nil || json.Unmarshal(raw, &m) != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		if err := fixtures.Validate(m); err != nil {
+			t.Errorf("%s: %v", f, err)
+		}
+	}
+	if len(fixtureFiles) == 0 {
+		t.Error("no example fixtures")
 	}
 	if len(files) < 5 {
 		t.Errorf("only %d workflow files", len(files))
