@@ -23,6 +23,10 @@ curl localhost:8080/readyz
 open http://localhost:8080/ui/   # review view: log in with tenant, email and password
 ```
 
+Nodes cannot reach private networks unless allowed. To let workflows use a
+database in the compose network (for example the compose Postgres as a
+warehouse), start with `COCON_HTTP_ALLOWED_CIDRS=172.16.0.0/12 task up`.
+
 Running cocon on the host instead (faster edit loop):
 
 ```bash

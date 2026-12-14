@@ -26,6 +26,20 @@ How it stays correct:
 3. Set `vars.repo` in the workflow, and `cocon.json` to your project.
 4. `cocon validate`, `cocon test`, `cocon deploy --publish`, then activate the workflow.
 
+### Locally with `task up`
+
+The compose Postgres can serve as the warehouse. Nodes may not reach private
+networks by default, so allow the compose network for this:
+
+```bash
+COCON_HTTP_ALLOWED_CIDRS=172.16.0.0/12 task up
+docker compose exec postgres createdb -U cocon warehouse
+docker compose exec -T postgres psql -U cocon -d warehouse < schema.sql
+```
+
+The credential `warehouse` then has host `postgres`, port `5432`, database
+`warehouse`, user and password `cocon`, `sslmode` `disable` (development only).
+
 Unauthenticated GitHub requests are limited to 60 per hour. For private
 repositories or higher limits, add an `httpBearer` credential (a GitHub token)
 named `github` and reference it on the `fetch` node:

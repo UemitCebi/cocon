@@ -40,6 +40,9 @@ services:
       # generate their own (openssl rand -base64 32) and keep it secret.
       COCON_MASTER_KEY: ZGV2LW9ubHktbWFzdGVyLWtleS1kby1ub3QtdXNlISE=
       COCON_BLOB_DIR: /data/blobs       # binary data; share it between all cocon processes
+      # Internal ranges nodes may reach (empty: none). To let workflows write to
+      # a database in this compose network: COCON_HTTP_ALLOWED_CIDRS=172.16.0.0/12 task up
+      COCON_HTTP_ALLOWED_CIDRS: ${COCON_HTTP_ALLOWED_CIDRS:-}
     volumes:
       - blobs:/data/blobs
     ports:
