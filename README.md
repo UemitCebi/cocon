@@ -26,7 +26,7 @@ node.
 > declarative nodes (Slack). **Slice 3 (agent-ready) is complete**: workflows as code,
 > test fixtures, agent tokens, an MCP server, an audit log and approval
 > policies; a coding agent builds, tests and operates workflows within the
-> scopes an engineer sets. Slice 4 (glue work) is in progress: workflow state and HTTP pagination for incremental syncs are built, and a review view at `/ui/` shows approvals, executions and the audit log.
+> scopes an engineer sets. Slice 4 (glue work) has reached its MVP: an agent built an incremental GitHub → Postgres sync with workflow state and HTTP pagination, a person approved it in the review view at `/ui/`, and it runs on its schedule. Connectors (OAuth2, SMTP, S3, LLM, SFTP, IMAP) come next.
 > Nothing here is ready for production yet, and APIs and formats will change.
 
 ---
