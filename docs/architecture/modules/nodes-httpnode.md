@@ -1,7 +1,7 @@
 ---
 title: nodes/httpnode module
 status: current
-summary: HTTP Request node (http.request@1) and the HTTP auth credential types httpBasic, httpBearer, httpHeader, httpQuery.
+summary: HTTP Request node (http.request@1) with pagination (Link header, next URL, cursor, page, offset; one item per record) and the HTTP auth credential types httpBasic, httpBearer, httpHeader, httpQuery.
 related_code:
   - internal/nodes/httpnode
 ---
@@ -19,12 +19,15 @@ production passes the [netguard](netguard.md) client.
 Package `cocon.xebi.io/internal/nodes/httpnode`.
 
 - `httpnode.go` — `Request` node, `CredentialTypes`, request building, auth, response decoding.
+- `pagination.go` — the `pagination` parameter ([ADR 0032](../../decisions/0032-sync-primitives.md)): `paginate`, `recordsOf`, `lookup` (dotted paths; a key containing dots matches whole first), `linkNext` (RFC 8288).
+- `pagination_test.go` — every mode against one `httptest` server, credentials on every page, limits and refusals.
 - `httpnode_test.go` — against an `httptest` server.
 
 ## Interfaces / contracts
 
 - Description mode `perItem`. Parameters (all evaluated per item, numbers arrive as `json.Number`): `method` (GET), `url` (absolute http/https), `query` and `headers` (objects; arrays repeat), `bodyType` (`none`/`json`/`form`/`text`/`binary`; default `json` when a body is set on non-GET; `binary` sends the item's binary data named `binaryField` with its media type), `body`, `contentType` (text, binary), `responseFormat` (`auto`/`json`/`text`/`file`; `file`, and `auto` for clearly binary media types or non-UTF-8 bodies, store the body as binary data `binaryField` with media type and file name from `Content-Disposition` or the URL, and the item then has `statusCode` and `headers` only), `binaryField` (`data`), `timeout` (30s, max 5m), `neverError`, `idempotencyKey`.
-- One output item per input item: `{statusCode, headers (lower-case, joined), body}`. JSON bodies keep exact numbers; non-UTF-8 bodies are rejected for now (binary comes later).
+- **Pagination** (`pagination.mode`: `linkHeader`, `nextUrl` + `nextPath`, `cursor` + `cursorPath` + `param`, `page` / `offset` + `param`, optional `start`, `pageSize`): the node follows the pages and emits one item per record from `itemsPath` (empty: the body is the array; non-objects become `{"value": …}`), lineage to the input item. Paging stops without a next link/URL/cursor, on an empty page, on a short page (`pageSize`), or a repeated cursor. More than `maxPages` (100, at most 1000) fails permanently unless `onMaxPages: stop`; more than 50,000 records fail. Next URLs must keep the first request's scheme and host (credentials go with every page); relative links resolve against the current page. Needs JSON responses; not with `bodyType: binary`, `responseFormat: file|text` or `idempotencyKey`. An error on a page fails the whole item (retry re-fetches all pages).
+- Without pagination, one output item per input item: `{statusCode, headers (lower-case, joined), body}`. JSON bodies keep exact numbers; non-UTF-8 bodies are rejected for now (binary comes later).
 - Status ≥ 400 fails the item unless `neverError`: 408, 429 and 5xx are retryable, other 4xx permanent; the error includes up to 512 bytes of the body. Transport errors are retryable, blocked destinations permanent.
 - Credential slot `auth` (optional): `httpBasic` (`user`, `password`), `httpBearer` (`token`), `httpHeader` (`name`, `value`), `httpQuery` (`name`, `value`). Auth is applied after user headers, so it wins.
 - `idempotencyKey: true` sends `Idempotency-Key: <execution>:<node>:<scope>/<item>`.

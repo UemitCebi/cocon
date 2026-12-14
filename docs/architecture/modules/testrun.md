@@ -20,7 +20,7 @@ this package. `cocon validate` and `cocon test` ([cli](cli.md)) use it too.
 
 Package `cocon.xebi.io/internal/testrun`.
 
-- `fixture.go`: `Fixture`, `Expect`, `NodeExpect` (custom JSON: `ran`, `error`, any other key is a port), `PortExpect`, `ParseFixture` (strict, exact numbers), `RunTimeout`.
+- `fixture.go`: `Fixture`, `Expect`, `NodeExpect` (custom JSON: `ran`, `error`, any other key is a port), `PortExpect`, `ParseFixture` (strict, exact numbers; checks `state` with `wfstate.Check`), `RunTimeout`. `Fixture.State` is the workflow state snapshot the run reads, `Expect.State` the keys it must save ([ADR 0032](../../decisions/0032-sync-primitives.md)).
 - `pinned.go`: the `Pinned` node type (`test.pinned@1`) and `RejectPinned`.
 - `prepare.go`: `Prepare` builds the test copy; `HasSideEffects`.
 - `assert.go`: `Observed`, `Check`, `Failure`.
@@ -38,7 +38,7 @@ Package `cocon.xebi.io/internal/testrun`.
   - Nodes with side effects (`HasSideEffects`: category `action`, `core.executeWorkflow`, `core.approval`) must be pinned or in `live`; all offenders are listed in one error. For agent tokens the API also limits `live` to workflows they could run without a person ([ADR 0031](../../decisions/0031-approval-policies.md)).
   - The copy drops `settings.errorWorkflow` and saves all data (`saveData: all`).
   - `Prepared.UsesCredentials` is true when a node of the copy still has credentials; the API then requires `credential:use`.
-- **`Check(expect, observed)`**: the execution status (default `succeeded`); per node `ran` (any run that was not skipped), `error` (substring of any failed run's message), and per port `count` or `items`. Outputs are concatenated over all runs of the node in run order. `items` with `match: exact` compares equal lists; `subset` needs the same length and every expected top-level field equal. Numbers compare by exact value (`1.0` equals `1`). Failures are sorted by node and port.
+- **`Check(expect, observed)`**: the execution status (default `succeeded`); per node `ran` (any run that was not skipped), `error` (substring of any failed run's message), and per port `count` or `items`. Outputs are concatenated over all runs of the node in run order. `items` with `match: exact` compares equal lists; `subset` needs the same length and every expected top-level field equal. Numbers compare by exact value (`1.0` equals `1`). `expect.state` is a subset match against the state the run would save (`executions.state_after`, else its snapshot); test executions never save state. Failures are sorted by node and port.
 - **`Runner.Run`**:
   1. `store.ScratchWorkflow` gets or creates the key's hidden workflow (`workflows.test_of`).
   2. The test copy is saved as a draft snapshot version.

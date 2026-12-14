@@ -20,8 +20,8 @@ func resolved(t *testing.T, raw []byte) *jsonschema.Resolved {
 }
 
 // guideExamples returns the JSON blocks of the authoring guide: the
-// definition first, then the fixture.
-func guideExamples(t *testing.T) (def, fixture map[string]any) {
+// pairs of a definition and its fixture.
+func guideExamples(t *testing.T) []map[string]any {
 	t.Helper()
 	var blocks []map[string]any
 	for _, part := range strings.Split(authoringGuide, "```json\n")[1:] {
@@ -31,22 +31,24 @@ func guideExamples(t *testing.T) (def, fixture map[string]any) {
 		}
 		blocks = append(blocks, m)
 	}
-	if len(blocks) != 2 {
-		t.Fatalf("guide has %d JSON examples, want 2", len(blocks))
+	if len(blocks) != 4 {
+		t.Fatalf("guide has %d JSON examples, want 4", len(blocks))
 	}
-	return blocks[0], blocks[1]
+	return blocks
 }
 
 // TestSchemas: the schemas accept every real workflow and the guide's
 // examples, and catch the mistakes agents made before they existed.
 func TestSchemas(t *testing.T) {
 	defs, fixtures := resolved(t, definitionSchemaJSON), resolved(t, fixtureSchemaJSON)
-	def, fx := guideExamples(t)
-	if err := defs.Validate(def); err != nil {
-		t.Errorf("guide definition: %v", err)
-	}
-	if err := fixtures.Validate(fx); err != nil {
-		t.Errorf("guide fixture: %v", err)
+	examples := guideExamples(t)
+	for i := 0; i < len(examples); i += 2 {
+		if err := defs.Validate(examples[i]); err != nil {
+			t.Errorf("guide definition %d: %v", i, err)
+		}
+		if err := fixtures.Validate(examples[i+1]); err != nil {
+			t.Errorf("guide fixture %d: %v", i+1, err)
+		}
 	}
 	files, _ := filepath.Glob("../engine/runner/testdata/golden/*.workflow.json")
 	files = append(files, "../../examples/vat.json")

@@ -69,6 +69,9 @@ type StartParams struct {
 	Parent *Parent
 	// BlobIDs are the blobs the trigger items reference (checked by the caller).
 	BlobIDs []string
+	// State is the workflow state snapshot of a test execution (ADR 0032);
+	// other modes read the workflow's saved state.
+	State json.RawMessage
 }
 
 // Parent links a child execution to the Execute Sub-Workflow run that
@@ -115,10 +118,21 @@ func startExecution(ctx context.Context, q *sqlcgen.Queries, p StartParams, plan
 			return &DuplicateError{ExecutionID: first}
 		}
 	}
+	state, stateVersion := p.State, int64(0)
+	if p.Mode != "test" {
+		var err error
+		if state, stateVersion, err = readState(ctx, q, p.WorkflowID); err != nil {
+			return err
+		}
+	}
+	if len(state) == 0 {
+		state = json.RawMessage(`{}`)
+	}
 	ins := sqlcgen.InsertExecutionParams{
 		ID: p.ExecutionID, TenantID: p.TenantID, WorkflowID: p.WorkflowID,
 		VersionID: p.VersionID, Mode: p.Mode, Vars: p.Vars, Traceparent: optText(p.Traceparent), ResumeToken: optText(ResumeToken()),
 		Depth: int32(p.Depth), //nolint:gosec // capped by the engine
+		State: state, StateVersion: stateVersion,
 	}
 	if p.Parent != nil {
 		ins.ParentExecutionID, ins.ParentRunID = pgUUID(p.Parent.ExecutionID), pgUUID(p.Parent.RunID)
@@ -197,7 +211,10 @@ type Result struct {
 	Outputs   []Output
 	LoopDone  bool            // Loop nodes: emitted on done
 	State     json.RawMessage // node-private durable state (Loop cursor)
-	Metrics   *RunMetrics     // measurements of the attempt (optional)
+	// StateWrites are workflow state changes saved when the execution
+	// succeeds (ADR 0032).
+	StateWrites json.RawMessage
+	Metrics     *RunMetrics // measurements of the attempt (optional)
 	// Response answers the webhook request that started the execution
 	// (Respond to Webhook); only the first response of an execution is kept.
 	Response *Response
@@ -266,6 +283,7 @@ func (s *Store) CompleteNodeRun(ctx context.Context, c Claim, r Result, plan Pla
 		n, err := q.CompleteNodeRun(ctx, sqlcgen.CompleteNodeRunParams{
 			ID: c.NodeRunID, LeaseToken: pgUUID(c.LeaseToken), Status: string(status),
 			LoopDone: r.LoopDone, State: nullJSON(r.State), Error: nullJSON(r.Error), Metrics: metricsJSON(r.Metrics),
+			StateWrites: nullJSON(r.StateWrites),
 		})
 		if err != nil {
 			return fmt.Errorf("store: complete node run: %w", err)
@@ -471,6 +489,15 @@ func applyActions(ctx context.Context, q *sqlcgen.Queries, exec ExecutionRef, ac
 			if a.Reason != "" {
 				errJSON, _ = json.Marshal(map[string]string{"code": "stalled", "message": a.Reason})
 			}
+			if a.Status == planner.ExecutionSucceeded {
+				stateErr, err := commitState(ctx, q, exec.ID)
+				if err != nil {
+					return err
+				}
+				if stateErr != nil {
+					a.Status, errJSON = planner.ExecutionFailed, stateErr
+				}
+			}
 			if err := q.FinishExecution(ctx, sqlcgen.FinishExecutionParams{ID: exec.ID, Status: string(a.Status), Error: errJSON}); err != nil {
 				return fmt.Errorf("store: finish execution: %w", err)
 			}
@@ -589,9 +616,13 @@ func (s *Store) RetryExecution(ctx context.Context, p RetryParams, plan PlanFunc
 		if ex.DataPrunedAt.Valid {
 			return ErrDataPruned
 		}
+		state, stateVersion, err := readState(ctx, q, ex.WorkflowID)
+		if err != nil {
+			return err
+		}
 		if err := q.InsertRetryExecution(ctx, sqlcgen.InsertRetryExecutionParams{ID: p.RetryID, TenantID: p.TenantID,
 			WorkflowID: ex.WorkflowID, VersionID: ex.VersionID, Vars: ex.Vars, RetryOf: pgUUID(p.OriginalID), Traceparent: optText(p.Traceparent),
-			ResumeToken: optText(ResumeToken())}); err != nil {
+			ResumeToken: optText(ResumeToken()), State: state, StateVersion: stateVersion}); err != nil {
 			return fmt.Errorf("store: insert retry execution: %w", err)
 		}
 		if _, err := q.CopyNodeRuns(ctx, sqlcgen.CopyNodeRunsParams{RetryID: p.RetryID, OriginalID: p.OriginalID, NodeIds: p.KeepNodes}); err != nil {

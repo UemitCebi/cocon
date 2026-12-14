@@ -12,7 +12,10 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"cocon.xebi.io/internal/engine/registry"
+	"cocon.xebi.io/internal/netguard"
 	"cocon.xebi.io/internal/nodes/core"
+	"cocon.xebi.io/internal/nodes/httpnode"
+	"cocon.xebi.io/internal/nodes/pgnode"
 	"cocon.xebi.io/internal/store/storetest"
 	"cocon.xebi.io/internal/testrun"
 )
@@ -65,7 +68,8 @@ func call(t *testing.T, s *mcp.ClientSession, name string, args any) (string, bo
 
 func TestMCP(t *testing.T) {
 	st := storetest.Setup(t)
-	c, svc := newServerWith(t, st, registry.New().Register(core.All()...).Register(testrun.Pinned{}))
+	c, svc := newServerWith(t, st, registry.New().Register(core.All()...).Register(testrun.Pinned{}, httpnode.New(http.DefaultClient), pgnode.New(netguard.Policy{})).
+		RegisterCredentialTypes(pgnode.CredentialType()))
 	ctx := context.Background()
 	_, _, owner, err := svc.Bootstrap(ctx, "acme", "Acme", "owner@example.com", time.Hour)
 	if err != nil {
@@ -173,7 +177,7 @@ func TestMCP(t *testing.T) {
 		}
 		examples = append(examples, m)
 	}
-	if len(examples) != 2 {
+	if len(examples) != 4 {
 		t.Fatalf("guide examples: %d", len(examples))
 	}
 	vat, vatFixture := examples[0], examples[1]
@@ -181,6 +185,13 @@ func TestMCP(t *testing.T) {
 		"fixtures": []any{map[string]any{"key": "demo/vat", "name": "guide", "fixture": vatFixture}}})
 	if isErr || !strings.Contains(text, `"passed": true`) {
 		t.Errorf("guide example: %v %s", isErr, text)
+	}
+	c.want(c.do("POST", "/v1/projects/"+pid+"/credentials", owner, map[string]any{"name": "warehouse", "type": "postgres",
+		"data": map[string]any{"host": "db.example.com", "database": "dw", "user": "sync"}}), 201, "credential")
+	text, isErr = call(t, au, "run_tests", map[string]any{"workflows": []any{map[string]any{"key": "demo/issues", "definition": examples[2]}},
+		"fixtures": []any{map[string]any{"key": "demo/issues", "name": "guide", "fixture": examples[3]}}})
+	if isErr || !strings.Contains(text, `"passed": true`) {
+		t.Errorf("guide sync example: %v %s", isErr, text)
 	}
 
 	// The schemas stop malformed input before it reaches cocon; the "="

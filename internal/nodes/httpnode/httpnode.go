@@ -63,7 +63,7 @@ var mainPort = []sdk.Port{{Name: "main"}}
 
 func (*Request) Describe() sdk.Description {
 	return sdk.Description{Type: "http.request", Version: 1, Mode: sdk.ModePerItem, DisplayName: "HTTP Request", Category: "action",
-		Description: "Sends an HTTP request per item and returns status, headers and body.",
+		Description: "Sends an HTTP request per item and returns status, headers and body. With pagination it follows the pages and returns one item per record.",
 		Inputs:      mainPort, Outputs: mainPort,
 		// Not idempotent in general (POST): after a crash the run is marked
 		// interrupted instead of being sent twice.
@@ -81,7 +81,8 @@ func (*Request) Describe() sdk.Description {
 			"binaryField":{"type":"string","default":"data","description":"name of the binary data to send or to store the response in"},
 			"timeout":{"type":"string","default":"30s"},
 			"neverError":{"type":"boolean","default":false},
-			"idempotencyKey":{"type":"boolean","default":false}}}`),
+			"idempotencyKey":{"type":"boolean","default":false},
+			"pagination":` + paginationSchema + `}}`),
 	}
 }
 
@@ -98,10 +99,11 @@ type params struct {
 	NeverError     bool           `json:"neverError"`
 	IdempotencyKey bool           `json:"idempotencyKey"`
 	BinaryField    string         `json:"binaryField"`
+	Pagination     *pagination    `json:"pagination"`
 }
 
 // paramNames are read per item (all may contain expressions).
-var paramNames = []string{"method", "url", "query", "headers", "bodyType", "body", "contentType", "responseFormat", "timeout", "neverError", "idempotencyKey", "binaryField"}
+var paramNames = []string{"method", "url", "query", "headers", "bodyType", "body", "contentType", "responseFormat", "timeout", "neverError", "idempotencyKey", "binaryField", "pagination"}
 
 func (r *Request) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
 	cred, err := in.Credential("auth")
@@ -117,6 +119,16 @@ func (r *Request) Execute(ctx context.Context, in sdk.Input, out sdk.Output) err
 			}
 		}
 		p.BinaryField = cmpOr(p.BinaryField, "data")
+		if p.Pagination != nil {
+			if p.IdempotencyKey {
+				return nil, sdk.Permanent(errors.New("idempotencyKey cannot be used with pagination"))
+			}
+			var auth func(*http.Request) error
+			if hasCred {
+				auth = func(req *http.Request) error { return applyAuth(req, cred) }
+			}
+			return r.paginate(ctx, p, auth)
+		}
 		var bin *binaryBody
 		if p.BodyType == "binary" {
 			ref, ok := item.Binary[p.BinaryField]
@@ -210,6 +222,8 @@ func fieldPtr(p *params, name string) any {
 		return &p.Timeout
 	case "neverError":
 		return &p.NeverError
+	case "pagination":
+		return &p.Pagination
 	default:
 		return &p.IdempotencyKey
 	}

@@ -71,7 +71,7 @@ type (
 	fixtureItem struct {
 		Key     string         `json:"key" jsonschema:"the key of the workflow under test"`
 		Name    string         `json:"name" jsonschema:"the fixture name"`
-		Fixture map[string]any `json:"fixture" jsonschema:"the fixture: trigger, input, pin, live, timeout, expect"`
+		Fixture map[string]any `json:"fixture" jsonschema:"the fixture: trigger, input, pin, live, timeout, state, expect"`
 	}
 	testsIn struct {
 		Workflows []workflowItem `json:"workflows" jsonschema:"the workflows in source form, including those the tested ones reference"`
@@ -136,6 +136,11 @@ func (t tools) addReadTools(s *mcp.Server, all bool) {
 		Description: "A workflow with its draft definition and the draft's validation issues."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in workflowIn) (*mcp.CallToolResult, any, error) {
 			return t.get(ctx, "/v1/workflows/%s", in.WorkflowID)
+		})
+	addTool(t, s, &mcp.Tool{Name: "get_workflow_state", Annotations: readOnly,
+		Description: "A workflow's state kept across executions (watermarks, ADR 0032): read as state.<key> in expressions, changed by core.setState, saved only when an execution succeeds. Version 0: never saved. Only a person can reset it."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in workflowIn) (*mcp.CallToolResult, any, error) {
+			return t.get(ctx, "/v1/workflows/%s/state", in.WorkflowID)
 		})
 	addTool(t, s, &mcp.Tool{Name: "list_executions", Annotations: readOnly,
 		Description: "A workflow's executions, newest first."},

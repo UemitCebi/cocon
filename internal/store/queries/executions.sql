@@ -16,9 +16,10 @@ SELECT * FROM workflow_versions WHERE workflow_id = $1 AND id = $2;
 
 -- name: InsertExecution :exec
 INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, traceparent, resume_token,
-    parent_execution_id, parent_run_id, child_index, depth)
+    parent_execution_id, parent_run_id, child_index, depth, state, state_version)
 VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8,
-    sqlc.narg('parent_execution_id'), sqlc.narg('parent_run_id'), sqlc.narg('child_index'), sqlc.arg('depth'));
+    sqlc.narg('parent_execution_id'), sqlc.narg('parent_run_id'), sqlc.narg('child_index'), sqlc.arg('depth'),
+    sqlc.arg('state'), sqlc.arg('state_version'));
 
 -- name: GetExecution :one
 SELECT * FROM executions WHERE id = $1;
@@ -74,7 +75,7 @@ GROUP BY nr.id;
 -- name: CompleteNodeRun :execrows
 -- Fenced: only the worker holding the current lease may complete the run.
 UPDATE node_runs
-SET status = $3, loop_done = $4, state = $5, error = $6, metrics = $7, finished_at = clock_timestamp(),
+SET status = $3, loop_done = $4, state = $5, error = $6, metrics = $7, state_writes = sqlc.narg('state_writes'), finished_at = clock_timestamp(),
     lease_token = NULL, lease_until = NULL
 WHERE id = $1 AND lease_token = $2 AND status = 'running';
 
@@ -111,17 +112,19 @@ GROUP BY nr.id
 ORDER BY nr.created_at, nr.id;
 
 -- name: InsertRetryExecution :exec
-INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, retry_of, traceparent, resume_token)
-VALUES ($1, $2, $3, $4, 'retry', 'running', $5, $6, $7, $8);
+INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, retry_of, traceparent, resume_token,
+    state, state_version)
+VALUES ($1, $2, $3, $4, 'retry', 'running', $5, $6, $7, $8, sqlc.arg('state'), sqlc.arg('state_version'));
 
 -- name: CopyNodeRuns :execrows
 -- Carries completed runs of the given nodes into a retry execution. The
 -- copies point at the original outputs (output_source) instead of copying
 -- them (ENGINE.md §5.8).
 INSERT INTO node_runs (id, tenant_id, execution_id, node_id, scope, iteration, status, idempotent, loop_done,
-                       attempt, inputs, state, output_source, metrics, created_at, started_at, finished_at)
+                       attempt, inputs, state, output_source, metrics, created_at, started_at, finished_at, state_writes)
 SELECT gen_random_uuid(), nr.tenant_id, sqlc.arg('retry_id'), nr.node_id, nr.scope, nr.iteration, nr.status, nr.idempotent,
-       nr.loop_done, nr.attempt, nr.inputs, nr.state, coalesce(nr.output_source, nr.id), nr.metrics, nr.created_at, nr.started_at, nr.finished_at
+       nr.loop_done, nr.attempt, nr.inputs, nr.state, coalesce(nr.output_source, nr.id), nr.metrics, nr.created_at, nr.started_at, nr.finished_at,
+       nr.state_writes
 FROM node_runs nr
 WHERE nr.execution_id = sqlc.arg('original_id')
   AND nr.status IN ('succeeded', 'skipped')

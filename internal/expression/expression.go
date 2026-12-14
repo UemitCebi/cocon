@@ -28,6 +28,7 @@ var variables = map[string]any{
 	"item":      map[string]any{},
 	"vars":      map[string]any{},
 	"execution": map[string]any{},
+	"state":     map[string]any{},
 }
 
 // maxNodes bounds the size of one expression's syntax tree.
@@ -39,6 +40,7 @@ type Env struct {
 	Index     int            // index of the item in its input
 	Vars      map[string]any // execution variables (immutable)
 	Execution map[string]any // id, mode, startedAt
+	State     map[string]any // workflow state snapshot (ADR 0032)
 	// Extra holds the values of Options.Extra names (declarative nodes,
 	// ADR 0025); names not set are empty objects.
 	Extra map[string]any
@@ -50,6 +52,7 @@ func (e Env) toMap() map[string]any {
 		"item":      map[string]any{"index": e.Index},
 		"vars":      orEmpty(e.Vars),
 		"execution": orEmpty(e.Execution),
+		"state":     orEmpty(e.State),
 	}
 	for k, v := range e.Extra {
 		if _, builtin := variables[k]; !builtin {

@@ -16,9 +16,11 @@
     },
     "live": {"type": "array", "items": {"type": "string"}, "description": "node ids with side effects that may run for real"},
     "timeout": {"type": "string", "description": "Go duration; default 60s, at most 5m"},
+    "state": {"type": "object", "description": "workflow state the run reads as state.<key>; default empty"},
     "expect": {
       "type": "object",
       "properties": {
+        "state": {"type": "object", "description": "keys the workflow state must have after the run (subset match); test runs never save state"},
         "status": {"enum": ["succeeded", "failed"], "description": "default succeeded"},
         "nodes": {
           "type": "object",
