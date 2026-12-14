@@ -204,6 +204,25 @@ func (s *Service) Authenticate(ctx context.Context, secret string) (Principal, e
 	}
 	// Best effort, throttled to once a minute by the query.
 	_ = s.store.InTenant(ctx, o.TenantID, func(q *sqlcgen.Queries) error { return q.TouchToken(ctx, o.TokenID) })
+	return principalOf(o)
+}
+
+// TokenPrincipal returns the principal of a token by ID, as Authenticate
+// would for its secret now: revoked or expired tokens and disabled users
+// are ErrUnauthenticated. Approved agent requests are replayed with it
+// (ADR 0031).
+func (s *Service) TokenPrincipal(ctx context.Context, tenantID, tokenID uuid.UUID) (Principal, error) {
+	o, err := s.store.ActiveTokenOwner(ctx, tenantID, tokenID)
+	if errors.Is(err, store.ErrTokenNotFound) {
+		return Principal{}, ErrUnauthenticated
+	}
+	if err != nil {
+		return Principal{}, err
+	}
+	return principalOf(o)
+}
+
+func principalOf(o store.TokenOwner) (Principal, error) {
 	pr := Principal{TenantID: o.TenantID, UserID: o.UserID, TokenID: o.TokenID,
 		TokenKind: TokenKind(o.Kind), TenantRole: TenantRole(o.TenantRole)}
 	if pr.TokenKind == KindAgent {

@@ -13,6 +13,44 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const activeTokenOwner = `-- name: ActiveTokenOwner :one
+SELECT t.id AS token_id, t.tenant_id, t.user_id, t.kind, u.tenant_role, t.project_id, t.capabilities, t.workflows
+FROM api_tokens t
+JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.user_id
+WHERE t.id = $1
+  AND t.revoked_at IS NULL
+  AND (t.expires_at IS NULL OR t.expires_at > now())
+  AND u.disabled_at IS NULL
+`
+
+type ActiveTokenOwnerRow struct {
+	TokenID      uuid.UUID   `json:"token_id"`
+	TenantID     uuid.UUID   `json:"tenant_id"`
+	UserID       uuid.UUID   `json:"user_id"`
+	Kind         string      `json:"kind"`
+	TenantRole   string      `json:"tenant_role"`
+	ProjectID    pgtype.UUID `json:"project_id"`
+	Capabilities []string    `json:"capabilities"`
+	Workflows    []uuid.UUID `json:"workflows"`
+}
+
+// A token's owner by ID, under the same conditions as authenticate_token.
+func (q *Queries) ActiveTokenOwner(ctx context.Context, id uuid.UUID) (ActiveTokenOwnerRow, error) {
+	row := q.db.QueryRow(ctx, activeTokenOwner, id)
+	var i ActiveTokenOwnerRow
+	err := row.Scan(
+		&i.TokenID,
+		&i.TenantID,
+		&i.UserID,
+		&i.Kind,
+		&i.TenantRole,
+		&i.ProjectID,
+		&i.Capabilities,
+		&i.Workflows,
+	)
+	return i, err
+}
+
 const countActiveOwners = `-- name: CountActiveOwners :one
 SELECT count(*) FROM users WHERE tenant_role = 'owner' AND disabled_at IS NULL
 `

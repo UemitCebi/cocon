@@ -48,6 +48,7 @@ other packages do the work:
   - MCP tool calls, as `mcp <tool>` with `via` = `mcp`.
   - API calls made inside a tool: the changing ones are recorded as children (`parentId`, `via` = `mcp`). Their reads are covered by the tool's event.
   - The reads the MCP server makes for itself to build the tool list are not actions and are not recorded.
+  - The replay of an approved agent request is a child of the approve event, with `via` = `approval` ([ADR 0031](../../decisions/0031-approval-policies.md)). `audit.WithParentVia` sets the parent; `audit.EventFrom` returns the running event.
 - **Not recorded:** reads by people, and unauthenticated routes (login, webhooks, resume URLs).
 - **Write-ahead, fail closed:**
   - `BeginEvent` runs before the handler. If it fails, the API answers 503 `audit_unavailable` and an MCP tool answers with a tool error; the action does not run.

@@ -15,6 +15,8 @@ import (
 const (
 	ViaAPI = "api"
 	ViaMCP = "mcp"
+	// ViaApproval marks the replay of an approved agent request (ADR 0031).
+	ViaApproval = "approval"
 )
 
 // Begin is an audit event as it is written before the action runs.
@@ -95,10 +97,27 @@ func SetProject(ctx context.Context, id uuid.UUID) {
 	}
 }
 
+type parent struct {
+	id  uuid.UUID
+	via string
+}
+
 // WithParent marks API calls made on behalf of an MCP tool call; their
 // reads are covered by the tool call's event.
 func WithParent(ctx context.Context, id uuid.UUID) context.Context {
-	return WithCoveredReads(context.WithValue(ctx, parentKey{}, id))
+	return WithParentVia(ctx, id, ViaMCP)
+}
+
+// WithParentVia marks API calls made on behalf of another event, such as
+// an approval's replay (via ViaApproval).
+func WithParentVia(ctx context.Context, id uuid.UUID, via string) context.Context {
+	return WithCoveredReads(context.WithValue(ctx, parentKey{}, parent{id, via}))
+}
+
+// EventFrom returns the running request's event, if it is audited.
+func EventFrom(ctx context.Context) *Event {
+	e, _ := ctx.Value(eventKey{}).(*Event)
+	return e
 }
 
 // WithCoveredReads marks API calls whose reads are not recorded on their
@@ -114,8 +133,8 @@ func CoveredReads(ctx context.Context) bool {
 	return covered
 }
 
-// Parent returns the MCP tool call an API call belongs to.
-func Parent(ctx context.Context) (uuid.UUID, bool) {
-	id, ok := ctx.Value(parentKey{}).(uuid.UUID)
-	return id, ok
+// Parent returns the event an API call belongs to and how it was made.
+func Parent(ctx context.Context) (id uuid.UUID, via string, ok bool) {
+	p, ok := ctx.Value(parentKey{}).(parent)
+	return p.id, p.via, ok
 }

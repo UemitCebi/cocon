@@ -93,7 +93,7 @@ func TestMCP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if names := toolNames(t, inv); !slices.Equal(names, []string{"get_execution", "get_node_output", "run_jobs_a", "run_workflow"}) {
+	if names := toolNames(t, inv); !slices.Equal(names, []string{"get_approval", "get_execution", "get_node_output", "run_jobs_a", "run_workflow"}) {
 		t.Fatalf("invoke tools %v", names)
 	}
 	text, isErr := call(t, inv, "run_jobs_a", map[string]any{"input": map[string]any{"order": 42}})

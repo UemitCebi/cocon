@@ -38,6 +38,13 @@ type (
 		Status     string `json:"status,omitempty" jsonschema:"only executions with this status: running, waiting, succeeded, failed or cancelled"`
 		Limit      int    `json:"limit,omitempty" jsonschema:"at most this many (1-100, default 20), newest first"`
 	}
+	approvalIn struct {
+		ApprovalID string `json:"approvalId" jsonschema:"the approval ID"`
+	}
+	publishIn struct {
+		WorkflowID string `json:"workflowId" jsonschema:"the workflow ID"`
+		Message    string `json:"message,omitempty" jsonschema:"what changed, for the reviewer"`
+	}
 	executionIn struct {
 		ExecutionID string `json:"executionId" jsonschema:"the execution ID"`
 	}
@@ -90,6 +97,11 @@ func (t tools) addReadTools(s *mcp.Server, all bool) {
 		func(ctx context.Context, _ *mcp.CallToolRequest, in executionIn) (*mcp.CallToolResult, any, error) {
 			return t.get(ctx, "/v1/executions/%s", in.ExecutionID)
 		})
+	addTool(t, s, &mcp.Tool{Name: "get_approval", Annotations: readOnly,
+		Description: "An approval you requested: status (pending, approved, failed, rejected, expired), the decision's comment, and once approved the result of the action. Actions that an approval policy gates return an approval instead of running (ADR 0031)."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in approvalIn) (*mcp.CallToolResult, any, error) {
+			return t.get(ctx, "/v1/approvals/%s", in.ApprovalID)
+		})
 	addTool(t, s, &mcp.Tool{Name: "get_node_output", Annotations: readOnly,
 		Description: "The input references, output items per port and attempts of one node run of an execution."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in nodeOutputIn) (*mcp.CallToolResult, any, error) {
@@ -109,6 +121,11 @@ func (t tools) addReadTools(s *mcp.Server, all bool) {
 		Description: "How to write cocon workflows and fixtures: the definition format with an example, expressions ({{ }}, variables, functions, number rounding), the Code node, fixtures, the repository layout and the working loop. Read it before writing a workflow or fixture."},
 		func(context.Context, *mcp.CallToolRequest, noInput) (*mcp.CallToolResult, any, error) {
 			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: authoringGuide}}}, nil, nil
+		})
+	addTool(t, s, &mcp.Tool{Name: "list_approval_policies", Annotations: readOnly,
+		Description: "The project's approval policies: which of your actions (publish, run, deploy) wait for a person, for which workflows, and how long a request stays open."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, any, error) {
+			return t.result(t.api.do(ctx, "GET", "/v1/projects/"+t.project+"/approval-policies", nil))
 		})
 	addTool(t, s, &mcp.Tool{Name: "list_workflows", Annotations: readOnly,
 		Description: "The project's workflows: ID, key, name, whether published and active."},
@@ -175,6 +192,15 @@ func (t tools) addAuthorTools(s *mcp.Server) {
 				return t.errorResult("some workflows have validation errors; nothing was saved", ae.Body)
 			}
 			return t.result(raw, err)
+		})
+	addTool(t, s, &mcp.Tool{Name: "request_publish",
+		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false)},
+		Description: "Asks a person to publish a workflow's current draft. Possible only when the project has a publish approval policy (see list_approval_policies); the result is an approval to follow with get_approval. Without a policy, a person publishes."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in publishIn) (*mcp.CallToolResult, any, error) {
+			if _, err := uuid.Parse(in.WorkflowID); err != nil {
+				return nil, nil, fmt.Errorf("%q is not a UUID", in.WorkflowID)
+			}
+			return t.result(t.api.do(ctx, "POST", "/v1/workflows/"+in.WorkflowID+"/publish", map[string]any{"message": in.Message}))
 		})
 	addTool(t, s, &mcp.Tool{Name: "run_tests",
 		InputSchema: inputSchema[testsIn](map[string][]byte{"workflows[].definition": definitionSchemaJSON, "fixtures[].fixture": fixtureSchemaJSON}),
@@ -300,11 +326,19 @@ func (t tools) run(ctx context.Context, workflowID string, input any) (*mcp.Call
 		body["input"] = input
 	}
 	var started struct {
-		ExecutionID string `json:"executionId"`
-		VersionID   string `json:"versionId"`
+		ExecutionID string          `json:"executionId"`
+		VersionID   string          `json:"versionId"`
+		Approval    json.RawMessage `json:"approval"`
 	}
-	if err := t.api.into(ctx, "POST", "/v1/workflows/"+workflowID+"/executions", body, &started); err != nil {
+	raw, err := t.api.do(ctx, "POST", "/v1/workflows/"+workflowID+"/executions", body)
+	if err == nil {
+		err = json.Unmarshal(raw, &started)
+	}
+	if err != nil {
 		return nil, nil, err
+	}
+	if len(started.Approval) > 0 { // an approval policy gates the run (ADR 0031)
+		return t.result(raw, nil)
 	}
 	res := runResult{ExecutionID: started.ExecutionID}
 	waitCtx, cancel := context.WithTimeout(ctx, t.cfg.RunWait)

@@ -47,6 +47,7 @@ const instructions = `cocon runs workflows: JSON definitions of nodes and connec
 - Author: read get_authoring_guide first (definition format, expressions, fixtures). export_workflows returns the drafts in source form (credentials by name, workflows by "key:"). Change them, check them with validate_workflow, test them with run_tests (fixtures pin nodes that reach other systems), and save drafts with deploy. A person publishes.
 - Diagnose a failed run: get_execution, get_node_output, then record_fixture to turn it into a test.
 - Invoke: each published workflow you may run is a tool named run_<key> ("/" becomes "_"); run_workflow runs one by key, also when it was published after you connected.
+- Approvals: a project's approval policies (list_approval_policies) can make a run, deploy or publish wait for a person. Such a call returns an approval instead of acting; tell your user, and follow it with get_approval. request_publish asks for a publish when a policy allows it.
 Errors explain what to change; nodes never return credentials.`
 
 // New returns the /mcp handler. Only agent tokens are accepted.

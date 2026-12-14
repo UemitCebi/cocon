@@ -92,7 +92,7 @@ var ErrSchemaOutdated = errors.New("store: database schema is out of date (run `
 // requiredFunctions are the newest database objects the code calls; their
 // presence shows that the schema is new enough. Update with each migration
 // that changes a function signature.
-var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid)", "authenticate_token(bytea)", "queue_stats()", "resolve_webhook(text, text, text)", "due_schedules(int)", "due_waits(int)", "resume_tenant(uuid, text)", "due_error_triggers(int)", "prunable_executions(interval, int)", "expired_executions(int)", "unreferenced_blobs(interval, int)"}
+var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid)", "authenticate_token(bytea)", "queue_stats()", "resolve_webhook(text, text, text)", "due_schedules(int)", "due_waits(int)", "resume_tenant(uuid, text)", "due_error_triggers(int)", "prunable_executions(interval, int)", "expired_executions(int)", "unreferenced_blobs(interval, int)", "prune_audit_events(int)", "prune_approvals(int)"}
 
 // requiredColumns ("table.column") are the newest columns the queries use, for
 // migrations that add columns only.

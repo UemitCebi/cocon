@@ -24,8 +24,8 @@ node.
 > use) is complete**: webhooks, schedules, durable waits and approvals, error
 > workflows, sub-workflows, retention, binary data, utility nodes and
 > declarative nodes (Slack). Slice 3 (agent-ready) is in progress: workflows
-> as code, test fixtures, agent tokens, the MCP server and the audit log are
-> done; approval policies are next.
+> as code, test fixtures, agent tokens, the MCP server, the audit log and
+> approval policies are done; the milestone run with a real agent is next.
 > Nothing here is ready for production yet, and APIs and formats will change.
 
 ---
@@ -77,7 +77,8 @@ node.
 | Test fixtures: pinned nodes, assertions, safe by default, `cocon test` ([guide](docs/guides/workflows-as-code.md#testing)) | ✅ |
 | Agent tokens (invoke, diagnose, author) and an MCP server for agents ([guide](docs/guides/agents-mcp.md)) | ✅ |
 | Audit log of agent actions and changes (`/v1/projects/{id}/audit`, `/v1/audit`) | ✅ |
-| Approval policies, UI, plugins | 🗺️ [roadmap](#roadmap) |
+| Approval policies for agent publishes, runs and deploys (`/v1/projects/{id}/approval-policies`, `/v1/approvals`) | ✅ |
+| UI, plugins | 🗺️ [roadmap](#roadmap) |
 
 ## Quick start
 

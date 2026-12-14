@@ -78,11 +78,12 @@ workflows/<key>.json             one definition; the path is the key
 tests/<key>/<fixture name>.json  fixtures of that workflow
 ```
 
-`cocon validate` checks offline, `cocon test` runs fixtures, `cocon plan` / `cocon deploy` save drafts. `deploy` does not store fixtures; keep them in `tests/`.
+Write `cocon.json` too: the CLI needs it to find the project. `cocon validate` checks offline, `cocon test` runs fixtures, `cocon plan` / `cocon deploy` save drafts. `deploy` does not store fixtures; keep them in `tests/`.
 
 ## Working loop
 
 1. `export_workflows` (existing drafts) and `describe_node_types`.
 2. `validate_workflow` until it has no errors; read warnings too.
 3. `run_tests` with fixtures until they pass.
-4. `deploy` saves drafts. A person reviews and publishes; then the workflow can run (`run_workflow`, or its `run_<key>` tool after reconnecting).
+4. `deploy` saves drafts. A person reviews and publishes, or approves your `request_publish` when the project has a publish approval policy; then the workflow can run (`run_workflow`, or its `run_<key>` tool after reconnecting).
+5. Approval policies (`list_approval_policies`) can make a run, deploy or publish wait for a person: the tool returns an approval. Tell your user and follow it with `get_approval`; do not retry.

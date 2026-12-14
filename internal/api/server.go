@@ -78,7 +78,7 @@ func NewHandler(log *slog.Logger, d Deps) http.Handler {
 	if d.Auth != nil {
 		wc := d.Webhooks.withDefaults()
 		h := &handlers{auth: d.Auth, log: log, store: d.Store, engine: d.Engine, vault: d.Vault, registry: d.Registry,
-			events: d.Events, webhooks: wc, limiter: newRateLimiter(time.Now)}
+			events: d.Events, webhooks: wc, limiter: newRateLimiter(time.Now), mux: mux}
 		for _, r := range h.routes() {
 			mux.Handle(strings.TrimSpace(r.method+" "+r.path), r.handler)
 		}

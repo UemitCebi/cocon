@@ -54,6 +54,13 @@ Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store
   - The trigger `audit_events_guard` refuses any change to a finished row and any change to a project once it is set. Only `cocon_queue` may delete.
   - `tenants.audit_retention_days` defaults to 365.
   - `prune_audit_events(limit)` is `SECURITY DEFINER`, owned by `cocon_queue`, and deletes in batches.
+- Migration `00023_approvals.sql` ([ADR 0031](../../decisions/0031-approval-policies.md), module [approvals](approvals.md)):
+  - `approval_policies`: one per project and action, with workflows, `expires_after` in seconds, and `notify_workflow_id`.
+  - `approvals`: the stored request until the decision, pin, summary, status, decision and result. Check constraints tie `decided_at` to the status and clear the request once decided.
+  - Both tables have forced RLS.
+  - Execution mode `approval`, and audit `via` `approval`.
+  - `prune_approvals(limit)` is `SECURITY DEFINER`, owned by `cocon_queue`. It marks expired requests and deletes decided ones older than the audit retention.
+- `approvals.go`: policies, approvals (`DecideApproval` locks the pending row and returns it with its request), `PruneApprovals`, `ActiveTokenOwner` (a token's owner by ID, under the conditions of `authenticate_token`), `ProjectHasWorkflows`.
 - `audit.go`:
   - `BeginEvent` and `EndEvent` implement `audit.Recorder`. `EndEvent` fails with `ErrNotFound` when the event is already finished.
   - `AuditEvents(tenant, AuditFilter)` lists newest first; `Before` is the cursor.
@@ -90,7 +97,7 @@ Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store
   - **`cocon_owner`** owns the schema and runs migrations. Not a superuser, so `FORCE ROW LEVEL SECURITY` binds it too.
   - **`cocon_app`** is the application (`NOBYPASSRLS`).
   - **`cocon_auth`** (`NOLOGIN`, `BYPASSRLS`) owns only `authenticate_token`, which resolves a token hash before a tenant context exists.
-  - **`cocon_queue`** (`NOLOGIN`, `BYPASSRLS`) owns only the `SECURITY DEFINER` functions that must see all tenants: `claim_node_runs`, `sweep_expired_node_runs`, `queue_stats`, `resolve_webhook`, `purge_webhook_deliveries`, `due_schedules`, `due_waits`, `resume_tenant`, `due_error_triggers`, `prunable_executions`, `expired_executions`, `unreferenced_blobs` and `prune_audit_events` (the only one that deletes). `cocon_app` may only execute them. Role attributes are not inherited, so membership of `cocon_owner` in `cocon_queue` does not give the owner `BYPASSRLS`.
+  - **`cocon_queue`** (`NOLOGIN`, `BYPASSRLS`) owns only the `SECURITY DEFINER` functions that must see all tenants: `claim_node_runs`, `sweep_expired_node_runs`, `queue_stats`, `resolve_webhook`, `purge_webhook_deliveries`, `due_schedules`, `due_waits`, `resume_tenant`, `due_error_triggers`, `prunable_executions`, `expired_executions`, `unreferenced_blobs`, and the two that delete: `prune_audit_events` and `prune_approvals`. `cocon_app` may only execute them. Role attributes are not inherited, so membership of `cocon_owner` in `cocon_queue` does not give the owner `BYPASSRLS`.
 - **Every state change of an execution** (complete, cancel, replan) locks the execution row first and plans inside the same transaction. Without the lock, two branches finishing together can both miss the Merge (verified by a mutation test).
 - **Fencing:** completing, retrying or heartbeating requires the current `lease_token`; otherwise `ErrLeaseLost`.
 - **Results:** `CompleteNodeRun` stores `Result` as `succeeded`, `failed` or `cancelled` (`Result.Cancelled`, for runs stopped by a cancel request). A port above `MaxPortBytes` (16 MB) returns `ErrOutputTooLarge` without committing.
