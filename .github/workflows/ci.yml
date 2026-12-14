@@ -28,6 +28,16 @@ jobs:
           go-version-file: go.mod
       - run: go test -tags chaos -count=1 -v ./test/chaos/   # real cocon processes, SIGKILL/SIGSTOP mid-run
 
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: for f in internal/ui/static/*.js; do node --check "$f"; done
+      - run: node --test internal/ui/jstest/*.test.mjs   # the review view's pure modules (ADR 0033)
+
   lint:
     runs-on: ubuntu-latest
     steps:

@@ -81,7 +81,7 @@ curl -X PUT "$COCON_URL/v1/projects/$PROJECT/approval-policies/run" \
 - **What the agent gets:** a gated request answers `202` with an approval, and the agent is told to wait.
 - **Deciding:**
   - See what waits with `GET /v1/projects/$PROJECT/approvals?status=pending`. Each approval shows the stored request and a summary.
-  - Decide with `POST /v1/approvals/{id}/approve` or `/reject`, optionally with `{"comment": "…"}`.
+  - Decide in the review view at `/ui/` (it shows what would change as a diff), or with `POST /v1/approvals/{id}/approve` or `/reject`, optionally with `{"comment": "…"}`.
   - Deciding needs project admin; agents cannot decide.
 - **What an approval runs:**
   - It runs the request at once, as the agent token is now.
