@@ -20,6 +20,7 @@ summary: How to set up, run, and contribute to the project locally.
 ```bash
 task up                  # Postgres + migrations + cocon in Docker, API on :8080
 curl localhost:8080/readyz
+open http://localhost:8080/ui/   # review view: log in with tenant, email and password
 ```
 
 Running cocon on the host instead (faster edit loop):

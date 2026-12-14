@@ -18,6 +18,7 @@ import (
 	"cocon.xebi.io/internal/engine/runner"
 	"cocon.xebi.io/internal/mcpserver"
 	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/ui"
 	"cocon.xebi.io/internal/version"
 )
 
@@ -76,6 +77,10 @@ func NewHandler(log *slog.Logger, d Deps) http.Handler {
 		writeJSON(w, http.StatusOK, map[string]string{"version": version.Version, "commit": version.Commit})
 	})
 	if d.Auth != nil {
+		// The review view (ADR 0033): static files that use the API below.
+		mux.Handle("GET "+ui.Prefix, ui.Handler())
+		mux.HandleFunc("GET /ui", ui.Redirect)
+		mux.HandleFunc("GET /{$}", ui.Redirect)
 		wc := d.Webhooks.withDefaults()
 		h := &handlers{auth: d.Auth, log: log, store: d.Store, engine: d.Engine, vault: d.Vault, registry: d.Registry,
 			events: d.Events, webhooks: wc, limiter: newRateLimiter(time.Now), mux: mux}
