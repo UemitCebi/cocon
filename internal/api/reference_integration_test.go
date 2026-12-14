@@ -63,10 +63,20 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	perPage, _ := strconv.Atoi(q.Get("per_page"))
-	since, err := time.Parse(time.RFC3339, q.Get("since"))
-	if err != nil {
-		http.Error(w, "bad since", http.StatusUnprocessableEntity)
-		return
+	// Like GitHub: no since means everything, and the Unix epoch matches
+	// nothing (a real quirk that left a first full load empty).
+	var since time.Time
+	if s := q.Get("since"); s != "" {
+		var err error
+		if since, err = time.Parse(time.RFC3339, s); err != nil {
+			http.Error(w, "bad since", http.StatusUnprocessableEntity)
+			return
+		}
+		if since.Unix() == 0 {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte("[]"))
+			return
+		}
 	}
 	var match []map[string]any
 	for _, is := range f.issues {
@@ -250,7 +260,7 @@ func TestReferenceSync(t *testing.T) {
 	if n, newest := rows(); n != 250 || !newest.Equal(t0.Add(250*time.Minute)) {
 		t.Fatalf("run 1 stored %d rows up to %s", n, newest)
 	}
-	if got := sinceOf(gh.take()); !slices.Equal(got, []string{"1970-01-01T00:00:00Z#1", "1970-01-01T00:00:00Z#2", "1970-01-01T00:00:00Z#3"}) {
+	if got := sinceOf(gh.take()); !slices.Equal(got, []string{"#1", "#2", "#3"}) {
 		t.Errorf("run 1 requests %v", got)
 	}
 	if w := watermark(); w != at(250) {
