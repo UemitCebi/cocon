@@ -23,9 +23,10 @@ node.
 > run through the HTTP API, durably and per tenant. **Slice 2 (production
 > use) is complete**: webhooks, schedules, durable waits and approvals, error
 > workflows, sub-workflows, retention, binary data, utility nodes and
-> declarative nodes (Slack). Slice 3 (agent-ready) is in progress: workflows
-> as code, test fixtures, agent tokens, the MCP server, the audit log and
-> approval policies are done; the milestone run with a real agent is next.
+> declarative nodes (Slack). **Slice 3 (agent-ready) is complete**: workflows as code,
+> test fixtures, agent tokens, an MCP server, an audit log and approval
+> policies; a coding agent builds, tests and operates workflows within the
+> scopes an engineer sets. Slice 4 (glue work) is next.
 > Nothing here is ready for production yet, and APIs and formats will change.
 
 ---

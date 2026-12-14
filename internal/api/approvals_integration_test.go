@@ -181,6 +181,39 @@ func TestApprovals(t *testing.T) {
 		t.Errorf("deploy %v", d)
 	}
 
+	// "live" fixture nodes: only where the agent could run the workflow
+	// without a person anyway.
+	gateWF := `{"schemaVersion":2,"name":"%s","nodes":[
+ {"id":"t","name":"Start","type":"core.manualTrigger@1","settings":{}},
+ {"id":"ap","name":"Ask","type":"core.approval@1","params":{"timeout":"1s"},"settings":{}}],
+ "connections":[{"from":"t","fromPort":"main","to":"ap","toPort":"main"}]}`
+	liveTest := func(token, key string) string {
+		t.Helper()
+		r := c.want(c.do("POST", "/v1/projects/"+pid+"/tests", token, map[string]any{
+			"workflows": bundle(t, key, strings.Replace(gateWF, "%s", key, 1)),
+			"fixtures":  []any{map[string]any{"key": key, "name": "live", "fixture": map[string]any{"live": []string{"ap"}, "timeout": "2s", "expect": map[string]any{}}}}}), 200, "tests")
+		res, _ := r.body["results"].([]any)
+		e, _ := res[0].(map[string]any)["error"].(string)
+		return e
+	}
+	writer, _ := issue("writer", "author")
+	if e := liveTest(bot, "jobs/a"); !strings.Contains(e, "run approval policy") {
+		t.Errorf("live under a run policy: %q", e)
+	}
+	if e := liveTest(writer, "jobs/b"); !strings.Contains(e, "invoke capability") {
+		t.Errorf("live without invoke: %q", e)
+	}
+	refused := func(e string) bool { return strings.Contains(e, "pin them instead") }
+	if e := liveTest(bot, "jobs/b"); refused(e) {
+		t.Errorf("live where the agent may run freely: %q", e)
+	}
+	if e := liveTest(bot, "jobs/fresh"); refused(e) {
+		t.Errorf("live in a new workflow: %q", e)
+	}
+	if e := liveTest(owner, "jobs/a"); refused(e) {
+		t.Errorf("people are not limited: %q", e)
+	}
+
 	// MCP: a gated run tool answers with the approval; get_approval follows it.
 	s, err := mcpSession(t, c, spy)
 	if err != nil {

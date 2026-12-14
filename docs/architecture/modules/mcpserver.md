@@ -24,7 +24,7 @@ Package `cocon.xebi.io/internal/mcpserver`.
 - `server.go`:
   - `New(Config)` returns the `/mcp` handler. It authenticates the bearer token, refuses everything but agent tokens (401, or 403 with a hint), limits bodies to 16 MiB, and serves `mcp.NewStreamableHTTPHandler` in stateless JSON mode.
   - The per-request server factory builds the tool list from the token's capabilities.
-  - `instructions` is the server's guide for agents.
+  - `instructions` is the server's guide for agents; `projectNote` adds the token's project ID, so agents can write `cocon.json`.
 - `tools.go`: tool inputs (schemas are inferred from the structs; `omitempty` marks optional fields), the read, author and run tools, `ToolName`, and the result helpers.
 - `audit.go`: `addTool` registers every tool so that each call is one audit event (`mcp <tool>`, [ADR 0030](../../decisions/0030-audit-log.md)). The tool's in-process API calls carry the event as their parent, so the changing ones are recorded as children. If the event cannot be written, the tool answers with an error and does not run.
 - `schemas.go`, `schemas/definition.json`, `schemas/fixture.json`: the input schemas of definitions (`validate_workflow`, `deploy`, `run_tests`) and fixtures (`run_tests`). `inputSchema` puts them into the inferred tool schema at dot paths such as `workflows[].definition`. The schemas describe the formats and accept extra fields; the server still validates strictly. `TestSchemas` checks them against the golden workflows and the guide's examples.

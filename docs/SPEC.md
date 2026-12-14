@@ -6,7 +6,7 @@ summary: Vision, scope, data model, node system, access control, AI features, st
 
 # cocon — Workflow Automation Engine
 
-**Status:** Draft v0.4: slices 1, 2a and 2b are built; positioning revised in [ADR 0026](decisions/0026-positioning.md). Engine design: [ENGINE.md](ENGINE.md)
+**Status:** Draft v0.5: slices 1 to 3 are built; positioning revised in [ADR 0026](decisions/0026-positioning.md). Engine design: [ENGINE.md](ENGINE.md)
 **Date:** 2026-12-13
 **Working name:** `cocon` (work in progress)
 **Team:** solo, experimental, no target date
@@ -168,7 +168,7 @@ Engineers and their agents author, test and operate workflows from repositories 
 - [x] Fixtures: a workflow runs against pinned node outputs and its outputs are asserted on the server without being deployed; nodes with side effects run only when pinned or marked live; fixtures are checked offline and can be recorded from executions. *`TestParseFixture`, `TestPrepare`, `TestCheck`, `TestRecordRuns` (`internal/testrun`), `TestRunTests` (`internal/api`), `TestValidateFixtures`, `TestTestCommand` (`internal/cli`).*
 - [x] An agent connected through MCP can only do what its token's capabilities allow; every action is audited. *`TestAgentTokens`, `TestAgentScope`, `TestMCP`, `TestAuditLog` (`internal/api`, `internal/auth`, `internal/store`).*
 - [x] Approval policies: an engineer decides which agent publishes, runs and changes wait for a person, and an approval runs exactly what was approved or nothing. *`TestApprovals` (`internal/api`).*
-- [ ] Milestone: a coding agent builds, tests and operates workflows within scopes set by an engineer.
+- [x] Milestone: a coding agent builds, tests and operates workflows within scopes set by an engineer. *Shown in three Claude Code sessions over MCP against a local server (2026-12-13/14). The agent built `demo/vat2` with fixtures, deployed drafts, requested a publish under a publish policy, reported the pending approval, saw it approved, and ran the workflow with `run_workflow`. The audit log shows every step. Agents may run fixtures with `live` nodes only where they could run the workflow without a person (`TestApprovals`).*
 
 
 ---
@@ -540,7 +540,7 @@ Re-cut after slice 2b by [ADR 0026](decisions/0026-positioning.md). The remainin
 | **0 — Foundations & spikes** ✅ | Repo, CI, Compose, migrations, RLS skeleton, OpenAPI skeleton, CLI. **Spikes:** own queue vs River vs DBOS (ADR 0014); goja vs QuickJS-WASM vs modernc QuickJS for the Code node (ADR 0015). |
 | **1 — Pilot** ✅ | §4: engine, typed items, expressions, Code node, ~15 nodes, manual trigger, versions/draft/publish/rollback, tenants/projects/RBAC basics, credentials. |
 | **2 — Production use** ✅ | §4.3. **2a:** activation, webhook, schedule, durable Wait/approval. **2b:** error workflows, sub-workflows, retention, binary data. **2c (done part):** utility nodes, declarative nodes with Slack. |
-| **3 — Agent-ready** | Workflows as code (files, `cocon` CLI validate/plan/deploy, CI-friendly). Test fixtures and dry runs. MCP server with capability-scoped tokens (invoke, author, diagnose). Audit log (API). Approval policies. **Milestone:** a coding agent builds, tests and operates workflows within scopes set by an engineer. |
+| **3 — Agent-ready** ✅ | Workflows as code (files, `cocon` CLI validate/plan/deploy, CI-friendly). Test fixtures and dry runs. MCP server with capability-scoped tokens (invoke, author, diagnose). Audit log (API). Approval policies. **Milestone:** a coding agent builds, tests and operates workflows within scopes set by an engineer. |
 | **4 — Glue work** | Incremental sync primitives (durable workflow state, watermarks, polling triggers, deduplication). Connectors: SMTP, S3 (also as a blob backend), SFTP, IMAP trigger; OAuth2 client credentials. LLM node (BYOK). OpenAPI-to-declarative-node generator. |
 | **5 — Review UI & crystallization** | Review and observability UI: diffs, executions, approvals, credentials, audit. OAuth2 authorization-code flow (Microsoft 365). Crystallization: traces to drafts, promotion on evidence, regression flags (§10.3). |
 | **6 — Teams & ecosystem** | Groups, personal projects, fork/reference, SSO (OIDC), WASM plugins + registry, cocon Agent (maintain, report, RAG), NATS, chunked streaming; canvas editor and n8n importer if still wanted. |

@@ -93,6 +93,9 @@ func TestMCP(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if ir := inv.InitializeResult(); ir == nil || !strings.Contains(ir.Instructions, `{"project": "`+pid+`"}`) {
+		t.Errorf("instructions do not name the project: %v", ir)
+	}
 	if names := toolNames(t, inv); !slices.Equal(names, []string{"get_approval", "get_execution", "get_node_output", "run_jobs_a", "run_workflow"}) {
 		t.Fatalf("invoke tools %v", names)
 	}

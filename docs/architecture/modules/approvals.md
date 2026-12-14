@@ -58,4 +58,4 @@ of its own:
 - The replay runs inside the approve request. A slow action makes the approval call slow.
 - A crash between the decision and the stored result leaves `approved` without `resultStatus`. Check the audit log for the replay's outcome.
 - Publishing through an approval records the token's issuer as publisher; the approver is in the audit log and on the approval.
-- Fixtures with `live` nodes are not gated yet (ADR 0031, open points).
+- Fixtures with `live` nodes: `agentMayRunLive` (`internal/api/tests.go`) lets agent tokens mark nodes `live` only where they could run the workflow without a person. That needs `invoke` for the workflow and no run policy covering it. Otherwise tests would bypass the policy.

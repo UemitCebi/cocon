@@ -78,7 +78,7 @@ workflows/<key>.json             one definition; the path is the key
 tests/<key>/<fixture name>.json  fixtures of that workflow
 ```
 
-Write `cocon.json` too: the CLI needs it to find the project. `cocon validate` checks offline, `cocon test` runs fixtures, `cocon plan` / `cocon deploy` save drafts. `deploy` does not store fixtures; keep them in `tests/`.
+Write `cocon.json` too: the CLI needs it to find the project. The server's instructions name your token's project ID. `cocon validate` checks offline, `cocon test` runs fixtures, `cocon plan` / `cocon deploy` save drafts. `deploy` does not store fixtures; keep them in `tests/`.
 
 ## Working loop
 
