@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"cocon.xebi.io/internal/audit"
@@ -49,6 +50,12 @@ const instructions = `cocon runs workflows: JSON definitions of nodes and connec
 - Invoke: each published workflow you may run is a tool named run_<key> ("/" becomes "_"); run_workflow runs one by key, also when it was published after you connected.
 - Approvals: a project's approval policies (list_approval_policies) can make a run, deploy or publish wait for a person. Such a call returns an approval instead of acting; tell your user, and follow it with get_approval. request_publish asks for a publish when a policy allows it.
 Errors explain what to change; nodes never return credentials.`
+
+// projectNote tells the agent its project, for example for the cocon.json
+// of a repository ({"project": "<id>"}).
+func projectNote(id uuid.UUID) string {
+	return "\nYour token's project: " + id.String() + ` (in a repository's cocon.json: {"project": "` + id.String() + `"}).`
+}
 
 // New returns the /mcp handler. Only agent tokens are accepted.
 func New(cfg Config) http.Handler {
@@ -93,7 +100,7 @@ func New(cfg Config) http.Handler {
 // capabilities.
 func (cfg Config) server(ctx context.Context, p auth.Principal, api apiCall) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "cocon", Title: "cocon", Version: version.Version},
-		&mcp.ServerOptions{Instructions: instructions})
+		&mcp.ServerOptions{Instructions: instructions + projectNote(p.Scope.ProjectID)})
 	t := tools{cfg: cfg, p: p, api: api, project: p.Scope.ProjectID.String()}
 	reads := p.Scope.Has(auth.CapDiagnose) || p.Scope.Has(auth.CapAuthor)
 	if reads || p.Scope.Has(auth.CapInvoke) {

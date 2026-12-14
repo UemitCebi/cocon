@@ -113,4 +113,5 @@ curl "$COCON_URL/v1/projects/$PROJECT/audit?tokenId=$TOKEN_ID" \
 ## Gotchas
 
 - Tokens with an invoke list and no other capability see only the listed workflows.
+- Agents may mark fixture nodes `live` (run for real) only where they could run the workflow without a person: with `invoke` for it, and no run approval policy covering it.
 - Recorded fixtures (`record_fixture`) contain real execution data. The agent should replace personal data and secrets before storing them.

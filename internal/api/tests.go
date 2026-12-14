@@ -6,8 +6,11 @@ import (
 	"net/http"
 	"sync"
 
+	"github.com/google/uuid"
+
 	"cocon.xebi.io/internal/auth"
 	"cocon.xebi.io/internal/deploy"
+	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/testrun"
 )
 
@@ -100,6 +103,9 @@ func (h *handlers) runTests(w http.ResponseWriter, r *http.Request, p auth.Princ
 				c, err = testrun.NewCase(fx.Key, fx.Name, e.Def, f, h.registry)
 			}
 		}
+		if err == nil && p.IsAgent() && len(c.Fixture.Live) > 0 {
+			err = h.agentMayRunLive(r, p, project, e)
+		}
 		if err == nil && c.Prepared.UsesCredentials {
 			if mayUseCreds == nil {
 				_, aerr := h.auth.Authorize(r.Context(), p, project, auth.CredentialUse)
@@ -169,4 +175,34 @@ func (h *handlers) recordFixture(w http.ResponseWriter, r *http.Request, p auth.
 		out.Key = &wf.Key.String
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// agentMayRunLive decides whether an agent token may let a fixture's nodes
+// with side effects run for real: only where it could run the workflow
+// without a person anyway. It needs invoke for the workflow, and no run
+// approval policy may cover it, or tests would bypass the policy
+// (ADR 0031).
+func (h *handlers) agentMayRunLive(r *http.Request, p auth.Principal, project uuid.UUID, e deploy.Entry) error {
+	if !p.Scope.Has(auth.CapInvoke) {
+		return errors.New(`"live" nodes cause real side effects, which needs the invoke capability; pin them instead`)
+	}
+	pol, ok, err := h.store.ApprovalPolicyFor(r.Context(), p.TenantID, project, store.ApprovalRun)
+	if err != nil {
+		return err
+	}
+	if e.Draft == deploy.Create {
+		// A new workflow is on no invoke list, and only a policy for all
+		// workflows covers it.
+		if len(p.Scope.Workflows) > 0 || (ok && len(pol.Workflows) == 0) {
+			return errors.New(`"live" nodes of a new workflow need the right to run every workflow without approval; pin them instead`)
+		}
+		return nil
+	}
+	if !p.MayInvoke(e.WorkflowID) {
+		return errors.New(`"live" nodes cause real side effects, and this token may not run this workflow; pin them instead`)
+	}
+	if ok && pol.Covers(e.WorkflowID) {
+		return errors.New(`a run approval policy covers this workflow, so its side effects need a person: "live" nodes are refused to agents; pin them instead`)
+	}
+	return nil
 }

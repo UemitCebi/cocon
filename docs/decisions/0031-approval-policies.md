@@ -128,9 +128,11 @@ request. Teams use cocon itself to route approvals.
 
 ## Open points
 
-- Fixtures with `live` nodes let an author agent cause side effects
-  through `run_tests` without a `run` policy. Gate them, or forbid `live`
-  for agents, in a follow-up.
+- ~~Fixtures with `live` nodes let an author agent cause side effects
+  through `run_tests` without a `run` policy.~~ Resolved: agent tokens may
+  mark nodes `live` only where they could run the workflow without a
+  person. That needs `invoke` for the workflow and no run policy covering
+  it; for a new workflow, no invoke list and no policy for all workflows.
 - Two approvers (four-eyes) and "not the token's issuer" can come as
   policy options.
 
