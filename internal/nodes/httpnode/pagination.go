@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -81,7 +80,7 @@ func (pg *pagination) check() error {
 // paginate sends the request and its follow-up pages and returns one item
 // per record. Every page is sent to the first request's scheme and host
 // only, because credentials go with each page.
-func (r *Request) paginate(ctx context.Context, p params, auth func(*http.Request) error) ([]sdk.Item, error) {
+func (r *Request) paginate(ctx context.Context, p params, a *authorizer) ([]sdk.Item, error) {
 	pg := *p.Pagination
 	if err := pg.check(); err != nil {
 		return nil, sdk.Permanent(err)
@@ -113,13 +112,11 @@ func (r *Request) paginate(ctx context.Context, p params, auth func(*http.Reques
 			cancel()
 			return nil, sdk.Permanent(fmt.Errorf("next page %s://%s is not on %s://%s", req.URL.Scheme, req.URL.Host, origin.Scheme, origin.Host))
 		}
-		if auth != nil {
-			if err := auth(req); err != nil {
-				cancel()
-				return nil, err
-			}
+		if err := a.apply(req); err != nil {
+			cancel()
+			return nil, err
 		}
-		res, err := r.do(req, p)
+		res, err := r.do(req, p, a)
 		cancel()
 		if err != nil {
 			return nil, fmt.Errorf("page %d: %w", page, err)

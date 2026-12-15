@@ -46,18 +46,21 @@ func CredentialTypes() []sdk.CredentialType {
 		{Type: "httpQuery", DisplayName: "Query Auth", Fields: []sdk.CredentialField{
 			{Name: "name", DisplayName: "Parameter name", Required: true},
 			{Name: "value", DisplayName: "Parameter value", Secret: true, Required: true}}},
+		oauth2CredentialType(),
 	}
 }
 
-var authTypes = []string{"httpBasic", "httpBearer", "httpHeader", "httpQuery"}
+var authTypes = []string{"httpBasic", "httpBearer", "httpHeader", "httpQuery", oauth2Type}
 
 // Request is the http.request@1 node.
 type Request struct {
 	client *http.Client
+	tokens *tokens
 }
 
-// New returns the node using client (a netguard client in production).
-func New(client *http.Client) *Request { return &Request{client: client} }
+// New returns the node using client (a netguard client in production); OAuth2
+// tokens are fetched through the same client.
+func New(client *http.Client) *Request { return &Request{client: client, tokens: newTokens()} }
 
 var mainPort = []sdk.Port{{Name: "main"}}
 
@@ -110,7 +113,10 @@ func (r *Request) Execute(ctx context.Context, in sdk.Input, out sdk.Output) err
 	if err != nil && !errors.Is(err, sdk.ErrNoCredential) {
 		return err
 	}
-	hasCred := err == nil
+	var a *authorizer
+	if err == nil {
+		a = r.authorizer(cred)
+	}
 	return sdk.PerItem(ctx, in, out, func(ctx context.Context, in sdk.Input, i int, item sdk.Item) ([]sdk.Item, error) {
 		var p params
 		for _, name := range paramNames {
@@ -123,11 +129,7 @@ func (r *Request) Execute(ctx context.Context, in sdk.Input, out sdk.Output) err
 			if p.IdempotencyKey {
 				return nil, sdk.Permanent(errors.New("idempotencyKey cannot be used with pagination"))
 			}
-			var auth func(*http.Request) error
-			if hasCred {
-				auth = func(req *http.Request) error { return applyAuth(req, cred) }
-			}
-			return r.paginate(ctx, p, auth)
+			return r.paginate(ctx, p, a)
 		}
 		var bin *binaryBody
 		if p.BodyType == "binary" {
@@ -147,15 +149,13 @@ func (r *Request) Execute(ctx context.Context, in sdk.Input, out sdk.Output) err
 			return nil, err
 		}
 		defer cancel()
-		if hasCred {
-			if err := applyAuth(req, cred); err != nil {
-				return nil, err
-			}
+		if err := a.apply(req); err != nil {
+			return nil, err
 		}
 		if p.IdempotencyKey {
 			req.Header.Set("Idempotency-Key", in.Execution().IdempotencyKey()+"/"+strconv.Itoa(i))
 		}
-		res, err := r.do(req, p)
+		res, err := r.do(req, p, a)
 		if err != nil {
 			return nil, err
 		}
@@ -352,6 +352,41 @@ func values(v any) []string {
 	}
 }
 
+// authorizer adds a credential to requests; for OAuth2 it also forgets a
+// token the API rejected.
+type authorizer struct {
+	r    *Request
+	cred sdk.Credential
+}
+
+func (r *Request) authorizer(c sdk.Credential) *authorizer { return &authorizer{r: r, cred: c} }
+
+// apply authorizes req; a nil authorizer does nothing.
+func (a *authorizer) apply(req *http.Request) error {
+	if a == nil {
+		return nil
+	}
+	if a.cred.Type == oauth2Type {
+		tok, err := a.r.tokens.get(req.Context(), a.r.client, a.cred)
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Authorization", "Bearer "+tok)
+		return nil
+	}
+	return applyAuth(req, a.cred)
+}
+
+// rejected reports a 401: an OAuth2 token is dropped, and the error becomes
+// retryable, since a retry fetches a new token.
+func (a *authorizer) rejected() bool {
+	if a == nil || a.cred.Type != oauth2Type {
+		return false
+	}
+	a.r.tokens.drop(a.cred)
+	return true
+}
+
 func applyAuth(req *http.Request, c sdk.Credential) error {
 	switch c.Type {
 	case "httpBasic":
@@ -370,7 +405,7 @@ func applyAuth(req *http.Request, c sdk.Credential) error {
 	return nil
 }
 
-func (r *Request) do(req *http.Request, p params) (result, error) {
+func (r *Request) do(req *http.Request, p params, a *authorizer) (result, error) {
 	resp, err := r.client.Do(req)
 	if err != nil {
 		if netguard.IsBlocked(err) {
@@ -388,9 +423,10 @@ func (r *Request) do(req *http.Request, p params) (result, error) {
 	if len(raw) > MaxResponseBytes {
 		return result{}, sdk.Permanent(fmt.Errorf("response larger than %d MiB", MaxResponseBytes>>20))
 	}
+	renewed := resp.StatusCode == http.StatusUnauthorized && a.rejected()
 	if resp.StatusCode >= 400 && !p.NeverError {
 		err := fmt.Errorf("HTTP %s: %s", resp.Status, snippet(raw))
-		if resp.StatusCode == 408 || resp.StatusCode == 429 || resp.StatusCode >= 500 {
+		if renewed || resp.StatusCode == 408 || resp.StatusCode == 429 || resp.StatusCode >= 500 {
 			return result{}, sdk.Retryable(err)
 		}
 		return result{}, sdk.Permanent(err)
