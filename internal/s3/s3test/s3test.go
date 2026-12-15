@@ -1,4 +1,5 @@
-// Package s3test starts MinIO for tests of S3 code.
+// Package s3test starts an S3-compatible server (Versity S3 Gateway on a
+// POSIX directory) for tests of S3 code. MinIO no longer publishes images.
 package s3test
 
 import (
@@ -12,10 +13,11 @@ import (
 	"cocon.xebi.io/internal/s3"
 )
 
-// Image is the MinIO release the tests run against.
-const Image = "minio/minio:RELEASE.2023-11-20T22-40-07Z"
+// Image is the S3 server the tests run against. It checks SigV4 signatures
+// like AWS.
+const Image = "versity/versitygw:v1.12.0"
 
-// Start runs MinIO until the test ends, creates the buckets and returns the
+// Start runs the server until the test ends, creates the buckets and returns the
 // account's config (path-style endpoint on 127.0.0.1).
 func Start(t *testing.T, buckets ...string) s3.Config {
 	t.Helper()
@@ -23,17 +25,17 @@ func Start(t *testing.T, buckets ...string) s3.Config {
 	ctx := context.Background()
 	ctr, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{Started: true,
 		ContainerRequest: testcontainers.ContainerRequest{
-			Image:        Image,
-			Cmd:          []string{"server", "/data"},
-			Env:          map[string]string{"MINIO_ROOT_USER": "cocon-test", "MINIO_ROOT_PASSWORD": "cocon-test-secret"},
-			ExposedPorts: []string{"9000/tcp"},
-			WaitingFor:   wait.ForHTTP("/minio/health/live").WithPort("9000/tcp"),
+			Image: Image,
+			Entrypoint: []string{"/bin/sh", "-c", "mkdir -p /tmp/s3/data /tmp/s3/meta && exec /usr/local/bin/versitygw " +
+				"--access cocon-test --secret cocon-test-secret posix --sidecar /tmp/s3/meta /tmp/s3/data"},
+			ExposedPorts: []string{"7070/tcp"},
+			WaitingFor:   wait.ForListeningPort("7070/tcp"),
 		}})
 	testcontainers.CleanupContainer(t, ctr)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ep, err := ctr.PortEndpoint(ctx, "9000/tcp", "http")
+	ep, err := ctr.PortEndpoint(ctx, "7070/tcp", "http")
 	if err != nil {
 		t.Fatal(err)
 	}

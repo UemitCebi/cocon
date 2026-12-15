@@ -39,7 +39,7 @@ const exportWF = `{"schemaVersion":2,"name":"order export","nodes":[
 
 // TestS3Node is the 4d reference for S3 (ADR 0037): a person creates the s3
 // credential, fixtures must pin the S3 nodes, and a published workflow
-// uploads a generated CSV to MinIO, lists it and reads it back.
+// uploads a generated CSV to the s3test server, lists it and reads it back.
 func TestS3Node(t *testing.T) {
 	st, _ := storetest.SetupURL(t)
 	fs, err := blob.NewFS(t.TempDir(), 1<<20)

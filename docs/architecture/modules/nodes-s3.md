@@ -1,7 +1,7 @@
 ---
 title: nodes/s3node and s3 modules
 status: current
-summary: Minimal S3 client (internal/s3, SigV4, put/get/head/delete/list, AWS and S3-compatible endpoints), the MinIO test helper s3test, and the S3 node s3.object@1 (upload, download, list, delete) with the s3 credential type (ADR 0037).
+summary: Minimal S3 client (internal/s3, SigV4, put/get/head/delete/list, AWS and S3-compatible endpoints), the s3test helper (Versity S3 Gateway in a container), and the S3 node s3.object@1 (upload, download, list, delete) with the s3 credential type (ADR 0037).
 related_code:
   - internal/s3
   - internal/nodes/s3node
@@ -19,11 +19,11 @@ HTTP client is a [netguard](netguard.md) client.
 ## Key files
 
 - `internal/s3/s3.go` — `Config{AccessKeyID, SecretAccessKey, SessionToken, Region, Endpoint}`, `New(cfg, httpClient)`; `Put` (streamed, `UNSIGNED-PAYLOAD`), `Get`, `Head`, `Delete`, `List(bucket, prefix, token, maxKeys)`, `CreateBucket`; `Error{Status, Code, Message}` with `Retryable()`, `IsNotFound`; SigV4 signing and URI encoding; virtual-hosted URLs on AWS, path-style on custom endpoints and for bucket names with dots.
-- `internal/s3/s3test/s3test.go` — `Start(t, buckets...)`: MinIO in a container, returns the `Config`.
+- `internal/s3/s3test/s3test.go` — `Start(t, buckets...)`: the Versity S3 Gateway (`versity/versitygw`, POSIX backend, strict SigV4) in a container; returns the `Config`. MinIO no longer publishes images, so CI cannot pull it.
 - `internal/s3/sign_test.go` — the signer against AWS's documented example; URI encoding.
-- `internal/s3/s3_test.go` — round trip against MinIO: awkward keys, empty object, paging, not-found, wrong secret.
+- `internal/s3/s3_test.go` — round trip against the s3test server: awkward keys, empty object, paging, not-found, wrong secret.
 - `internal/nodes/s3node/s3node.go` — `New(httpClient)`, `Describe`, `ValidateParams`, per-item `upload`/`download`/`list`/`delete`, `classify`, `CredentialType`.
-- `internal/nodes/s3node/s3node_test.go` — every operation against MinIO, error classes, the network guard.
+- `internal/nodes/s3node/s3node_test.go` — every operation against the s3test server, error classes, the network guard.
 
 ## Interfaces / contracts
 
@@ -36,4 +36,4 @@ HTTP client is a [netguard](netguard.md) client.
 
 - `Head` responses have no body, so a missing object is `NotFound` from the status alone.
 - An upload's `key` defaults to the binary data's file name; without one the node fails.
-- `TestS3Node` (`internal/api`) is the end-to-end reference: a CSV from `util.convertToFile` is uploaded to MinIO, listed, downloaded and parsed again.
+- `TestS3Node` (`internal/api`) is the end-to-end reference: a CSV from `util.convertToFile` is uploaded to the s3test server, listed, downloaded and parsed again.

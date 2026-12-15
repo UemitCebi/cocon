@@ -13,9 +13,9 @@ import (
 	"cocon.xebi.io/internal/s3/s3test"
 )
 
-// TestMinIO: every operation against a real S3 implementation, with keys
+// TestRoundTrip: every operation against a real S3 implementation, with keys
 // that need encoding, paging, missing objects and a wrong secret.
-func TestMinIO(t *testing.T) {
+func TestRoundTrip(t *testing.T) {
 	cfg := s3test.Start(t, "reports")
 	c, err := s3.New(cfg, http.DefaultClient)
 	if err != nil {
