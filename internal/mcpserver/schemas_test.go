@@ -31,8 +31,8 @@ func guideExamples(t *testing.T) []map[string]any {
 		}
 		blocks = append(blocks, m)
 	}
-	if len(blocks) != 4 {
-		t.Fatalf("guide has %d JSON examples, want 4", len(blocks))
+	if len(blocks) != 6 {
+		t.Fatalf("guide has %d JSON examples, want 6", len(blocks))
 	}
 	return blocks
 }

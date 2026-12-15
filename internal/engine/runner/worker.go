@@ -210,7 +210,9 @@ func (w *Worker) execute(ctx context.Context, c store.Claim, log *slog.Logger, s
 	cancelRun()
 	st.duration = time.Since(start)
 	log.Debug("node executed", "duration", st.duration, "err", execErr)
-	m := &store.RunMetrics{DurationMs: st.duration.Milliseconds()}
+	out.mu.Lock()
+	m := &store.RunMetrics{DurationMs: st.duration.Milliseconds(), InputTokens: out.usage.InputTokens, OutputTokens: out.usage.OutputTokens}
+	out.mu.Unlock()
 	st.metrics = m
 	for _, items := range in.ports {
 		m.ItemsIn += len(items)
@@ -649,7 +651,16 @@ type output struct {
 	wait     *sdk.Wait      // sdk.Suspend
 	children *children      // subworkflow.Starter
 	wfWrites map[string]any // wfstate.Writer
+	usage    sdk.Usage      // sdk.RecordUsage, summed
 	err      error          // first invalid Emit; fails the run
+}
+
+// RecordUsage implements sdk.UsageRecorder; calls add up.
+func (o *output) RecordUsage(u sdk.Usage) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.usage.InputTokens += u.InputTokens
+	o.usage.OutputTokens += u.OutputTokens
 }
 
 // Emit records an item. Lineage must point at items of this run's inputs;

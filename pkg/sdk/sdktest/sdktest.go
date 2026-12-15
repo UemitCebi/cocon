@@ -144,6 +144,14 @@ type Output struct {
 	Response *sdk.Response
 	// Wait is the last sdk.Suspend call (nil if none).
 	Wait *sdk.Wait
+	// Usage is the sum of sdk.RecordUsage calls.
+	Usage sdk.Usage
+}
+
+// RecordUsage implements sdk.UsageRecorder.
+func (o *Output) RecordUsage(u sdk.Usage) {
+	o.Usage.InputTokens += u.InputTokens
+	o.Usage.OutputTokens += u.OutputTokens
 }
 
 // Suspend implements sdk.Suspender.

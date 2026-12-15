@@ -240,6 +240,9 @@ type RunMetrics struct {
 	ItemsOut    int   `json:"itemsOut"`
 	OutputBytes int64 `json:"outputBytes"`
 	DurationMs  int64 `json:"durationMs"`
+	// Usage of metered services (LLM tokens, ADR 0035), also when the run failed.
+	InputTokens  int64 `json:"inputTokens,omitempty"`
+	OutputTokens int64 `json:"outputTokens,omitempty"`
 }
 
 // CompleteNodeRun stores the result and plans the next steps in one

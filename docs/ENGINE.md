@@ -113,7 +113,7 @@ node_runs (                                 -- also the job queue (§5.1)
   output_source  uuid NULL,                 -- retry-from: reuse outputs of this node run
   error          jsonb NULL,
   attempts_log   jsonb NOT NULL DEFAULT '[]', -- error + timing per failed attempt
-  metrics        jsonb NULL,                -- itemsIn/itemsOut, outputBytes, durationMs (tokens later)
+  metrics        jsonb NULL,                -- itemsIn/itemsOut, outputBytes, durationMs, inputTokens/outputTokens (LLM)
   created_at, started_at, finished_at  timestamptz,
   UNIQUE (execution_id, node_id, scope)
 )
@@ -364,7 +364,7 @@ func Permanent(err error) error
 ### 7.1 Credential types
 Defined like nodes: `Type`, JSON Schema of fields (marked `secret`), optional `Test(ctx)` method ("Test connection"). Slice 1 types: `httpBasic`, `httpBearer`, `httpHeader`, `httpQuery`, `oauth2ClientCredentials`, `postgres`, `llmProvider` (slice 2).
 
-*Implemented so far:* `sdk.CredentialType` (fields with `Secret`/`Required`, `Validate`), node slots `Description.Credentials`, `Input.Credential(slot)`; types `httpBasic`, `httpBearer`, `httpHeader`, `httpQuery`, `oauth2ClientCredentials` ([ADR 0034](decisions/0034-oauth2-client-credentials.md)), `postgres`. Storage and encryption: [ADR 0018](decisions/0018-credentials-and-outbound-http.md). `Test(ctx)` is not implemented yet.
+*Implemented so far:* `sdk.CredentialType` (fields with `Secret`/`Required`, `Validate`), node slots `Description.Credentials`, `Input.Credential(slot)`; types `httpBasic`, `httpBearer`, `httpHeader`, `httpQuery`, `oauth2ClientCredentials` ([ADR 0034](decisions/0034-oauth2-client-credentials.md)), `postgres`, `llmProvider` ([ADR 0035](decisions/0035-llm-node.md)). Storage and encryption: [ADR 0018](decisions/0018-credentials-and-outbound-http.md). `Test(ctx)` is not implemented yet.
 
 ### 7.2 Code node contract
 ```js

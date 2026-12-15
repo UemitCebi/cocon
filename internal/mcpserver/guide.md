@@ -120,6 +120,48 @@ A sync remembers how far it got in the **workflow state** and fetches only what 
 }
 ```
 
+## LLM node
+
+`llm.prompt@1` asks a model one question per item, for small judgments a workflow makes unattended: classify, extract, summarize. A person creates the `llmProvider` credential; you reference it by name and pick a model the credential allows.
+
+```json
+{
+  "schemaVersion": 2,
+  "name": "Ticket triage",
+  "nodes": [
+    {"id": "start", "name": "Start", "type": "core.manualTrigger@1", "settings": {}},
+    {"id": "classify", "name": "Classify ticket", "type": "llm.prompt@1", "credentials": {"llm": {"name": "claude"}},
+     "params": {"model": "claude-haiku-5-5", "effort": "low", "system": "Classify the support ticket.", "prompt": "{{ json.text }}",
+                "schema": {"type": "object", "required": ["label"], "properties": {"label": {"enum": ["billing", "bug", "other"]}}},
+                "outputField": "triage"},
+     "settings": {"retry": {"maxAttempts": 2}}},
+    {"id": "billing", "name": "Billing only", "type": "core.filter@1", "params": {"condition": "{{ json.triage.label == 'billing' }}"}, "settings": {}}
+  ],
+  "connections": [
+    {"from": "start", "fromPort": "main", "to": "classify", "toPort": "main"},
+    {"from": "classify", "fromPort": "main", "to": "billing", "toPort": "main"}
+  ]
+}
+```
+
+The fixture pins what the LLM would answer, so the test checks your filter, not the model:
+
+```json
+{
+  "description": "billing tickets pass, others are dropped",
+  "input": [{"text": "My invoice is wrong"}, {"text": "The app crashes"}],
+  "pin": {"classify": {"main": [
+    {"text": "My invoice is wrong", "triage": {"label": "billing"}},
+    {"text": "The app crashes", "triage": {"label": "bug"}}]}},
+  "expect": {"nodes": {"billing": {"main": {"count": 1, "items": [{"text": "My invoice is wrong", "triage": {"label": "billing"}}]}}}}
+}
+```
+
+- The answer goes into `outputField` (default `response`); the item's other fields stay. With `schema` the answer is parsed JSON, checked against the schema; give it a retry policy, because an answer that misses the schema is retryable. Without `schema` it is text.
+- `maxTokens` (default 4096, at most 16000) bounds the answer; an answer cut off there fails. `effort` (`low` … `max`) only applies to Anthropic; `low` suits classification. There is no `temperature`.
+- Fixtures must pin the node (or list it in `live`), as above. Run one fixture live before deploying to see real answers; it costs tokens.
+- Token usage shows in the node run's metrics (`inputTokens`, `outputTokens`).
+
 ## Repository layout
 
 When you keep workflows in files (the `cocon` CLI deploys them):
