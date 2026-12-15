@@ -25,7 +25,7 @@ Package `cocon.xebi.io/internal/ui`.
 - `static/app.js` — the app: API client (bearer token from `sessionStorage`; 401 → login), `h`/`fill` DOM helpers (text only), hash router, pages:
   - `#/login`;
   - `#/p/{project}/approvals[/{status}]` (pending refreshed every 15 s), `#/a/{approval}`: requester (agent token name), changes (publish: published version → draft diff with stale warnings; deploy: plan and current export → requested diffs; run: input), approve/reject with comment, result;
-  - `#/p/{project}/workflows`, `#/w/{workflow}[/{cursor}]` (state, executions), `#/e/{execution}` (status, error, saved state, node runs; a node's output on click);
+  - `#/p/{project}/workflows`, `#/w/{workflow}[/{cursor}]` (state, executions; an Activate/Deactivate button, disabled until a version is published, showing a link when a policy holds the change for approval), `#/e/{execution}` (status, error, saved state, node runs; a node's output on click);
   - `#/p/{project}/audit[/{via}[/{cursor}]]`.
 - `static/diff.js` — `lineDiff` (LCS on the changed middle, removals before additions, full replace above 4M cells), `hunks` (context lines, skipped runs), `changed`.
 - `static/format.js` — `stable`/`pretty` (key-sorted JSON), `shortId`, `when`, `ago`.

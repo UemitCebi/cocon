@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS github_issues (
     title           text NOT NULL,
     state           text NOT NULL,
     is_pull_request boolean NOT NULL,
+    labels          jsonb NOT NULL DEFAULT '[]',  -- label names
     html_url        text NOT NULL,
     updated_at      timestamptz NOT NULL
 );

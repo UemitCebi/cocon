@@ -29,7 +29,7 @@ func TestValidator(t *testing.T) {
 	for _, p := range v.Validate(bad, false) {
 		got = append(got, p.Error())
 	}
-	want := []string{"url: is required", "extra: is not a known parameter", "method: must be one of \"GET\", \"POST\"", "n: must be integer, got number",
+	want := []string{"url: is required", "extra: is not a known parameter (known: method, n, opt, rate, tags, url, x-hint)", "method: must be one of \"GET\", \"POST\"", "n: must be integer, got number",
 		"opt: must be boolean or string, got number", "rate: must be less than 1", "tags: must have at most 2 items", "tags[1]: must be string, got number"}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

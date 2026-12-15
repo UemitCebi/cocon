@@ -63,7 +63,7 @@ func (*Node) Describe() sdk.Description {
 			"query":{"type":"string"},
 			"parameters":{"type":"array"},
 			"table":{"type":"string"},
-			"columns":{"type":"object"},
+			"columns":{"type":"object","description":"column -> value for insert, update and upsert; objects and arrays are written as JSON (for json and jsonb columns), so pass them as they are rather than as text"},
 			"where":{"type":"object"},
 			"conflictColumns":{"type":"array","items":{"type":"string"}}}}`),
 	}

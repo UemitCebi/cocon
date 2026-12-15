@@ -21,7 +21,7 @@
        "operation": "upsert", "table": "github_issues", "conflictColumns": ["id"],
        "columns": {
          "id": "{{ json.id }}", "number": "{{ json.number }}", "title": "{{ json.title }}", "state": "{{ json.state }}",
-         "is_pull_request": "{{ json.pull_request != nil }}", "html_url": "{{ json.html_url }}", "updated_at": "{{ json.updated_at }}"
+         "is_pull_request": "{{ json.pull_request != nil }}", "labels": "{{ map(json.labels ?? [], #.name) }}", "html_url": "{{ json.html_url }}", "updated_at": "{{ json.updated_at }}"
        }
      },
      "settings": {}},

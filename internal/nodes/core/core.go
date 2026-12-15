@@ -99,7 +99,7 @@ type Set struct{}
 func (Set) Describe() sdk.Description {
 	return sdk.Description{Type: "core.set", Version: 1, Mode: sdk.ModePerItem, DisplayName: "Edit Fields (Set)", Category: "transform",
 		Inputs: main, Outputs: main, Idempotent: true,
-		Params: schema(`{"type":"object","properties":{"fields":{"type":"object"},"keepOtherFields":{"type":"boolean","default":true}}}`)}
+		Params: schema(`{"type":"object","properties":{"fields":{"type":"object","description":"field -> value; a value that is a single expression keeps its type (numbers, booleans, arrays, objects, null)"},"keepOtherFields":{"type":"boolean","default":true,"description":"false outputs only the fields set here"}}}`)}
 }
 
 func (Set) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
