@@ -14,6 +14,7 @@ schema.sql                                         the target table
 
 How it stays correct:
 - It fetches with `since = state.since` (GitHub's `since` is inclusive; left out on the first run, which fetches everything: GitHub returns nothing for the Unix epoch), sorted by update time, all pages (`pagination: linkHeader`).
+- Labels are stored as a `jsonb` array of names: `{{ map(json.labels ?? [], #.name) }}` is an array, and the Postgres node writes arrays as JSON.
 - The upsert makes repeats harmless: the boundary issue comes back every run, and a failed run is repeated in full.
 - `core.setState` keeps the newest `updated_at` (`max`), saved only when the whole run succeeds. An API error or a database error part-way leaves the watermark where it was.
 

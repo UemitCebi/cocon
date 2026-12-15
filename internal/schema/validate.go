@@ -263,7 +263,7 @@ func (v *Validator) validate(value any, path string, lenient bool, out *[]Proble
 			case ok:
 				p.validate(t[k], join(path, k), lenient, out)
 			case v.noExtra:
-				*out = append(*out, Problem{Path: join(path, k), Message: "is not a known parameter"})
+				*out = append(*out, Problem{Path: join(path, k), Message: "is not a known parameter" + v.known()})
 			case v.additional != nil:
 				v.additional.validate(t[k], join(path, k), lenient, out)
 			}
@@ -294,6 +294,19 @@ func (v *Validator) validate(value any, path string, lenient bool, out *[]Proble
 			}
 		}
 	}
+}
+
+// known lists the declared properties for an unknown-parameter problem, so
+// an author (often an agent) sees the right name without another lookup.
+func (v *Validator) known() string {
+	if len(v.properties) == 0 {
+		return ""
+	}
+	names := slices.Sorted(maps.Keys(v.properties))
+	if len(names) > 30 {
+		names = append(names[:30], "…")
+	}
+	return " (known: " + strings.Join(names, ", ") + ")"
 }
 
 func number(v any) (float64, bool) {

@@ -309,7 +309,7 @@ async function workflowPage(id, cursor) {
     h("h1", null, wf.name, wf.key ? h("span", { class: "muted" }, `  ${wf.key}`) : null),
     h("div", { class: "panel" }, h("dl", { class: "meta" },
       h("dt", null, "Published"), h("dd", null, wf.publishedVersionId ? h("code", null, wf.publishedVersionId) : "not published"),
-      h("dt", null, "Active"), h("dd", null, wf.active ? "yes" : "no"),
+      h("dt", null, "Active"), h("dd", null, activeControl(wf)),
       h("dt", null, "Draft revision"), h("dd", null, String(wf.draftRevision)))),
     h("h2", null, "State"),
     state.error ? errorBox(state.error) : state.version === 0 ? h("p", { class: "muted" }, "No state saved yet.")
@@ -320,6 +320,35 @@ async function workflowPage(id, cursor) {
       badge(e.status), e.mode, when(e.createdAt), e.finishedAt ? ago(e.finishedAt) : "", h("code", null, shortId(e.id)),
     ]), (i) => go(`#/e/${items[i].id}`)),
     execs.nextCursor ? h("p", null, link(`#/w/${id}/${encodeURIComponent(execs.nextCursor)}`, "Older executions →")) : null);
+}
+
+// activeControl shows whether the workflow's triggers are live, with a
+// button to switch them; activating needs a published version. A project
+// policy may hold the change for approval (202).
+function activeControl(wf) {
+  const status = h("span");
+  const verb = wf.active ? "deactivate" : "activate";
+  const button = h("button", {
+    class: wf.active ? "danger" : "primary",
+    disabled: !wf.active && !wf.publishedVersionId,
+    title: !wf.active && !wf.publishedVersionId ? "Publish a version first" : "",
+    onclick: async () => {
+      button.disabled = true;
+      status.replaceChildren(h("span", { class: "muted" }, wf.active ? " Deactivating…" : " Activating…"));
+      try {
+        const r = await api("POST", `/v1/workflows/${wf.id}/${verb}`);
+        if (r.status === 202 && r.data?.approval?.id) {
+          status.replaceChildren(" Held for approval: ", link(`#/a/${r.data.approval.id}`, shortId(r.data.approval.id)));
+          return;
+        }
+        route();
+      } catch (e) {
+        status.replaceChildren(errorBox(e));
+        button.disabled = false;
+      }
+    },
+  }, wf.active ? "Deactivate" : "Activate");
+  return h("span", { class: "row" }, wf.active ? "yes " : "no ", button, status);
 }
 
 async function executionPage(id) {

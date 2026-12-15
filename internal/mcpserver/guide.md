@@ -34,6 +34,7 @@ String parameters may contain `{{ … }}` (expr-lang).
 - Variables: `json` (the current item), `item.index`, `vars`, `execution` (`id`, `mode`, `startedAt`), `state` (the workflow state, see Incremental sync). There is no `$json`, `$node` or `$input`.
 - Operators: arithmetic, `==`, `and`/`or`/`not`, `cond ? a : b`, `a ?? default`, `in`, `contains`, `startsWith`, `endsWith`, `matches`, `x.y?.z`.
 - Functions: `round`, `floor`, `ceil`, `abs`, `min`, `max`, `sum`, `mean`, `int`, `float`, `string`, `len`, `upper`, `lower`, `trim`, `split`, `join`, `replace`, `hasPrefix`, `hasSuffix`, `indexOf`, `filter`, `map`, `all`, `any`, `count`, `first`, `last`, `keys`, `values`, `toJSON`, `fromJSON`; dates `now()`, `date(s)`, `formatDate(d, "yyyy-MM-dd")`, `dateAdd(d, 1, "day")`, `dateDiff(a, b, "day")` in the workflow's time zone. Method calls (`x.Format()`) are not allowed; there is no `Math`.
+- Keep arrays and objects as values: `"{{ map(json.labels, #.name) }}"` is an array, and `postgres.query@1` writes arrays and objects into `json`/`jsonb` columns as JSON. Don't build JSON text by hand (`toJSON` indents its output).
 - Numbers are floating point: `10 * 1.19` is `11.899999999999999`. Round money explicitly: `round(x * 100) / 100`.
 - Write `{{ "{{" }}` for a literal `{{`.
 
@@ -101,6 +102,7 @@ A sync remembers how far it got in the **workflow state** and fetches only what 
 - Changes are saved **only when the whole execution succeeds**: if the upsert fails, the watermark stays and the next run fetches the same records again. So `mark` may sit next to `store`, as above. Upserts make repeats harmless.
 - If another execution or a person changed the state meanwhile, the execution fails with `state_conflict` and saves nothing. `get_workflow_state` shows the state; only a person can reset it.
 - `http.request@1` with `pagination` follows the pages and emits **one item per record** instead of one response item. `mode`: `linkHeader` (GitHub), `nextUrl` (`nextPath` to the next URL), `cursor` (`cursorPath`, sent as `param`), `page` or `offset` (`param`, optional `start` and `pageSize`). Records come from `itemsPath` in the body (empty: the body is the array). More pages than `maxPages` (default 100) fail the node unless `onMaxPages` is `stop`.
+- Pinned fixtures can't show what a real API returns. Before you deploy, run one fixture with the fetch node in `live` and the write pinned, and check the item count.
 - Fixtures: `state` is the state the run reads; `expect.state` checks what it would save (only the keys you list). Test runs never save state.
 
 ```json

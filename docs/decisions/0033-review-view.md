@@ -62,7 +62,9 @@ external systems and must never become markup.
   on demand.
 - **Audit log** per project with a `via` filter and paging.
 
-The view is read-only except for approval decisions. Everything else
+The view is read-only except for approval decisions and activating or
+deactivating a published workflow (added after the slice 4 milestone, where
+activation was the one step that still needed curl). Everything else
 (publishing, credentials, policies) stays with the CLI and API for now.
 
 **Tests.** Go tests check serving and headers. The pure parts (diff, stable

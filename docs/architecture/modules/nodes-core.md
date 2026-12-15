@@ -36,7 +36,7 @@ Package `cocon.xebi.io/internal/nodes/core`.
 | `core.errorTrigger@1` | — | Started by the scheduler role when a workflow naming this one in `settings.errorWorkflow` fails ([ADR 0024](../../decisions/0024-workflow-plumbing.md)); item `execution` (`id`, `workflowId`, `versionId`, `mode`, `error`, `lastNodeExecuted`, `url`) and `workflow` (`id`, `name`). Never executed. |
 | `core.scheduleTrigger@1` | `cron` or `interval` (≥ 1m), `overlap` (`skip`) | Started by the scheduler role while the workflow is active, in `settings.timezone` ([trigger](trigger.md)); item `scheduledAt`, `firedAt`, `timezone`. Never executed. |
 | `core.noop@1` | — | Passes items through. |
-| `core.set@1` | `fields` (object, dot paths), `keepOtherFields` (default true) | Per item. |
+| `core.set@1` | `fields` (object, dot paths), `keepOtherFields` (default true) | Per item. A field that is a single expression keeps its type (arrays and objects too); both parameters carry descriptions for agents. |
 | `core.merge@1` | — | Ports `input1`, `input2`; appends. `RunAlways`. |
 | `core.splitOut@1` | `field` | Array field → one item per element. |
 | `core.aggregate@1` | `field` (default `items`) | All items → one item `{field: [...]}`. `RunAlways`. |

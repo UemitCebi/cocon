@@ -43,7 +43,11 @@ type fakeGitHub struct {
 func (f *fakeGitHub) set(number int, title, updated string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.issues[number] = map[string]any{"id": 1000 + number, "number": number, "title": title, "state": "open",
+	labels := []any{}
+	if number%3 == 0 {
+		labels = []any{map[string]any{"id": 1, "name": "bug", "color": "d73a4a"}, map[string]any{"id": 2, "name": "good first issue", "color": "7057ff"}}
+	}
+	f.issues[number] = map[string]any{"id": 1000 + number, "number": number, "title": title, "state": "open", "labels": labels,
 		"html_url": fmt.Sprintf("https://github.com/acme/app/issues/%d", number), "updated_at": updated}
 }
 
@@ -288,6 +292,12 @@ func TestReferenceSync(t *testing.T) {
 	var title string
 	if err := wh.QueryRow(ctx, "SELECT title FROM github_issues WHERE number = 7").Scan(&title); err != nil || title != "issue 7 (edited)" {
 		t.Errorf("issue 7: %q %v", title, err)
+	}
+	// Labels arrive as a jsonb array of names: an array value is written as JSON.
+	var labels6, labels7 string
+	if err := wh.QueryRow(ctx, "SELECT (SELECT labels::text FROM github_issues WHERE number = 6), (SELECT labels::text FROM github_issues WHERE number = 7)").
+		Scan(&labels6, &labels7); err != nil || labels6 != `["bug", "good first issue"]` || labels7 != "[]" {
+		t.Errorf("labels: %s, %s, %v", labels6, labels7, err)
 	}
 	if n, _ := rows(); n != 251 || watermark() != at(301) {
 		t.Errorf("run 3: %d rows, watermark %s", n, watermark())
