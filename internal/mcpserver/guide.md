@@ -162,6 +162,10 @@ The fixture pins what the LLM would answer, so the test checks your filter, not 
 - Fixtures must pin the node (or list it in `live`), as above. Run one fixture live before deploying to see real answers; it costs tokens.
 - Token usage shows in the node run's metrics (`inputTokens`, `outputTokens`).
 
+## Sending email
+
+`email.send@1` sends one message per item through the `smtp` credential a person created: `to` (address, comma list or array), `cc`, `bcc`, `replyTo`, `from` (default: the credential's sender), `subject`, `text` and/or `html`, `attachments` (names of the item's binary data, e.g. `["data"]` after `util.convertToFile`). It outputs `{messageId, accepted}`. Fixtures must pin it. A failure after the message was handed over is not retried, so the email is never sent twice.
+
 ## Repository layout
 
 When you keep workflows in files (the `cocon` CLI deploys them):
