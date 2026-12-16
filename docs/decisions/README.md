@@ -18,8 +18,10 @@ Copy [`_template.md`](_template.md) to `NNNN-short-title.md` (next number).
 
 Newest first.
 
-- [0036 Sending email over SMTP](0036-email-send.md) — accepted
+- [0039 SFTP files](0039-sftp.md) — accepted
+- [0038 S3 as blob backend](0038-s3-blob-backend.md) — accepted
 - [0037 S3 objects](0037-s3.md) — accepted
+- [0036 Sending email over SMTP](0036-email-send.md) — accepted
 - [0035 LLM node and provider adapters](0035-llm-node.md) — accepted
 - [0034 OAuth2 client credentials in the HTTP Request node](0034-oauth2-client-credentials.md) — accepted
 - [0024 Error workflows, sub-workflows, retention and binary data](0024-workflow-plumbing.md) — accepted
