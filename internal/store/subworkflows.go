@@ -57,7 +57,7 @@ func (s *Store) ChildResults(ctx context.Context, tenantID, runID uuid.UUID) ([]
 			o, err := q.LastMainOutput(ctx, r.ID)
 			switch {
 			case err == nil:
-				if c.Items, err = s.outputItems(tenantID, o.Items, o.ItemsBlob); err != nil {
+				if c.Items, err = s.outputItems(ctx, tenantID, o.Items, o.ItemsBlob); err != nil {
 					return err
 				}
 			case !errors.Is(err, pgx.ErrNoRows):

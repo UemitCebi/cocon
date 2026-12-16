@@ -200,7 +200,7 @@ func (s *Store) LastMainOutput(ctx context.Context, tenantID, executionID uuid.U
 		if err != nil {
 			return err
 		}
-		items, err = s.outputItems(tenantID, o.Items, o.ItemsBlob)
+		items, err = s.outputItems(ctx, tenantID, o.Items, o.ItemsBlob)
 		return err
 	})
 	return items, err

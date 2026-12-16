@@ -3,6 +3,7 @@ package config
 import (
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -93,6 +94,27 @@ func TestWebhookSettings(t *testing.T) {
 	_, err = Load(env(map[string]string{"COCON_DATABASE_URL": "postgres://app@db/cocon", "COCON_PUBLIC_URL": "flows.example.com",
 		"COCON_WEBHOOK_MAX_BODY": "10", "COCON_WEBHOOK_RATE_LIMIT": "0", "COCON_WEBHOOK_RESPONSE_TIMEOUT": "1ms"}))
 	for _, want := range []string{"COCON_PUBLIC_URL", "COCON_WEBHOOK_MAX_BODY", "COCON_WEBHOOK_RATE_LIMIT", "COCON_WEBHOOK_RESPONSE_TIMEOUT"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("error %v does not mention %s", err, want)
+		}
+	}
+}
+
+func TestBlobS3Settings(t *testing.T) {
+	keyFile := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(keyFile, []byte("s3cret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(env(map[string]string{"COCON_DATABASE_URL": "postgres://app@db/cocon", "COCON_BLOB_S3_BUCKET": "files",
+		"COCON_BLOB_S3_PREFIX": "cocon/", "COCON_BLOB_S3_ENDPOINT": "https://s3.example.com", "COCON_BLOB_S3_REGION": "eu-central-1",
+		"COCON_BLOB_S3_ACCESS_KEY_ID": "AKID", "COCON_BLOB_S3_SECRET_ACCESS_KEY_FILE": keyFile}))
+	want := BlobS3{Bucket: "files", Prefix: "cocon/", Endpoint: "https://s3.example.com", Region: "eu-central-1", AccessKeyID: "AKID", SecretAccessKey: "s3cret"}
+	if err != nil || cfg.BlobS3 != want {
+		t.Fatalf("set: %+v %v", cfg.BlobS3, err)
+	}
+	_, err = Load(env(map[string]string{"COCON_DATABASE_URL": "postgres://app@db/cocon", "COCON_BLOB_DIR": "/data", "COCON_BLOB_S3_BUCKET": "files",
+		"COCON_BLOB_S3_ENDPOINT": "ftp://x"}))
+	for _, want := range []string{"COCON_BLOB_DIR or COCON_BLOB_S3_BUCKET", "COCON_BLOB_S3_ACCESS_KEY_ID", "COCON_BLOB_S3_ENDPOINT"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("error %v does not mention %s", err, want)
 		}

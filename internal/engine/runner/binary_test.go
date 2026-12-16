@@ -15,6 +15,8 @@ import (
 
 	"cocon.xebi.io/internal/blob"
 	"cocon.xebi.io/internal/engine/runner"
+	"cocon.xebi.io/internal/s3"
+	"cocon.xebi.io/internal/s3/s3test"
 	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/store/storetest"
 	"cocon.xebi.io/pkg/sdk"
@@ -23,8 +25,29 @@ import (
 // TestBinaryData: nodes store and read binary data through the engine;
 // items carry references only; executions record the blobs they use; a
 // reference to another tenant's blob is refused; sub-workflows receive
-// binary data; unreferenced blobs are collected (ADR 0024).
+// binary data; unreferenced blobs are collected (ADR 0024). It runs on
+// the filesystem and the S3 backend (ADR 0038).
 func TestBinaryData(t *testing.T) {
+	fs, err := blob.NewFS(t.TempDir(), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testBinaryData(t, fs)
+}
+
+func TestBinaryDataS3(t *testing.T) {
+	c, err := s3.New(s3test.Start(t, "blobs"), http.DefaultClient)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := blob.NewS3(c, "blobs", "cocon", t.TempDir(), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testBinaryData(t, b)
+}
+
+func testBinaryData(t *testing.T, be blob.Backend) {
 	st, url := storetest.SetupURL(t)
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
@@ -33,11 +56,7 @@ func TestBinaryData(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = super.Close(context.Background()) }()
-	fs, err := blob.NewFS(t.TempDir(), 1<<20)
-	if err != nil {
-		t.Fatal(err)
-	}
-	st.SetBlobs(fs)
+	st.SetBlobs(be)
 	e := newEnv(t, st, 2, runner.WorkerConfig{Lease: 2 * time.Second, PollInterval: 20 * time.Millisecond})
 	go func() { _ = runner.NewScheduler(e.engine, 50*time.Millisecond, e.log).Run(ctx) }()
 
@@ -124,7 +143,7 @@ func TestBinaryData(t *testing.T) {
 	if _, _, err := st.OpenBlob(ctx, e.tenant, orphan.ID); !errors.Is(err, store.ErrNotFound) {
 		t.Errorf("orphan still there: %v", err)
 	}
-	if _, err := fs.Open(e.tenant, orphan.ID); !errors.Is(err, blob.ErrNotFound) {
+	if _, err := be.Open(ctx, e.tenant, orphan.ID); !errors.Is(err, blob.ErrNotFound) {
 		t.Errorf("orphan file still there: %v", err)
 	}
 	if _, err := super.Exec(ctx, "UPDATE executions SET finished_at = now() - interval '400 days' WHERE tenant_id = $1", e.tenant); err != nil {
@@ -136,7 +155,7 @@ func TestBinaryData(t *testing.T) {
 	if n, err := st.CollectBlobs(ctx, store.BlobGrace, 100); err != nil || n != 1 {
 		t.Fatalf("collect after pruning: %d %v", n, err)
 	}
-	if _, err := fs.Open(e.tenant, ref.ID); !errors.Is(err, blob.ErrNotFound) {
+	if _, err := be.Open(ctx, e.tenant, ref.ID); !errors.Is(err, blob.ErrNotFound) {
 		t.Errorf("file of the collected blob: %v", err)
 	}
 }

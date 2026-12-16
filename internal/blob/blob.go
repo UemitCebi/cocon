@@ -1,16 +1,17 @@
-// Package blob stores binary data on the filesystem, content-addressed per
-// tenant (ADR 0024). It knows nothing about the database: the store keeps
-// the blobs table in step and serializes writers with garbage collection.
+// Package blob stores binary data content-addressed per tenant (ADR 0024)
+// in a backend: a filesystem directory (FS) or an S3 bucket (S3, ADR 0038).
+// It knows nothing about the database: the store keeps the blobs table in
+// step and serializes writers with garbage collection.
 package blob
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 
 	"github.com/google/uuid"
@@ -27,92 +28,59 @@ var idPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 // ValidID reports whether id has the form "sha256:<64 hex>".
 func ValidID(id string) bool { return idPattern.MatchString(id) }
 
-// FS keeps blobs under {root}/{tenant}/{aa}/{hex}; temporary files are
-// written to {root}/tmp first, on the same filesystem, and renamed.
-type FS struct {
-	root    string
-	maxSize int64
-}
-
-// NewFS creates the directory layout under root.
-func NewFS(root string, maxSize int64) (*FS, error) {
-	if err := os.MkdirAll(filepath.Join(root, "tmp"), 0o750); err != nil {
-		return nil, fmt.Errorf("blob: %w", err)
-	}
-	return &FS{root: root, maxSize: maxSize}, nil
+// Backend holds the bytes of blobs.
+type Backend interface {
+	// Stage writes r to a temporary file while hashing it; ErrTooLarge
+	// above the maximum size.
+	Stage(r io.Reader) (*Staged, error)
+	// Open opens a tenant's blob; ErrNotFound if it is missing or id is
+	// not a valid ID.
+	Open(ctx context.Context, tenant uuid.UUID, id string) (io.ReadCloser, error)
+	// Remove deletes a tenant's blob; a missing blob is not an error.
+	Remove(ctx context.Context, tenant uuid.UUID, id string) error
 }
 
 // Staged is data written to a temporary file with its ID; Commit moves it
-// into place, Discard removes it.
+// into the backend, Discard removes the temporary file.
 type Staged struct {
-	ID   string
-	Size int64
-	tmp  string
-	fs   *FS
+	ID     string
+	Size   int64
+	tmp    string
+	commit func(ctx context.Context, tenant uuid.UUID, s *Staged) error
 }
 
-// Stage writes r to a temporary file while hashing it.
-func (f *FS) Stage(r io.Reader) (*Staged, error) {
-	tmp, err := os.CreateTemp(filepath.Join(f.root, "tmp"), "blob-*")
+// Commit stores the staged data as the tenant's blob (replacing identical
+// content if it exists).
+func (s *Staged) Commit(ctx context.Context, tenant uuid.UUID) error {
+	return s.commit(ctx, tenant, s)
+}
+
+// Discard removes the temporary file (after an FS commit it does nothing).
+func (s *Staged) Discard() { _ = os.Remove(s.tmp) }
+
+// stage writes r to a temporary file in dir while hashing it.
+func stage(dir string, maxSize int64, r io.Reader) (*Staged, error) {
+	tmp, err := os.CreateTemp(dir, "blob-*")
 	if err != nil {
 		return nil, fmt.Errorf("blob: %w", err)
 	}
 	h := sha256.New()
-	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(r, f.maxSize+1))
+	n, err := io.Copy(io.MultiWriter(tmp, h), io.LimitReader(r, maxSize+1))
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
-	if err == nil && n > f.maxSize {
-		err = fmt.Errorf("%w: more than %d bytes", ErrTooLarge, f.maxSize)
+	if err == nil && n > maxSize {
+		err = fmt.Errorf("%w: more than %d bytes", ErrTooLarge, maxSize)
 	}
 	if err != nil {
 		_ = os.Remove(tmp.Name())
 		return nil, err
 	}
-	return &Staged{ID: "sha256:" + hex.EncodeToString(h.Sum(nil)), Size: n, tmp: tmp.Name(), fs: f}, nil
+	return &Staged{ID: "sha256:" + hex.EncodeToString(h.Sum(nil)), Size: n, tmp: tmp.Name()}, nil
 }
 
-// Commit moves the staged data to its final place (replacing identical
-// content if it exists).
-func (s *Staged) Commit(tenant uuid.UUID) error {
-	dst := s.fs.path(tenant, s.ID)
-	if err := os.MkdirAll(filepath.Dir(dst), 0o750); err != nil {
-		return fmt.Errorf("blob: %w", err)
-	}
-	if err := os.Rename(s.tmp, dst); err != nil {
-		return fmt.Errorf("blob: %w", err)
-	}
-	return nil
-}
-
-// Discard removes the temporary file (after Commit it does nothing).
-func (s *Staged) Discard() { _ = os.Remove(s.tmp) }
-
-// Open opens a tenant's blob.
-func (f *FS) Open(tenant uuid.UUID, id string) (io.ReadCloser, error) {
-	if !ValidID(id) {
-		return nil, ErrNotFound
-	}
-	file, err := os.Open(f.path(tenant, id))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, ErrNotFound
-	}
-	return file, err
-}
-
-// Remove deletes a tenant's blob; a missing file is not an error.
-func (f *FS) Remove(tenant uuid.UUID, id string) error {
-	if !ValidID(id) {
-		return ErrNotFound
-	}
-	err := os.Remove(f.path(tenant, id))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return err
-}
-
-func (f *FS) path(tenant uuid.UUID, id string) string {
+// relPath is a blob's place below the backend's root: {tenant}/{aa}/{hex}.
+func relPath(tenant uuid.UUID, id string) string {
 	hexID := id[len("sha256:"):]
-	return filepath.Join(f.root, tenant.String(), hexID[:2], hexID)
+	return tenant.String() + "/" + hexID[:2] + "/" + hexID
 }

@@ -21,17 +21,17 @@ import (
 // node may run between storing a blob and committing the items that use it.
 const BlobGrace = 48 * time.Hour
 
-// ErrNoBlobStore reports that binary data is not configured (COCON_BLOB_DIR).
-var ErrNoBlobStore = fmt.Errorf("store: no blob store configured (COCON_BLOB_DIR): %w", sdk.ErrUnsupported)
+// ErrNoBlobStore reports that binary data is not configured.
+var ErrNoBlobStore = fmt.Errorf("store: no blob store configured (COCON_BLOB_DIR or COCON_BLOB_S3_BUCKET): %w", sdk.ErrUnsupported)
 
 // ErrUnknownBlob reports items that reference blobs the tenant does not have.
 var ErrUnknownBlob = errors.New("store: items reference unknown binary data")
 
 // SetBlobs enables binary data with a blob backend.
-func (s *Store) SetBlobs(b *blob.FS) { s.blobs = b }
+func (s *Store) SetBlobs(b blob.Backend) { s.blobs = b }
 
-// PutBlob stores binary data for a tenant. The file is moved into place
-// while the blob's row is locked, so garbage collection cannot remove it
+// PutBlob stores binary data for a tenant. The data is committed to the
+// backend while the blob's row is locked, so garbage collection cannot remove it
 // meanwhile (ADR 0024).
 func (s *Store) PutBlob(ctx context.Context, tenantID uuid.UUID, r io.Reader, meta sdk.BlobMeta) (sdk.BlobRef, error) {
 	if s.blobs == nil {
@@ -46,7 +46,7 @@ func (s *Store) PutBlob(ctx context.Context, tenantID uuid.UUID, r io.Reader, me
 		if err := q.UpsertBlob(ctx, sqlcgen.UpsertBlobParams{TenantID: tenantID, ID: staged.ID, Size: staged.Size, MimeType: optText(meta.MimeType)}); err != nil {
 			return fmt.Errorf("store: upsert blob: %w", err)
 		}
-		return staged.Commit(tenantID)
+		return staged.Commit(ctx, tenantID)
 	})
 	if err != nil {
 		return sdk.BlobRef{}, err
@@ -79,7 +79,7 @@ func (s *Store) OpenBlob(ctx context.Context, tenantID uuid.UUID, id string) (io
 	if err != nil {
 		return nil, BlobInfo{}, err
 	}
-	r, err := s.blobs.Open(tenantID, id)
+	r, err := s.blobs.Open(ctx, tenantID, id)
 	if errors.Is(err, blob.ErrNotFound) {
 		return nil, BlobInfo{}, ErrNotFound
 	}
@@ -141,7 +141,7 @@ func insertBlobRefs(ctx context.Context, q *sqlcgen.Queries, tenantID, execution
 
 // CollectBlobs deletes up to limit blobs that no execution references and
 // that are older than age, row first (in a transaction that also removes
-// the file, so a concurrent PutBlob of the same content waits for it).
+// the blob, so a concurrent PutBlob of the same content waits for it).
 func (s *Store) CollectBlobs(ctx context.Context, age time.Duration, limit int) (int, error) {
 	if s.blobs == nil {
 		return 0, nil
@@ -168,7 +168,7 @@ func (s *Store) CollectBlobs(ctx context.Context, age time.Duration, limit int) 
 				return err
 			}
 			total++
-			return s.blobs.Remove(c.tenant, c.id)
+			return s.blobs.Remove(ctx, c.tenant, c.id)
 		})
 		if err != nil {
 			return total, fmt.Errorf("store: collect blob: %w", err)
