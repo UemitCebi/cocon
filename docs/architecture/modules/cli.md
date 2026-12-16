@@ -29,7 +29,7 @@ and starts the requested server roles with graceful shutdown on SIGINT/SIGTERM.
 - `internal/cli/testcmd_test.go` — `TestValidateFixtures` (offline) and `TestTestCommand` against an API server with a worker: PASS and FAIL lines, `--key`, JSON output, and `--record` (file written, no overwrite, the result validates).
 - `internal/cli/deploycmd_test.go` — `TestValidateRepo` (offline, invalid layouts); `TestDeployCommands` against an API server and Postgres: plan with the detailed exit code, deploy with activation, no changes on replan, an invalid deploy, and a pull that reproduces the repository.
 - `internal/cli/admin.go` — `admin bootstrap`.
-- `internal/cli/serve.go` — role selection; runs roles concurrently in an errgroup. `newRegistry` registers every built-in node and credential type (core, HTTP, Postgres, Code, LLM, email, webhook, utility, declarative), with HTTP, Postgres, LLM and SMTP going through the netguard policy.
+- `internal/cli/serve.go` — role selection; runs roles concurrently in an errgroup. `newRegistry` registers every built-in node and credential type (core, HTTP, Postgres, Code, LLM, email, S3, webhook, utility, declarative), with HTTP, Postgres, LLM, SMTP and S3 going through the netguard policy.
 - `internal/cli/migrate.go` — `migrate up|down|status`.
 - `internal/cli/run.go` — `cocon run`: parse the file (`schemaVersion` 1 files are upgraded in memory, ADR 0022), store it as a draft snapshot, start, execute with an in-process worker, print the result.
 - `internal/cli/run_test.go` — against a Postgres container: success with exact numbers, workflow reuse, failure output, timeout cancel, invalid file, tenant isolation.

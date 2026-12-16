@@ -166,6 +166,10 @@ The fixture pins what the LLM would answer, so the test checks your filter, not 
 
 `email.send@1` sends one message per item through the `smtp` credential a person created: `to` (address, comma list or array), `cc`, `bcc`, `replyTo`, `from` (default: the credential's sender), `subject`, `text` and/or `html`, `attachments` (names of the item's binary data, e.g. `["data"]` after `util.convertToFile`). It outputs `{messageId, accepted}`. Fixtures must pin it. A failure after the message was handed over is not retried, so the email is never sent twice.
 
+## S3
+
+`s3.object@1` works on AWS S3 and S3-compatible services (MinIO, Cloudflare R2, …) through the `s3` credential a person created. `operation`: `upload` sends the item's binary data (`binaryField`, default `data`) to `bucket`/`key` (default: the file name) and outputs `{bucket, key, size, etag}`; `download` puts the object into binary data (then e.g. `util.extractFromFile`); `list` emits one item per object under `prefix` (`{key, size, lastModified, etag}`, up to `maxKeys`); `delete` removes `key`. Fixtures must pin it. Missing keys and denied access are permanent errors (`s3_NoSuchKey`, `s3_AccessDenied`); throttling is retried.
+
 ## Repository layout
 
 When you keep workflows in files (the `cocon` CLI deploys them):
