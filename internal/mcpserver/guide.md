@@ -170,6 +170,10 @@ The fixture pins what the LLM would answer, so the test checks your filter, not 
 
 `s3.object@1` works on AWS S3 and S3-compatible services (MinIO, Cloudflare R2, …) through the `s3` credential a person created. `operation`: `upload` sends the item's binary data (`binaryField`, default `data`) to `bucket`/`key` (default: the file name) and outputs `{bucket, key, size, etag}`; `download` puts the object into binary data (then e.g. `util.extractFromFile`); `list` emits one item per object under `prefix` (`{key, size, lastModified, etag}`, up to `maxKeys`); `delete` removes `key`. Fixtures must pin it. Missing keys and denied access are permanent errors (`s3_NoSuchKey`, `s3_AccessDenied`); throttling is retried.
 
+## SFTP
+
+`sftp.file@1` works on an SFTP server through the `sftp` credential a person created (host, user, password or private key, and the server's pinned host key). `operation`: `upload` writes the item's binary data (`binaryField`, default `data`) to `path` (a path ending in `/` takes the file name; `createDirs` makes missing directories) via a temporary file and a rename, so pollers never see partial files; `download` puts the file at `path` into binary data; `list` emits one item per entry of directory `path` (`{path, name, size, modTime, isDir}`, sorted by name, filtered by `pattern` such as `*.csv`, up to `maxEntries`); `delete` removes `path` (`{deleted: false}` if it was missing); `rename` moves `path` to `newPath`, replacing it. To pick up files: list, download, process, then rename to a `done/` directory. Fixtures must pin it. Missing files and denied access are permanent errors (`sftp_no_such_file`, `sftp_permission_denied`), as are `sftp_auth` and `sftp_host_key`; connection errors are retried.
+
 ## Repository layout
 
 When you keep workflows in files (the `cocon` CLI deploys them):
