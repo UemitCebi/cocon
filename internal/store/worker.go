@@ -69,7 +69,7 @@ func (s *Store) LoadOutputItems(ctx context.Context, tenantID, executionID uuid.
 		if err != nil {
 			return fmt.Errorf("store: load output %s@%q.%s: %w", ref.FromNode, ref.FromScope, ref.FromPort, err)
 		}
-		items, err = s.outputItems(tenantID, o.Items, o.ItemsBlob)
+		items, err = s.outputItems(ctx, tenantID, o.Items, o.ItemsBlob)
 		return err
 	})
 	return items, err

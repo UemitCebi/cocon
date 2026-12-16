@@ -64,8 +64,21 @@ type Config struct {
 	// BlobMaxSize is the largest blob in bytes.
 	BlobMaxSize int64
 	// OffloadThreshold: node outputs larger than this many bytes are stored
-	// in the blob store instead of the database (0: never; needs BlobDir).
+	// in the blob store instead of the database (0: never; needs a blob store).
 	OffloadThreshold int
+	// BlobS3 stores binary data in an S3 bucket instead of BlobDir (ADR
+	// 0038); Bucket empty: not used.
+	BlobS3 BlobS3
+}
+
+// BlobS3 addresses the bucket that holds binary data.
+type BlobS3 struct {
+	Bucket          string
+	Prefix          string // key prefix, e.g. "cocon/"
+	Endpoint        string // S3-compatible service; empty: AWS
+	Region          string // default us-east-1
+	AccessKeyID     string
+	SecretAccessKey string
 }
 
 // Load reads the configuration using getenv (usually os.Getenv).
@@ -91,6 +104,14 @@ func Load(getenv func(string) string) (Config, error) {
 		BlobDir:                getenv("COCON_BLOB_DIR"),
 		BlobMaxSize:            256 << 20,
 		OffloadThreshold:       1 << 20,
+		BlobS3: BlobS3{
+			Bucket:          getenv("COCON_BLOB_S3_BUCKET"),
+			Prefix:          getenv("COCON_BLOB_S3_PREFIX"),
+			Endpoint:        getenv("COCON_BLOB_S3_ENDPOINT"),
+			Region:          getenv("COCON_BLOB_S3_REGION"),
+			AccessKeyID:     getenv("COCON_BLOB_S3_ACCESS_KEY_ID"),
+			SecretAccessKey: getenv("COCON_BLOB_S3_SECRET_ACCESS_KEY"),
+		},
 	}
 	var errs []error
 
@@ -160,6 +181,29 @@ func Load(getenv func(string) string) (Config, error) {
 			errs = append(errs, fmt.Errorf("COCON_WEBHOOK_MAX_BODY: must be a byte count between 1024 and %d, got %q", 256<<20, v))
 		} else {
 			cfg.WebhookMaxBody = n
+		}
+	}
+	if path := getenv("COCON_BLOB_S3_SECRET_ACCESS_KEY_FILE"); path != "" {
+		switch b, err := readFile(path); {
+		case cfg.BlobS3.SecretAccessKey != "":
+			errs = append(errs, errors.New("set either COCON_BLOB_S3_SECRET_ACCESS_KEY or COCON_BLOB_S3_SECRET_ACCESS_KEY_FILE, not both"))
+		case err != nil:
+			errs = append(errs, fmt.Errorf("COCON_BLOB_S3_SECRET_ACCESS_KEY_FILE: %w", err))
+		default:
+			cfg.BlobS3.SecretAccessKey = strings.TrimSpace(string(b))
+		}
+	}
+	if cfg.BlobS3.Bucket != "" {
+		if cfg.BlobDir != "" {
+			errs = append(errs, errors.New("set either COCON_BLOB_DIR or COCON_BLOB_S3_BUCKET, not both"))
+		}
+		if cfg.BlobS3.AccessKeyID == "" || cfg.BlobS3.SecretAccessKey == "" {
+			errs = append(errs, errors.New("COCON_BLOB_S3_BUCKET needs COCON_BLOB_S3_ACCESS_KEY_ID and COCON_BLOB_S3_SECRET_ACCESS_KEY"))
+		}
+		if e := cfg.BlobS3.Endpoint; e != "" {
+			if u, err := url.Parse(e); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+				errs = append(errs, fmt.Errorf("COCON_BLOB_S3_ENDPOINT: must be an http(s) URL, got %q", e))
+			}
 		}
 	}
 	if v := getenv("COCON_BLOB_MAX_SIZE"); v != "" {

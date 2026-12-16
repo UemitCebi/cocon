@@ -34,6 +34,7 @@ import (
 	"cocon.xebi.io/internal/nodes/s3node"
 	"cocon.xebi.io/internal/nodes/util"
 	"cocon.xebi.io/internal/nodes/webhook"
+	"cocon.xebi.io/internal/s3"
 	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/testrun"
 	"cocon.xebi.io/internal/tracing"
@@ -94,7 +95,7 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 	if err := st.CheckSchema(ctx); err != nil {
 		return err
 	}
-	if err := setupBlobs(cfg, st, log); err != nil {
+	if err := setupBlobs(ctx, cfg, st, log); err != nil {
 		return err
 	}
 
@@ -212,19 +213,50 @@ func workerID(cfg config.Config) string {
 	return fmt.Sprintf("%s-%d", host, os.Getpid())
 }
 
-// setupBlobs enables binary data when COCON_BLOB_DIR is set.
-func setupBlobs(cfg config.Config, st *store.Store, log *slog.Logger) error {
-	if cfg.BlobDir == "" {
-		log.Warn("COCON_BLOB_DIR is not set: binary data (files) is disabled")
+// setupBlobs enables binary data when COCON_BLOB_DIR or
+// COCON_BLOB_S3_BUCKET is set (ADR 0038). The S3 bucket is checked at
+// startup; its traffic is the server's own, not tenant traffic, so it
+// does not go through the network guard.
+func setupBlobs(ctx context.Context, cfg config.Config, st *store.Store, log *slog.Logger) error {
+	var backend blob.Backend
+	switch {
+	case cfg.BlobS3.Bucket != "":
+		b, err := newS3Blobs(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		backend = b
+	case cfg.BlobDir != "":
+		fs, err := blob.NewFS(cfg.BlobDir, cfg.BlobMaxSize)
+		if err != nil {
+			return err
+		}
+		backend = fs
+	default:
+		log.Warn("neither COCON_BLOB_DIR nor COCON_BLOB_S3_BUCKET is set: binary data (files) is disabled")
 		return nil
 	}
-	fs, err := blob.NewFS(cfg.BlobDir, cfg.BlobMaxSize)
-	if err != nil {
-		return err
-	}
-	st.SetBlobs(fs)
+	st.SetBlobs(backend)
 	st.SetOffloadThreshold(cfg.OffloadThreshold)
 	return nil
+}
+
+func newS3Blobs(ctx context.Context, cfg config.Config) (*blob.S3, error) {
+	c := cfg.BlobS3
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	tr.ResponseHeaderTimeout = time.Minute
+	client, err := s3.New(s3.Config{AccessKeyID: c.AccessKeyID, SecretAccessKey: c.SecretAccessKey, Region: c.Region, Endpoint: c.Endpoint},
+		&http.Client{Transport: tr})
+	if err != nil {
+		return nil, fmt.Errorf("blob store: %w", err)
+	}
+	b, err := blob.NewS3(client, c.Bucket, c.Prefix, "", cfg.BlobMaxSize)
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return b, b.Check(ctx)
 }
 
 // retention applies saveData and the tenants' retention policies hourly

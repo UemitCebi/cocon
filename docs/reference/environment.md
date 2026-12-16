@@ -28,9 +28,15 @@ host runs, copy `.env.example` to `.env`; Taskfile loads it.
 | `COCON_MASTER_KEY_FILE` | no | — | Path of a file containing the master key (alternative to `COCON_MASTER_KEY`, e.g. a Docker/Kubernetes secret). |
 | `COCON_HTTP_ALLOWED_CIDRS` | no | — | Comma-separated CIDRs/IPs that nodes may reach although they are internal ranges (e.g. `10.20.0.0/16`). Applies to HTTP and Postgres nodes. |
 | `COCON_PUBLIC_URL` | no | `http://localhost:8080` | Externally reachable base URL of the API; used in webhook URLs shown by the API and in resume URLs (`execution.resumeUrl`). |
-| `COCON_BLOB_DIR` | no | — | Directory for binary data (files in items, [ADR 0024](../decisions/0024-workflow-plumbing.md)); shared by all cocon processes. Unset: binary data is disabled (webhook binary bodies stay inline as `bodyBase64`). |
+| `COCON_BLOB_DIR` | no | — | Directory for binary data (files in items, [ADR 0024](../decisions/0024-workflow-plumbing.md)); shared by all cocon processes. Unset (and no `COCON_BLOB_S3_BUCKET`): binary data is disabled (webhook binary bodies stay inline as `bodyBase64`). |
+| `COCON_BLOB_S3_BUCKET` | no | — | Store binary data in this S3 bucket instead of `COCON_BLOB_DIR` ([ADR 0038](../decisions/0038-s3-blob-backend.md)); not both. Checked at startup. Temporary files go to `TMPDIR`. |
+| `COCON_BLOB_S3_PREFIX` | no | — | Key prefix inside the bucket (e.g. `cocon/`); objects are `{prefix}{tenant}/{aa}/{sha256}`. |
+| `COCON_BLOB_S3_ENDPOINT` | no | AWS | URL of an S3-compatible service (MinIO, R2, Hetzner, …), addressed path-style. |
+| `COCON_BLOB_S3_REGION` | no | `us-east-1` | Region used for signing. |
+| `COCON_BLOB_S3_ACCESS_KEY_ID` | with bucket | — | Access key of the bucket's account. |
+| `COCON_BLOB_S3_SECRET_ACCESS_KEY` | with bucket | — | Secret key; or `COCON_BLOB_S3_SECRET_ACCESS_KEY_FILE` with the path of a file containing it (not both). |
 | `COCON_BLOB_MAX_SIZE` | no | `268435456` | Largest blob in bytes (1024 to 16 GiB). |
-| `COCON_OFFLOAD_THRESHOLD` | no | `1048576` | Node outputs larger than this (bytes) are stored in the blob store instead of the database; `0` never offloads. Needs `COCON_BLOB_DIR`. |
+| `COCON_OFFLOAD_THRESHOLD` | no | `1048576` | Node outputs larger than this (bytes) are stored in the blob store instead of the database; `0` never offloads. Needs a blob store (`COCON_BLOB_DIR` or `COCON_BLOB_S3_BUCKET`). |
 | `COCON_WEBHOOK_MAX_BODY` | no | `1048576` | Largest webhook request body in bytes (1024 to 256 MiB); larger requests get 413. |
 | `COCON_WEBHOOK_RATE_LIMIT` | no | `600` | Default requests per minute per webhook and API process (a trigger's `rateLimitPerMinute` overrides it); excess gets 429. |
 | `COCON_WEBHOOK_RESPONSE_TIMEOUT` | no | `30s` | How long a webhook in response mode `lastNode` or `responseNode` waits for the answer before it gets 202 with the execution id (100ms–1h). |

@@ -36,4 +36,5 @@ HTTP client is a [netguard](netguard.md) client.
 
 - `Head` responses have no body, so a missing object is `NotFound` from the status alone.
 - An upload's `key` defaults to the binary data's file name; without one the node fails.
+- The client also backs the S3 blob backend (`blob.S3`, [ADR 0038](../../decisions/0038-s3-blob-backend.md)); there it gets a plain HTTP client, not the network guard.
 - `TestS3Node` (`internal/api`) is the end-to-end reference: a CSV from `util.convertToFile` is uploaded to the s3test server, listed, downloaded and parsed again.

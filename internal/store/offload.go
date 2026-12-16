@@ -45,14 +45,14 @@ func (s *Store) offload(ctx context.Context, tenantID uuid.UUID, outputs []Outpu
 }
 
 // outputItems returns inline items or reads offloaded ones.
-func (s *Store) outputItems(tenantID uuid.UUID, items []byte, blobID pgtype.Text) (json.RawMessage, error) {
+func (s *Store) outputItems(ctx context.Context, tenantID uuid.UUID, items []byte, blobID pgtype.Text) (json.RawMessage, error) {
 	if items != nil || !blobID.Valid {
 		return items, nil
 	}
 	if s.blobs == nil {
 		return nil, fmt.Errorf("store: output %s is offloaded but no blob store is configured", blobID.String)
 	}
-	r, err := s.blobs.Open(tenantID, blobID.String)
+	r, err := s.blobs.Open(ctx, tenantID, blobID.String)
 	if err != nil {
 		return nil, fmt.Errorf("store: read offloaded output %s: %w", blobID.String, err)
 	}
