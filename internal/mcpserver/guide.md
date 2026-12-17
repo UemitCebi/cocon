@@ -104,6 +104,7 @@ A sync remembers how far it got in the **workflow state** and fetches only what 
 - `http.request@1` with `pagination` follows the pages and emits **one item per record** instead of one response item. `mode`: `linkHeader` (GitHub), `nextUrl` (`nextPath` to the next URL), `cursor` (`cursorPath`, sent as `param`), `page` or `offset` (`param`, optional `start` and `pageSize`). Records come from `itemsPath` in the body (empty: the body is the array). More pages than `maxPages` (default 100) fail the node unless `onMaxPages` is `stop`.
 - Pinned fixtures can't show what a real API returns. Before you deploy, run one fixture with the fetch node in `live` and the write pinned, and check the item count.
 - Fixtures: `state` is the state the run reads; `expect.state` checks what it would save (only the keys you list). Test runs never save state.
+- When a source has no usable watermark (feeds, mailboxes, APIs without `updated_at`), put `core.dedupe@1` after it: `{"key": "{{ json.id }}"}` passes on only items this workflow has not seen before (and the first of equal keys in a run). Keys are saved only when the execution succeeds, so failed items come through again; they expire after `ttlDays` (default 90). Use `scope` for independent sets. Test runs see no saved keys.
 
 ```json
 {

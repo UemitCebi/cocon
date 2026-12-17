@@ -300,6 +300,14 @@ type WorkflowPublication struct {
 	CreatedAt  time.Time   `json:"created_at"`
 }
 
+type WorkflowSeenKey struct {
+	WorkflowID uuid.UUID `json:"workflow_id"`
+	TenantID   uuid.UUID `json:"tenant_id"`
+	Scope      string    `json:"scope"`
+	KeyHash    []byte    `json:"key_hash"`
+	ExpiresAt  time.Time `json:"expires_at"`
+}
+
 type WorkflowState struct {
 	WorkflowID  uuid.UUID   `json:"workflow_id"`
 	TenantID    uuid.UUID   `json:"tenant_id"`

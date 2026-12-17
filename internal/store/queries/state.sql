@@ -34,3 +34,15 @@ SELECT mode, workflow_id, tenant_id, state, state_version FROM executions WHERE 
 
 -- name: SetExecutionStateAfter :exec
 UPDATE executions SET state_after = $2 WHERE id = $1;
+
+-- name: SeenKeys :many
+-- The keys of a scope that are seen and not expired (ADR 0040).
+SELECT key_hash FROM workflow_seen_keys
+WHERE workflow_id = $1 AND scope = $2 AND key_hash = ANY(@hashes::bytea[]) AND expires_at > now();
+
+-- name: InsertSeenKeys :exec
+-- Saved when the execution succeeds; a key seen again keeps the later expiry.
+INSERT INTO workflow_seen_keys (workflow_id, tenant_id, scope, key_hash, expires_at)
+SELECT @workflow_id, @tenant_id, @scope, h, now() + make_interval(days => @ttl_days::int)
+FROM unnest(@hashes::bytea[]) AS h
+ON CONFLICT (workflow_id, scope, key_hash) DO UPDATE SET expires_at = GREATEST(workflow_seen_keys.expires_at, excluded.expires_at);
