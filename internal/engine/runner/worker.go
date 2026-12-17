@@ -24,6 +24,7 @@ import (
 	"cocon.xebi.io/internal/schema"
 	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/tracing"
+	"cocon.xebi.io/internal/wfstate"
 	"cocon.xebi.io/internal/workflow"
 	"cocon.xebi.io/pkg/sdk"
 )
@@ -640,6 +641,15 @@ func (in *input) Logger() *slog.Logger         { return in.log }
 // WorkflowState implements wfstate.Reader.
 func (in *input) WorkflowState() map[string]any { return maps.Clone(in.wfState) }
 
+// SeenKeys implements wfstate.SeenReader; test executions see no keys, so
+// fixtures do not depend on what live runs saved (ADR 0040).
+func (in *input) SeenKeys(ctx context.Context, scope string, hashes []string) (map[string]bool, error) {
+	if in.info.Mode == "test" {
+		return map[string]bool{}, nil
+	}
+	return in.store.SeenKeys(ctx, in.tenantID, in.workflowID, scope, hashes)
+}
+
 // output collects a run's results.
 type output struct {
 	mu       sync.Mutex
@@ -689,6 +699,22 @@ func (o *output) SetWorkflowState(writes map[string]any) {
 		o.wfWrites = map[string]any{}
 	}
 	maps.Copy(o.wfWrites, writes)
+}
+
+// MarkSeen implements wfstate.SeenWriter: the keys are staged with the
+// state writes and saved when the execution succeeds.
+func (o *output) MarkSeen(scope string, hashes []string, ttlDays int) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.wfWrites == nil {
+		o.wfWrites = map[string]any{}
+	}
+	seen, _ := o.wfWrites[wfstate.SeenWritesKey].(wfstate.SeenWrites)
+	if seen == nil {
+		seen = wfstate.SeenWrites{}
+	}
+	seen.Merge(wfstate.SeenWrites{scope: {TTLDays: ttlDays, Keys: hashes}})
+	o.wfWrites[wfstate.SeenWritesKey] = seen
 }
 
 // Suspend implements sdk.Suspender; the last call counts.

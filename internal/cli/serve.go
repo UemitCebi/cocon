@@ -292,6 +292,7 @@ func retention(ctx context.Context, st *store.Store, log *slog.Logger) error {
 		run("collect_blobs", func() (int, error) { return st.CollectBlobs(ctx, store.BlobGrace, batch) })
 		run("prune_audit", func() (int, error) { return st.PruneAudit(ctx, batch) })
 		run("prune_approvals", func() (int, error) { return st.PruneApprovals(ctx, batch) })
+		run("prune_seen_keys", func() (int, error) { return st.PruneSeenKeys(ctx, batch) })
 		select {
 		case <-ctx.Done():
 			return nil

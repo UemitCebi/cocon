@@ -80,6 +80,7 @@ A fixture is a test of one workflow: `tests/<key>/<name>.json` ([ADR 0028](../de
 - **Safe by default:** nodes that can reach other systems (HTTP, Postgres, Slack and other `action` nodes, sub-workflows, approvals) must be pinned or listed in `"live": ["node-id"]`. Otherwise the fixture is refused before anything runs. Code, transform and flow nodes always run for real.
 - `expect.status` is `succeeded` (default) or `failed`. Per node: `ran` (true or false), `error` (a substring of the node's error), and per output port `count` or `items`. `items` must match exactly (`"match": "exact"`, the default), or with `"match": "subset"` each item needs only the fields you list. Numbers compare by value.
 - `timeout` bounds the run (default `60s`, at most `5m`).
+- Test runs never save workflow state or seen keys, and `core.dedupe@1` sees no keys from live runs, so a fixture gives the same result however often the workflow ran ([ADR 0040](../decisions/0040-deduplication.md)).
 
 `cocon validate` checks fixtures offline: their format, the node IDs they name, and the side-effect rule. `cocon test` runs them on the server:
 

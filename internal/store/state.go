@@ -2,9 +2,13 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -83,10 +87,11 @@ func (s *Store) PutWorkflowState(ctx context.Context, tenantID, workflowID, user
 	return ws, err
 }
 
-// commitState saves the staged state changes of an execution that
-// succeeded (ADR 0032). It returns a non-nil error item when the execution
-// must fail instead: state_conflict or state_too_large. Test executions
-// record the result but never save it.
+// commitState saves the staged state changes and seen keys of an
+// execution that succeeded (ADR 0032, ADR 0040). It returns a non-nil error
+// item when the execution must fail instead: state_conflict or
+// state_too_large; then nothing is saved. Test executions record the
+// resulting state but save neither.
 func commitState(ctx context.Context, q *sqlcgen.Queries, executionID uuid.UUID) (json.RawMessage, error) {
 	rows, err := q.ExecutionStateWrites(ctx, executionID)
 	if err != nil {
@@ -106,13 +111,46 @@ func commitState(ctx context.Context, q *sqlcgen.Queries, executionID uuid.UUID)
 	if state == nil {
 		state = map[string]any{}
 	}
+	seen := wfstate.SeenWrites{}
+	hasState := false
 	for _, raw := range rows {
-		var writes map[string]any
-		if err := json.Unmarshal(raw, &writes); err != nil {
-			return nil, fmt.Errorf("store: decode state writes: %w", err)
+		writes, sw, err := wfstate.SplitWrites(raw)
+		if err != nil {
+			return nil, fmt.Errorf("store: %w", err)
 		}
+		hasState = hasState || len(writes) > 0
 		wfstate.Apply(state, writes)
+		seen.Merge(sw)
 	}
+	if hasState {
+		if stateErr, err := saveState(ctx, q, executionID, info, state); stateErr != nil || err != nil {
+			return stateErr, err
+		}
+	}
+	if info.Mode == "test" {
+		return nil, nil
+	}
+	for _, scope := range slices.Sorted(maps.Keys(seen)) {
+		sc := seen[scope]
+		hashes := make([][]byte, 0, len(sc.Keys))
+		for _, k := range sc.Keys {
+			h, err := hex.DecodeString(k)
+			if err != nil || len(h) != sha256.Size {
+				return nil, fmt.Errorf("store: invalid seen key hash %q", k)
+			}
+			hashes = append(hashes, h)
+		}
+		if err := q.InsertSeenKeys(ctx, sqlcgen.InsertSeenKeysParams{WorkflowID: info.WorkflowID, TenantID: info.TenantID,
+			Scope: scope, TtlDays: int32(sc.TTLDays), Hashes: hashes}); err != nil { //nolint:gosec // bounded by wfstate.MaxTTLDays
+			return nil, fmt.Errorf("store: save seen keys: %w", err)
+		}
+	}
+	return nil, nil
+}
+
+// saveState checks the merged state and saves it by compare-and-set
+// (except for tests), then records it as the execution's state_after.
+func saveState(ctx context.Context, q *sqlcgen.Queries, executionID uuid.UUID, info sqlcgen.GetExecutionStateInfoRow, state map[string]any) (json.RawMessage, error) {
 	merged, err := wfstate.Check(state)
 	if err != nil {
 		return stateError(CodeStateTooLarge, err.Error()), nil
@@ -137,6 +175,43 @@ func commitState(ctx context.Context, q *sqlcgen.Queries, executionID uuid.UUID)
 		return nil, fmt.Errorf("store: record state: %w", err)
 	}
 	return nil, nil
+}
+
+// SeenKeys returns which of the hex hashes a workflow has seen in scope
+// (not expired; ADR 0040).
+func (s *Store) SeenKeys(ctx context.Context, tenantID, workflowID uuid.UUID, scope string, hashes []string) (map[string]bool, error) {
+	seen := map[string]bool{}
+	if len(hashes) == 0 {
+		return seen, nil
+	}
+	raw := make([][]byte, 0, len(hashes))
+	for _, h := range hashes {
+		b, err := hex.DecodeString(h)
+		if err != nil {
+			return nil, fmt.Errorf("store: invalid key hash %q", h)
+		}
+		raw = append(raw, b)
+	}
+	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
+		found, err := q.SeenKeys(ctx, sqlcgen.SeenKeysParams{WorkflowID: workflowID, Scope: scope, Hashes: raw})
+		if err != nil {
+			return fmt.Errorf("store: seen keys: %w", err)
+		}
+		for _, b := range found {
+			seen[hex.EncodeToString(b)] = true
+		}
+		return nil
+	})
+	return seen, err
+}
+
+// PruneSeenKeys deletes up to limit expired seen keys across tenants.
+func (s *Store) PruneSeenKeys(ctx context.Context, limit int) (int, error) {
+	var n int
+	if err := s.pool.QueryRow(ctx, "SELECT prune_seen_keys($1)", limit).Scan(&n); err != nil {
+		return 0, fmt.Errorf("store: prune seen keys: %w", err)
+	}
+	return n, nil
 }
 
 func stateError(code, msg string) json.RawMessage {

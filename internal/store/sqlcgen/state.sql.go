@@ -92,6 +92,33 @@ func (q *Queries) GetWorkflowState(ctx context.Context, workflowID uuid.UUID) (G
 	return i, err
 }
 
+const insertSeenKeys = `-- name: InsertSeenKeys :exec
+INSERT INTO workflow_seen_keys (workflow_id, tenant_id, scope, key_hash, expires_at)
+SELECT $1, $2, $3, h, now() + make_interval(days => $4::int)
+FROM unnest($5::bytea[]) AS h
+ON CONFLICT (workflow_id, scope, key_hash) DO UPDATE SET expires_at = GREATEST(workflow_seen_keys.expires_at, excluded.expires_at)
+`
+
+type InsertSeenKeysParams struct {
+	WorkflowID uuid.UUID `json:"workflow_id"`
+	TenantID   uuid.UUID `json:"tenant_id"`
+	Scope      string    `json:"scope"`
+	TtlDays    int32     `json:"ttl_days"`
+	Hashes     [][]byte  `json:"hashes"`
+}
+
+// Saved when the execution succeeds; a key seen again keeps the later expiry.
+func (q *Queries) InsertSeenKeys(ctx context.Context, arg InsertSeenKeysParams) error {
+	_, err := q.db.Exec(ctx, insertSeenKeys,
+		arg.WorkflowID,
+		arg.TenantID,
+		arg.Scope,
+		arg.TtlDays,
+		arg.Hashes,
+	)
+	return err
+}
+
 const insertWorkflowState = `-- name: InsertWorkflowState :execrows
 INSERT INTO workflow_state (workflow_id, tenant_id, state, execution_id)
 VALUES ($1, $2, $3, $4)
@@ -151,6 +178,38 @@ func (q *Queries) PutWorkflowState(ctx context.Context, arg PutWorkflowStatePara
 	var i PutWorkflowStateRow
 	err := row.Scan(&i.Version, &i.UpdatedAt)
 	return i, err
+}
+
+const seenKeys = `-- name: SeenKeys :many
+SELECT key_hash FROM workflow_seen_keys
+WHERE workflow_id = $1 AND scope = $2 AND key_hash = ANY($3::bytea[]) AND expires_at > now()
+`
+
+type SeenKeysParams struct {
+	WorkflowID uuid.UUID `json:"workflow_id"`
+	Scope      string    `json:"scope"`
+	Hashes     [][]byte  `json:"hashes"`
+}
+
+// The keys of a scope that are seen and not expired (ADR 0040).
+func (q *Queries) SeenKeys(ctx context.Context, arg SeenKeysParams) ([][]byte, error) {
+	rows, err := q.db.Query(ctx, seenKeys, arg.WorkflowID, arg.Scope, arg.Hashes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items [][]byte
+	for rows.Next() {
+		var key_hash []byte
+		if err := rows.Scan(&key_hash); err != nil {
+			return nil, err
+		}
+		items = append(items, key_hash)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setExecutionStateAfter = `-- name: SetExecutionStateAfter :exec

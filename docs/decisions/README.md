@@ -18,6 +18,7 @@ Copy [`_template.md`](_template.md) to `NNNN-short-title.md` (next number).
 
 Newest first.
 
+- [0040 Deduplication across executions](0040-deduplication.md) — accepted
 - [0039 SFTP files](0039-sftp.md) — accepted
 - [0038 S3 as blob backend](0038-s3-blob-backend.md) — accepted
 - [0037 S3 objects](0037-s3.md) — accepted
