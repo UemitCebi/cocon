@@ -12,7 +12,7 @@ books their CSV lines in Postgres, archives the files in S3
 compose.yaml   GreenMail (SMTP :3025, IMAP :3143) and versitygw (S3 :7070, bucket invoice-archive); cocon may reach the compose network
 schema.sql     the ERP table invoice_lines
 mails/         three invoices and a newsletter
-setup.sh       starts everything, creates tenant demo4d, project Finance, the erp database,
+setup.sh       starts everything, creates tenant demo4d, project Finance with a publish approval policy, the erp database,
                credentials invoice-mailbox (imap), erp (postgres), archive (s3), an author token,
                and delivers mails 01–03
 send.sh        delivers one more mail: send.sh 04-acme

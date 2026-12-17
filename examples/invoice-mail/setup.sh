@@ -25,6 +25,8 @@ owner=$(printf '%s\n' "$out" | tail -1)
 api() { curl -fsS -H "Authorization: Bearer $owner" -H 'Content-Type: application/json' "$@"; }
 api -X PUT "$url/v1/me/password" -d "{\"currentPassword\":\"\",\"newPassword\":\"$password\"}" >/dev/null
 pid=$(api -X POST "$url/v1/projects" -d '{"name":"Finance"}' | sed -E 's/.*"id":"([^"]+)".*/\1/')
+# Publishing needs a person's approval, so the agent can ask for it (request_publish).
+api -X PUT "$url/v1/projects/$pid/approval-policies/publish" -d '{}' >/dev/null
 
 cred() { api -X POST "$url/v1/projects/$pid/credentials" -d "$1" >/dev/null; }
 cred '{"name":"invoice-mailbox","type":"imap","data":{"host":"mail","port":"3143","tls":"none","user":"invoices@example.com","password":"imap-demo"}}'
