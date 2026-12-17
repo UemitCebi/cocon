@@ -175,6 +175,16 @@ The fixture pins what the LLM would answer, so the test checks your filter, not 
 
 `sftp.file@1` works on an SFTP server through the `sftp` credential a person created (host, user, password or private key, and the server's pinned host key). `operation`: `upload` writes the item's binary data (`binaryField`, default `data`) to `path` (a path ending in `/` takes the file name; `createDirs` makes missing directories) via a temporary file and a rename, so pollers never see partial files; `download` puts the file at `path` into binary data; `list` emits one item per entry of directory `path` (`{path, name, size, modTime, isDir}`, sorted by name, filtered by `pattern` such as `*.csv`, up to `maxEntries`); `delete` removes `path` (`{deleted: false}` if it was missing); `rename` moves `path` to `newPath`, replacing it. To pick up files: list, download, process, then rename to a `done/` directory. Fixtures must pin it. Missing files and denied access are permanent errors (`sftp_no_such_file`, `sftp_permission_denied`), as are `sftp_auth` and `sftp_host_key`; connection errors are retried.
 
+## Reading email
+
+`imap.read@1` reads a mailbox through the `imap` credential a person created, without marking anything read. Each message is one item: `messageId`, `subject`, `from` (`{name, address}`), `to`, `cc`, `date`, `text`, `html`, `attachments` (`{field, fileName, contentType, size}`) and the files as binary data `attachment0`, `attachment1`, … (then e.g. `util.extractFromFile` with `binaryField`). To process new mail on a schedule, keep the items' `cursor` in state and skip repeats:
+
+- `read`: `imap.read@1` with `{"mailbox": "INBOX", "cursor": "{{ state.inbox }}"}` (null on the first run: starts from the oldest message, or from `since`, a date).
+- `mark`: `core.setState@1` with `{"set": {"inbox": "{{ json.cursor }}"}}`, connected **directly** to `read`, so the cursor moves even when every message is a repeat.
+- `new`: `core.dedupe@1` with `{"key": "{{ json.messageId }}"}`, also connected to `read`, then your processing after `new`.
+
+Messages come oldest first, at most `maxMessages` (default 50) per run. Fixtures must pin `read`. Errors: `imap_auth`, `imap_no_mailbox`, `imap_tls` (permanent); connection errors are retried.
+
 ## Repository layout
 
 When you keep workflows in files (the `cocon` CLI deploys them):
