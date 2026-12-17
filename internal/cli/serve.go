@@ -29,6 +29,7 @@ import (
 	"cocon.xebi.io/internal/nodes/declarative"
 	"cocon.xebi.io/internal/nodes/email"
 	"cocon.xebi.io/internal/nodes/httpnode"
+	"cocon.xebi.io/internal/nodes/imapnode"
 	"cocon.xebi.io/internal/nodes/llm"
 	"cocon.xebi.io/internal/nodes/pgnode"
 	"cocon.xebi.io/internal/nodes/s3node"
@@ -173,7 +174,7 @@ func newRegistry(cfg config.Config) *registry.Registry {
 		Register(core.All()...).
 		Register(httpnode.New(netguard.NewClient(policy, netguard.Options{})), pgnode.New(policy), codenode.New()).
 		Register(llm.New(netguard.NewClient(policy, netguard.Options{})), email.New(policy, email.Options{})).
-		Register(s3node.New(netguard.NewClient(policy, netguard.Options{})), sftpnode.New(policy)).
+		Register(s3node.New(netguard.NewClient(policy, netguard.Options{})), sftpnode.New(policy), imapnode.New(policy, imapnode.Options{})).
 		Register(webhook.Trigger{}, webhook.Respond{}).
 		Register(util.All()...).
 		Register(declNodes...).
@@ -186,7 +187,8 @@ func newRegistry(cfg config.Config) *registry.Registry {
 		RegisterCredentialTypes(llm.CredentialType()).
 		RegisterCredentialTypes(email.CredentialType()).
 		RegisterCredentialTypes(s3node.CredentialType()).
-		RegisterCredentialTypes(sftpnode.CredentialType())
+		RegisterCredentialTypes(sftpnode.CredentialType()).
+		RegisterCredentialTypes(imapnode.CredentialType())
 }
 
 // newEngine wires the engine with the registry and the credential vault.
