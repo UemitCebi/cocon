@@ -18,6 +18,7 @@ Copy [`_template.md`](_template.md) to `NNNN-short-title.md` (next number).
 
 Newest first.
 
+- [0045 Crystallization](0045-crystallization.md) — accepted
 - [0044 Binary data in the Code node](0044-code-node-binary.md) — accepted
 - [0043 Split Out keeps binary data](0043-split-out-binary.md) — accepted
 - [0042 Binary data in fixtures](0042-binary-data-in-fixtures.md) — accepted
