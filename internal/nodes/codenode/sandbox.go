@@ -37,8 +37,12 @@ const (
 
 // Input is what user code sees.
 type Input struct {
-	Mode      Mode
-	Items     []map[string]any // batch: all items' JSON; perItem: exactly one
+	Mode  Mode
+	Items []map[string]any // batch: all items' JSON; perItem: exactly one
+	// Binary is each item's binary data as user code sees it (name →
+	// {id, fileName, mimeType, size, data?}), parallel to Items; nil entries
+	// mean none.
+	Binary    []map[string]any
 	Vars      map[string]any
 	Execution map[string]any
 }
@@ -46,7 +50,10 @@ type Input struct {
 // Result is what user code returned plus captured console output.
 type Result struct {
 	Items []map[string]any
-	Logs  []string
+	// Binary is the binary field of each returned item (nil: none),
+	// parallel to Items.
+	Binary []map[string]any
+	Logs   []string
 }
 
 // Sandbox runs untrusted JavaScript.
@@ -132,6 +139,9 @@ func prelude(code string, in Input) (string, error) {
 	items := make([]map[string]any, len(in.Items))
 	for i, it := range in.Items {
 		items[i] = map[string]any{"json": orEmpty(it)}
+		if i < len(in.Binary) && in.Binary[i] != nil {
+			items[i]["binary"] = in.Binary[i]
+		}
 	}
 	payload := map[string]any{"items": items, "vars": orEmpty(in.Vars), "execution": orEmpty(in.Execution)}
 	raw, err := json.Marshal(payload)
@@ -212,23 +222,27 @@ const finalizeScript = `(function () {
   } else if (!Array.isArray(out)) {
     return err("TypeError: Code node must return an array of items, e.g. [{ json: {...} }]");
   }
-  var items = [];
+  var items = [], binary = [];
   for (var i = 0; i < out.length; i++) {
     var it = out[i];
     if (it === null || typeof it !== "object" || Array.isArray(it)) return err("TypeError: returned item " + i + " is not an object of the form { json: {...} }");
     var j = it.json;
     if (j === null || typeof j !== "object" || Array.isArray(j)) return err("TypeError: returned item " + i + " has no json object");
+    var b = it.binary;
+    if (b !== undefined && b !== null && (typeof b !== "object" || Array.isArray(b))) return err("TypeError: returned item " + i + " has a binary field that is not an object");
     items.push(j);
+    binary.push(b === undefined ? null : b);
   }
   var s;
-  try { s = JSON.stringify({ items: items, logs: __logs }); } catch (e) { return err(String(e && e.name ? e.name + ": " + e.message : e)); }
+  try { s = JSON.stringify({ items: items, binary: binary, logs: __logs }); } catch (e) { return err(String(e && e.name ? e.name + ": " + e.message : e)); }
   return s;
 })()`
 
 type envelope struct {
-	Items []json.RawMessage `json:"items"`
-	Logs  []string          `json:"logs"`
-	Error *struct {
+	Items  []json.RawMessage `json:"items"`
+	Binary []json.RawMessage `json:"binary"`
+	Logs   []string          `json:"logs"`
+	Error  *struct {
 		Kind    string `json:"kind"`
 		Line    int    `json:"line"`
 		Message string `json:"message"`
@@ -252,6 +266,14 @@ func decodeResult(s string) (Result, error) {
 		// Exact numbers, like every other node's items.
 		if err := sdk.DecodeJSON(raw, &res.Items[i]); err != nil {
 			return Result{}, fmt.Errorf("code: decode item %d: %w", i, err)
+		}
+	}
+	res.Binary = make([]map[string]any, len(env.Items))
+	for i := range env.Items {
+		if i < len(env.Binary) && len(env.Binary[i]) > 0 && string(env.Binary[i]) != "null" {
+			if err := sdk.DecodeJSON(env.Binary[i], &res.Binary[i]); err != nil {
+				return Result{}, fmt.Errorf("code: decode binary of item %d: %w", i, err)
+			}
 		}
 	}
 	return res, nil

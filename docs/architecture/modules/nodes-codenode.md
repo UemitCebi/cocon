@@ -19,14 +19,16 @@ Package `cocon.xebi.io/internal/nodes/codenode`.
 
 - `sandbox.go` — `Sandbox` interface, `QuickJS` implementation, `Limits`/`DefaultLimits`, `CodeError`, `ErrTimeout`, `ErrMemoryLimit`; the JS prelude, harness and finalizer.
 - `codenode.go` — `Code` node (`New()`, `NewWith(sandbox, limits)`), `ValidateParams`.
-- `codenode_test.go` — transforms, return shapes, error lines, limits (time, memory, stack), host access, VM isolation, node behaviour, save-time rejection through `graph.Compile` (on a `schemaVersion` 2 definition). Heavy tests set their own time limit instead of `DefaultLimits`, because `-race` on shared CI runners is slow.
+- `binary.go` — binary data for user code ([ADR 0044](../../decisions/0044-code-node-binary.md)): `binaryView` (metadata, and content with `readBinary`), `MaxReadBinary`, `outputBinary`/`knownBlobs` (returned files map back to input blob references by id).
+- `codenode_test.go` — `TestNodeBinary` (metadata, text, base64, pass-through and renaming, invalid UTF-8, unknown ids), transforms, return shapes, error lines, limits (time, memory, stack), host access, VM isolation, node behaviour, save-time rejection through `graph.Compile` (on a `schemaVersion` 2 definition). Heavy tests set their own time limit instead of `DefaultLimits`, because `-race` on shared CI runners is slow.
 
 ## Interfaces / contracts
 
-- Params: `code` (string, required), `mode` (`batch` default, or `perItem`); both are node-level (`NodeParamInto`). Description mode: `batch`.
+- Params: `code` (string, required), `mode` (`batch` default, or `perItem`), `readBinary` (`text` or `base64`, optional); all node-level (`NodeParamInto`). Description mode: `batch`.
 - Lineage: `perItem` results point at their input item; in `batch` mode results get 1:1 lineage when the counts of input and output items match, otherwise none.
 - `batch`: the code runs once as the body of `function (items, $vars, $execution)`; `items` is `[{ json }, …]`. It must return an array of `{ json: object }`.
 - `perItem`: the code runs once per item as `function (item, $vars, $execution)` in its own VM. It returns an item, an array of items, or `null`/`undefined` (drops the item). Lineage and `onError` per item come from `sdk.PerItem`.
+- **Binary data:** each item with files has `binary` (name → `{id, fileName, mimeType, size}`; `Input.Binary` in the sandbox, parallel to `Items`). With `readBinary` the node loads the content before the VM starts (`sdk.OpenBlob`) as `data`: UTF-8 text (invalid UTF-8 is a permanent error that suggests base64) or standard base64, at most `MaxReadBinary` (8 MiB) per invocation, shared by all items of a perItem run; more is a permanent error that points to `util.extractFromFile`. A returned item's `binary` must reference input files by `id` (`Result.Binary`); `fileName` and `mimeType` may change, the name may differ, `data` is ignored. Unknown ids are a permanent error: code cannot create files. Items returned without `binary` have none.
 - `$vars` are the workflow's `settings.vars`; `$execution` is `{ id, workflowId, mode, nodeName, attempt }` (from `sdk.ExecutionInfo`).
 - Output numbers are decoded exactly (`sdk.DecodeJSON`), like every other node.
 - `console.log/info/warn/error/debug` go to the node run's logger (`source=console`), capped at 1,000 lines of 4 KB.

@@ -375,6 +375,7 @@ return items.map(i => ({ json: { ...i.json, total: i.json.price * i.json.qty } }
 - Sandbox interface `Sandbox.Run(ctx, code, input, Limits{MemoryMB: 64, Timeout: 5s}) (output, logs, error)`, implemented with `modernc.org/quickjs`, one fresh VM per invocation ([ADR 0015](decisions/0015-code-node-modernc-quickjs.md)). User code is compiled via `new Function("items", "$vars", code)`; user errors return as data with line numbers. Reference implementation: `spikes/sandbox/`.
 - No network or filesystem in slice 1. `console.log` goes to node run logs (size-capped).
 - *Implemented in slice 1* ([module](architecture/modules/nodes-codenode.md)): user code also gets `$execution`; perItem code gets `item` and returns an item, an array or `null`; a stack limit of 5,000 JS frames keeps deep recursion from crashing the worker; `{{` in code is refused at save time.
+- *Binary data* ([ADR 0044](decisions/0044-code-node-binary.md)): items carry `binary` (name → `{id, fileName, mimeType, size}`); `readBinary: "text" | "base64"` preloads the content as `data` (at most 8 MiB per invocation), still without host functions. Returned items pass on input files by `id`; code cannot create files.
 
 ---
 
@@ -460,7 +461,7 @@ CLI: `cocon run workflow.json --input data.json [--watch]` runs an embedded engi
 6. Expressions. *(done, without `nodes[...]` and `env`; IF, Switch, Filter added)*
 7. HTTP node + credentials + SSRF client. *(done; OAuth2 client credentials, concurrency, pagination and binary responses later)*
 8. Postgres node. *(done; batch mode, transactions across items and output schemas later)*
-9. Code node. *(done; `require`/`fetch` host functions and binary data later)*
+9. Code node. *(done; reading binary data done in slice 5a, ADR 0044; `require`/`fetch` host functions and writing files later)*
 10. API + CLI, retry-from-node, cancellation. *(done: 10a `cocon run`, 10b auth/users/tokens/projects/members ([ADR 0019](decisions/0019-authentication-and-authorization.md)), 10c workflows/drafts/publish/rollback, executions and credentials API, 10d retry-from-node)*
 11. Observability, benchmarks, chaos tests. *(done: 11a logs and metrics, 11b traces, 11c chaos and golden tests, 11d benchmarks)*
 

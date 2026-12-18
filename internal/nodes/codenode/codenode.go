@@ -34,6 +34,7 @@ func (*Code) Describe() sdk.Description {
 		Idempotent: true, // no host access: the same input gives the same output
 		Params: json.RawMessage(`{"type":"object","required":["code"],"properties":{
 			"mode":{"enum":["batch","perItem"],"default":"batch"},
+			"readBinary":{"enum":["text","base64"],"description":"load the content of the items' binary data as item.binary.<name>.data (at most 8 MiB per run); without it code sees only id, fileName, mimeType and size"},
 			"code":{"type":"string"}}}`),
 	}
 }
@@ -47,6 +48,11 @@ func (*Code) ValidateParams(params map[string]any) error {
 	}
 	if strings.Contains(code, "{{") {
 		return errors.New(`code must not contain "{{" (expressions are not evaluated in code; use items, $vars and $execution, or write "{ {")`)
+	}
+	if r, ok := params["readBinary"]; ok && r != nil && r != "" {
+		if s, _ := r.(string); s != "text" && s != "base64" {
+			return errors.New(`readBinary must be "text" or "base64"`)
+		}
 	}
 	if m, ok := params["mode"]; ok {
 		if s, _ := m.(string); s != string(ModeBatch) && s != string(ModePerItem) {
@@ -67,7 +73,11 @@ func (c *Code) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error 
 			return sdk.Permanent(err)
 		}
 	}
-	if err := c.ValidateParams(map[string]any{"code": code, "mode": mode}); err != nil {
+	var readBinary string
+	if err := in.NodeParamInto("readBinary", &readBinary); err != nil {
+		return sdk.Permanent(err)
+	}
+	if err := c.ValidateParams(map[string]any{"code": code, "mode": mode, "readBinary": readBinary}); err != nil {
 		return sdk.Permanent(err)
 	}
 	info := in.Execution()
@@ -75,8 +85,17 @@ func (c *Code) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error 
 		"id": info.ExecutionID, "workflowId": info.WorkflowID, "mode": info.Mode,
 		"nodeName": info.NodeName, "attempt": info.Attempt,
 	}
-	run := func(ctx context.Context, m Mode, items []map[string]any) ([]map[string]any, error) {
-		res, err := c.sandbox.Run(ctx, code, Input{Mode: m, Items: items, Vars: info.Vars, Execution: execution}, c.limits)
+	budget := int64(MaxReadBinary)
+	run := func(ctx context.Context, m Mode, in sdk.Input, items []sdk.Item) ([]sdk.Item, error) {
+		views, err := binaryView(ctx, in, items, readBinary, &budget)
+		if err != nil {
+			return nil, err
+		}
+		jsons := make([]map[string]any, len(items))
+		for i, it := range items {
+			jsons[i] = it.JSON
+		}
+		res, err := c.sandbox.Run(ctx, code, Input{Mode: m, Items: jsons, Binary: views, Vars: info.Vars, Execution: execution}, c.limits)
 		for _, l := range res.Logs {
 			in.Logger().Info(l, "source", "console")
 		}
@@ -86,30 +105,26 @@ func (c *Code) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error 
 			}
 			return nil, sdk.Permanent(err)
 		}
-		return res.Items, nil
+		return toItems(res, knownBlobs(items))
 	}
 
 	if Mode(mode) == ModePerItem {
-		return sdk.PerItem(ctx, in, out, func(ctx context.Context, _ sdk.Input, _ int, item sdk.Item) ([]sdk.Item, error) {
-			res, err := run(ctx, ModePerItem, []map[string]any{item.JSON})
-			if err != nil {
-				return nil, err
-			}
-			return toItems(res), nil
+		return sdk.PerItem(ctx, in, out, func(ctx context.Context, in sdk.Input, _ int, item sdk.Item) ([]sdk.Item, error) {
+			return run(ctx, ModePerItem, in, []sdk.Item{item})
 		})
 	}
-	var items []map[string]any
+	var items []sdk.Item
 	for _, it := range in.Items("main") {
-		items = append(items, it.JSON)
+		items = append(items, it)
 	}
-	res, err := run(ctx, ModeBatch, items)
+	res, err := run(ctx, ModeBatch, in, items)
 	if err != nil {
 		return err
 	}
 	// Same number of items in and out: assume 1:1 (the usual map), so
 	// downstream nodes can pair items. Otherwise no lineage.
 	oneToOne := len(res) == len(items)
-	for i, it := range toItems(res) {
+	for i, it := range res {
 		if oneToOne {
 			it.Lineage = []sdk.ItemRef{{Port: "main", Index: i}}
 		}
@@ -118,10 +133,17 @@ func (c *Code) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error 
 	return nil
 }
 
-func toItems(objs []map[string]any) []sdk.Item {
-	items := make([]sdk.Item, len(objs))
-	for i, o := range objs {
+func toItems(res Result, known map[string]sdk.BlobRef) ([]sdk.Item, error) {
+	items := make([]sdk.Item, len(res.Items))
+	for i, o := range res.Items {
 		items[i] = sdk.Item{JSON: o}
+		if i < len(res.Binary) {
+			b, err := outputBinary(res.Binary[i], known, i)
+			if err != nil {
+				return nil, err
+			}
+			items[i].Binary = b
+		}
 	}
-	return items
+	return items, nil
 }
