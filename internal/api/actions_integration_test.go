@@ -185,7 +185,7 @@ func TestAgentActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	names := toolNames(t, sess)
-	for _, n := range []string{"call_node", "end_trace", "get_trace", "describe_node_types", "get_authoring_guide", "get_execution"} {
+	for _, n := range []string{"call_node", "end_trace", "get_trace", "describe_node_types", "get_authoring_guide", "list_approval_policies", "get_execution"} {
 		if !slices.Contains(names, n) {
 			t.Errorf("act tools %v lack %s", names, n)
 		}

@@ -152,7 +152,8 @@ crystallization (agents ask for it), and generated drafts need it.
   definition (node, params, resolved credentials). A gated call without
   `traceId` starts its trace when the approval is replayed; the approval's
   result holds the `traceId`. Act-only tokens also get
-  `get_authoring_guide`, which has a `call_node` section.
+  `get_authoring_guide`, which has a `call_node` section, and
+  `list_approval_policies`, to see which actions will wait.
 
 ## Consequences
 

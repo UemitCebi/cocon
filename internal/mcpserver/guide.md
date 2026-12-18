@@ -198,7 +198,7 @@ With the `act` capability you can do work in other systems one step at a time, w
 - The first call of an attempt returns a `traceId`; pass it on every later call of the same attempt. When you are done, call `end_trace` with `succeeded` or `failed` and a short note. An attempt without a call for 24 hours is closed as abandoned.
 - Prefer a published workflow when one does the job (`run_<key>`, `run_workflow`): it is reviewed and costs one call.
 - Not available as actions: triggers, Loop, Wait, approvals, sub-workflows, Respond to Webhook, workflow state and deduplication. Build a workflow for those.
-- An `act` approval policy can make actions wait for a person, for all node types or some: `call_node` then returns an approval. Once approved, the action runs; `get_approval` shows its `executionId` and `traceId`.
+- An `act` approval policy can make actions wait for a person, for all node types or some (`list_approval_policies` shows them): `call_node` then returns an approval. Once approved, the action runs; `get_approval` shows its `executionId` and `traceId`.
 
 ## Repository layout
 

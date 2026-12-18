@@ -112,6 +112,7 @@ func (cfg Config) server(ctx context.Context, p auth.Principal, api apiCall) *mc
 		if !reads {
 			t.addNodeTypes(s)
 			t.addGuide(s)
+			t.addPolicies(s)
 		}
 		t.addActTools(s)
 	}
