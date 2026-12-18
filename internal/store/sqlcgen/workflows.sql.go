@@ -101,7 +101,8 @@ type EnsureScratchWorkflowParams struct {
 	TestOf    pgtype.Text `json:"test_of"`
 }
 
-// The hidden workflow that test runs of a key execute in (ADR 0028).
+// A hidden workflow: the one test runs of a key execute in (ADR 0028), or
+// the one of a project's agent actions (ADR 0045).
 func (q *Queries) EnsureScratchWorkflow(ctx context.Context, arg EnsureScratchWorkflowParams) (uuid.UUID, error) {
 	row := q.db.QueryRow(ctx, ensureScratchWorkflow,
 		arg.ID,

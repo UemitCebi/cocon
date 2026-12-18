@@ -155,15 +155,20 @@ func (t tools) addReadTools(s *mcp.Server, all bool) {
 			q.Set("limit", fmt.Sprint(cmp.Or(in.Limit, 20)))
 			return t.result(t.api.do(ctx, "GET", "/v1/workflows/"+in.WorkflowID+"/executions?"+q.Encode(), nil))
 		})
-	addTool(t, s, &mcp.Tool{Name: "describe_node_types", Annotations: readOnly,
-		Description: "The installed node types. Without types: type, name, category and description of each. With types: their full description, including ports, parameter schema and credential slots."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in nodeTypesIn) (*mcp.CallToolResult, any, error) {
-			return t.nodeTypes(ctx, in.Types)
-		})
+	t.addNodeTypes(s)
 	addTool(t, s, &mcp.Tool{Name: "record_fixture", Annotations: readOnly,
 		Description: "Turns a finished execution into a test fixture: trigger items as input, nodes with side effects pinned, every other node expected to do what it did. Review the warnings, and replace personal data and secrets before storing it."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in executionIn) (*mcp.CallToolResult, any, error) {
 			return t.get(ctx, "/v1/executions/%s/fixture", in.ExecutionID)
+		})
+}
+
+// addNodeTypes adds describe_node_types, for readers and act tokens.
+func (t tools) addNodeTypes(s *mcp.Server) {
+	addTool(t, s, &mcp.Tool{Name: "describe_node_types", Annotations: readOnly,
+		Description: "The installed node types. Without types: type, name, category and description of each. With types: their full description, including ports, parameter schema and credential slots."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in nodeTypesIn) (*mcp.CallToolResult, any, error) {
+			return t.nodeTypes(ctx, in.Types)
 		})
 }
 
@@ -316,6 +321,7 @@ const maxOutputItems = 100
 
 type runResult struct {
 	ExecutionID string                                 `json:"executionId"`
+	TraceID     string                                 `json:"traceId,omitempty"`
 	Status      string                                 `json:"status"`
 	Error       json.RawMessage                        `json:"error,omitempty"`
 	Outputs     map[string]map[string][]map[string]any `json:"outputs,omitempty"`
@@ -345,7 +351,39 @@ func (t tools) run(ctx context.Context, workflowID string, input any) (*mcp.Call
 	if len(started.Approval) > 0 { // an approval policy gates the run (ADR 0031)
 		return t.result(raw, nil)
 	}
-	res := runResult{ExecutionID: started.ExecutionID}
+	res, err := t.await(ctx, runResult{ExecutionID: started.ExecutionID}, func(ctx context.Context) (map[string]bool, error) {
+		var version struct {
+			Definition struct {
+				Nodes []struct {
+					ID string `json:"id"`
+				} `json:"nodes"`
+				Connections []struct {
+					From string `json:"from"`
+				} `json:"connections"`
+			} `json:"definition"`
+		}
+		if err := t.api.into(ctx, "GET", "/v1/workflows/"+workflowID+"/versions/"+url.PathEscape(started.VersionID), nil, &version); err != nil {
+			return nil, err
+		}
+		// Last nodes: nodes of the version without outgoing connections.
+		last := map[string]bool{}
+		for _, n := range version.Definition.Nodes {
+			last[n.ID] = true
+		}
+		for _, c := range version.Definition.Connections {
+			delete(last, c.From)
+		}
+		return last, nil
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return t.json(res)
+}
+
+// await waits up to RunWait for an execution and returns the outputs of
+// the top-level nodes that nodes picks once it has finished.
+func (t tools) await(ctx context.Context, res runResult, nodes func(context.Context) (map[string]bool, error)) (runResult, error) {
 	waitCtx, cancel := context.WithTimeout(ctx, t.cfg.RunWait)
 	defer cancel()
 	var ex struct {
@@ -360,8 +398,8 @@ func (t tools) run(ctx context.Context, workflowID string, input any) (*mcp.Call
 	tick := time.NewTicker(t.cfg.Poll)
 	defer tick.Stop()
 	for {
-		if err := t.api.into(ctx, "GET", "/v1/executions/"+started.ExecutionID, nil, &ex); err != nil {
-			return nil, nil, err
+		if err := t.api.into(ctx, "GET", "/v1/executions/"+res.ExecutionID, nil, &ex); err != nil {
+			return res, err
 		}
 		if ex.Status != "running" {
 			break
@@ -369,45 +407,28 @@ func (t tools) run(ctx context.Context, workflowID string, input any) (*mcp.Call
 		select {
 		case <-waitCtx.Done():
 			res.Status, res.Message = "running", "still running; follow up with get_execution"
-			return t.json(res)
+			return res, nil
 		case <-tick.C:
 		}
 	}
 	res.Status, res.Error = ex.Status, ex.Error
 	if ex.Status == "waiting" {
 		res.Message = "waiting durably (a wait or an approval); follow up with get_execution"
-		return t.json(res)
+		return res, nil
 	}
-	var version struct {
-		Definition struct {
-			Nodes []struct {
-				ID string `json:"id"`
-			} `json:"nodes"`
-			Connections []struct {
-				From string `json:"from"`
-			} `json:"connections"`
-		} `json:"definition"`
-	}
-	if err := t.api.into(ctx, "GET", "/v1/workflows/"+workflowID+"/versions/"+url.PathEscape(started.VersionID), nil, &version); err != nil {
-		return nil, nil, err
-	}
-	// Last nodes: nodes of the version without outgoing connections.
-	last := map[string]bool{}
-	for _, n := range version.Definition.Nodes {
-		last[n.ID] = true
-	}
-	for _, c := range version.Definition.Connections {
-		delete(last, c.From)
+	pick, err := nodes(ctx)
+	if err != nil {
+		return res, err
 	}
 	for _, run := range ex.NodeRuns {
-		if run.Scope != "" || run.Status != "succeeded" || !last[run.NodeID] {
+		if run.Scope != "" || run.Status != "succeeded" || !pick[run.NodeID] {
 			continue
 		}
 		var nr struct {
 			Outputs map[string][]map[string]any `json:"outputs"`
 		}
-		if err := t.api.into(ctx, "GET", "/v1/executions/"+started.ExecutionID+"/node-runs/"+url.PathEscape(run.NodeID), nil, &nr); err != nil {
-			return nil, nil, err
+		if err := t.api.into(ctx, "GET", "/v1/executions/"+res.ExecutionID+"/node-runs/"+url.PathEscape(run.NodeID), nil, &nr); err != nil {
+			return res, err
 		}
 		for port, items := range nr.Outputs {
 			if len(items) > maxOutputItems {
@@ -422,7 +443,7 @@ func (t tools) run(ctx context.Context, workflowID string, input any) (*mcp.Call
 	if res.Truncated {
 		res.Message = fmt.Sprintf("outputs cut to %d items per port; get_node_output has all", maxOutputItems)
 	}
-	return t.json(res)
+	return res, nil
 }
 
 // nodeTypes summarizes the node types, or describes the named ones fully.

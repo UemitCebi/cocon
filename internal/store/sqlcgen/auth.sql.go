@@ -14,7 +14,8 @@ import (
 )
 
 const activeTokenOwner = `-- name: ActiveTokenOwner :one
-SELECT t.id AS token_id, t.tenant_id, t.user_id, t.kind, u.tenant_role, t.project_id, t.capabilities, t.workflows
+SELECT t.id AS token_id, t.tenant_id, t.user_id, t.kind, u.tenant_role, t.project_id, t.capabilities, t.workflows,
+    t.act_types, t.act_credentials
 FROM api_tokens t
 JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.user_id
 WHERE t.id = $1
@@ -24,14 +25,16 @@ WHERE t.id = $1
 `
 
 type ActiveTokenOwnerRow struct {
-	TokenID      uuid.UUID   `json:"token_id"`
-	TenantID     uuid.UUID   `json:"tenant_id"`
-	UserID       uuid.UUID   `json:"user_id"`
-	Kind         string      `json:"kind"`
-	TenantRole   string      `json:"tenant_role"`
-	ProjectID    pgtype.UUID `json:"project_id"`
-	Capabilities []string    `json:"capabilities"`
-	Workflows    []uuid.UUID `json:"workflows"`
+	TokenID        uuid.UUID   `json:"token_id"`
+	TenantID       uuid.UUID   `json:"tenant_id"`
+	UserID         uuid.UUID   `json:"user_id"`
+	Kind           string      `json:"kind"`
+	TenantRole     string      `json:"tenant_role"`
+	ProjectID      pgtype.UUID `json:"project_id"`
+	Capabilities   []string    `json:"capabilities"`
+	Workflows      []uuid.UUID `json:"workflows"`
+	ActTypes       []string    `json:"act_types"`
+	ActCredentials []string    `json:"act_credentials"`
 }
 
 // A token's owner by ID, under the same conditions as authenticate_token.
@@ -47,6 +50,8 @@ func (q *Queries) ActiveTokenOwner(ctx context.Context, id uuid.UUID) (ActiveTok
 		&i.ProjectID,
 		&i.Capabilities,
 		&i.Workflows,
+		&i.ActTypes,
+		&i.ActCredentials,
 	)
 	return i, err
 }
@@ -193,33 +198,38 @@ func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error
 }
 
 const insertAgentToken = `-- name: InsertAgentToken :one
-INSERT INTO api_tokens (id, tenant_id, user_id, kind, name, token_hash, expires_at, project_id, capabilities, workflows)
-VALUES ($1, $2, $3, 'agent', $4, $5, $6, $7, $8, $9)
-RETURNING id, user_id, name, created_at, expires_at, last_used_at, project_id, capabilities, workflows
+INSERT INTO api_tokens (id, tenant_id, user_id, kind, name, token_hash, expires_at, project_id, capabilities, workflows,
+    act_types, act_credentials)
+VALUES ($1, $2, $3, 'agent', $4, $5, $6, $7, $8, $9, $10, $11)
+RETURNING id, user_id, name, created_at, expires_at, last_used_at, project_id, capabilities, workflows, act_types, act_credentials
 `
 
 type InsertAgentTokenParams struct {
-	ID           uuid.UUID          `json:"id"`
-	TenantID     uuid.UUID          `json:"tenant_id"`
-	UserID       uuid.UUID          `json:"user_id"`
-	Name         string             `json:"name"`
-	TokenHash    []byte             `json:"token_hash"`
-	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
-	ProjectID    pgtype.UUID        `json:"project_id"`
-	Capabilities []string           `json:"capabilities"`
-	Workflows    []uuid.UUID        `json:"workflows"`
+	ID             uuid.UUID          `json:"id"`
+	TenantID       uuid.UUID          `json:"tenant_id"`
+	UserID         uuid.UUID          `json:"user_id"`
+	Name           string             `json:"name"`
+	TokenHash      []byte             `json:"token_hash"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	Capabilities   []string           `json:"capabilities"`
+	Workflows      []uuid.UUID        `json:"workflows"`
+	ActTypes       []string           `json:"act_types"`
+	ActCredentials []string           `json:"act_credentials"`
 }
 
 type InsertAgentTokenRow struct {
-	ID           uuid.UUID          `json:"id"`
-	UserID       uuid.UUID          `json:"user_id"`
-	Name         string             `json:"name"`
-	CreatedAt    time.Time          `json:"created_at"`
-	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
-	LastUsedAt   pgtype.Timestamptz `json:"last_used_at"`
-	ProjectID    pgtype.UUID        `json:"project_id"`
-	Capabilities []string           `json:"capabilities"`
-	Workflows    []uuid.UUID        `json:"workflows"`
+	ID             uuid.UUID          `json:"id"`
+	UserID         uuid.UUID          `json:"user_id"`
+	Name           string             `json:"name"`
+	CreatedAt      time.Time          `json:"created_at"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	LastUsedAt     pgtype.Timestamptz `json:"last_used_at"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	Capabilities   []string           `json:"capabilities"`
+	Workflows      []uuid.UUID        `json:"workflows"`
+	ActTypes       []string           `json:"act_types"`
+	ActCredentials []string           `json:"act_credentials"`
 }
 
 func (q *Queries) InsertAgentToken(ctx context.Context, arg InsertAgentTokenParams) (InsertAgentTokenRow, error) {
@@ -233,6 +243,8 @@ func (q *Queries) InsertAgentToken(ctx context.Context, arg InsertAgentTokenPara
 		arg.ProjectID,
 		arg.Capabilities,
 		arg.Workflows,
+		arg.ActTypes,
+		arg.ActCredentials,
 	)
 	var i InsertAgentTokenRow
 	err := row.Scan(
@@ -245,6 +257,8 @@ func (q *Queries) InsertAgentToken(ctx context.Context, arg InsertAgentTokenPara
 		&i.ProjectID,
 		&i.Capabilities,
 		&i.Workflows,
+		&i.ActTypes,
+		&i.ActCredentials,
 	)
 	return i, err
 }
@@ -303,7 +317,8 @@ func (q *Queries) InsertToken(ctx context.Context, arg InsertTokenParams) (Inser
 }
 
 const listAgentTokens = `-- name: ListAgentTokens :many
-SELECT t.id, t.user_id, u.email AS issuer_email, t.name, t.created_at, t.expires_at, t.last_used_at, t.project_id, t.capabilities, t.workflows
+SELECT t.id, t.user_id, u.email AS issuer_email, t.name, t.created_at, t.expires_at, t.last_used_at, t.project_id, t.capabilities, t.workflows,
+    t.act_types, t.act_credentials
 FROM api_tokens t JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.user_id
 WHERE t.project_id = $1 AND t.kind = 'agent' AND t.revoked_at IS NULL
   AND (t.expires_at IS NULL OR t.expires_at > now())
@@ -317,16 +332,18 @@ type ListAgentTokensParams struct {
 }
 
 type ListAgentTokensRow struct {
-	ID           uuid.UUID          `json:"id"`
-	UserID       uuid.UUID          `json:"user_id"`
-	IssuerEmail  string             `json:"issuer_email"`
-	Name         string             `json:"name"`
-	CreatedAt    time.Time          `json:"created_at"`
-	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
-	LastUsedAt   pgtype.Timestamptz `json:"last_used_at"`
-	ProjectID    pgtype.UUID        `json:"project_id"`
-	Capabilities []string           `json:"capabilities"`
-	Workflows    []uuid.UUID        `json:"workflows"`
+	ID             uuid.UUID          `json:"id"`
+	UserID         uuid.UUID          `json:"user_id"`
+	IssuerEmail    string             `json:"issuer_email"`
+	Name           string             `json:"name"`
+	CreatedAt      time.Time          `json:"created_at"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	LastUsedAt     pgtype.Timestamptz `json:"last_used_at"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	Capabilities   []string           `json:"capabilities"`
+	Workflows      []uuid.UUID        `json:"workflows"`
+	ActTypes       []string           `json:"act_types"`
+	ActCredentials []string           `json:"act_credentials"`
 }
 
 // A project's active agent tokens; a nil user lists everyone's.
@@ -350,6 +367,8 @@ func (q *Queries) ListAgentTokens(ctx context.Context, arg ListAgentTokensParams
 			&i.ProjectID,
 			&i.Capabilities,
 			&i.Workflows,
+			&i.ActTypes,
+			&i.ActCredentials,
 		); err != nil {
 			return nil, err
 		}

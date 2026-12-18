@@ -11,20 +11,37 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type AgentTrace struct {
+	ID         uuid.UUID          `json:"id"`
+	TenantID   uuid.UUID          `json:"tenant_id"`
+	ProjectID  uuid.UUID          `json:"project_id"`
+	Task       string             `json:"task"`
+	TokenID    uuid.UUID          `json:"token_id"`
+	UserID     uuid.UUID          `json:"user_id"`
+	Status     string             `json:"status"`
+	Note       pgtype.Text        `json:"note"`
+	Calls      int32              `json:"calls"`
+	CreatedAt  time.Time          `json:"created_at"`
+	LastCallAt time.Time          `json:"last_call_at"`
+	EndedAt    pgtype.Timestamptz `json:"ended_at"`
+}
+
 type ApiToken struct {
-	ID           uuid.UUID          `json:"id"`
-	TenantID     uuid.UUID          `json:"tenant_id"`
-	UserID       uuid.UUID          `json:"user_id"`
-	Kind         string             `json:"kind"`
-	Name         string             `json:"name"`
-	TokenHash    []byte             `json:"token_hash"`
-	CreatedAt    time.Time          `json:"created_at"`
-	ExpiresAt    pgtype.Timestamptz `json:"expires_at"`
-	LastUsedAt   pgtype.Timestamptz `json:"last_used_at"`
-	RevokedAt    pgtype.Timestamptz `json:"revoked_at"`
-	ProjectID    pgtype.UUID        `json:"project_id"`
-	Capabilities []string           `json:"capabilities"`
-	Workflows    []uuid.UUID        `json:"workflows"`
+	ID             uuid.UUID          `json:"id"`
+	TenantID       uuid.UUID          `json:"tenant_id"`
+	UserID         uuid.UUID          `json:"user_id"`
+	Kind           string             `json:"kind"`
+	Name           string             `json:"name"`
+	TokenHash      []byte             `json:"token_hash"`
+	CreatedAt      time.Time          `json:"created_at"`
+	ExpiresAt      pgtype.Timestamptz `json:"expires_at"`
+	LastUsedAt     pgtype.Timestamptz `json:"last_used_at"`
+	RevokedAt      pgtype.Timestamptz `json:"revoked_at"`
+	ProjectID      pgtype.UUID        `json:"project_id"`
+	Capabilities   []string           `json:"capabilities"`
+	Workflows      []uuid.UUID        `json:"workflows"`
+	ActTypes       []string           `json:"act_types"`
+	ActCredentials []string           `json:"act_credentials"`
 }
 
 type Approval struct {
@@ -143,6 +160,7 @@ type Execution struct {
 	State             []byte             `json:"state"`
 	StateVersion      int64              `json:"state_version"`
 	StateAfter        []byte             `json:"state_after"`
+	TraceID           pgtype.UUID        `json:"trace_id"`
 }
 
 type ExecutionResponse struct {

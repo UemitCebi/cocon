@@ -84,7 +84,9 @@ func (h *handlers) executionFor(r *http.Request, p auth.Principal, perm auth.Per
 	if _, err := h.auth.Authorize(r.Context(), p, wf.ProjectID, perm); err != nil {
 		return sqlcgen.Execution{}, err
 	}
-	if !p.MayUseWorkflow(wf.ID) {
+	// An act token reads its actions even with an invoke list (ADR 0045).
+	action := wf.TestOf.String == store.ActionWorkflowKey && p.IsAgent() && p.Scope.Has(auth.CapAct)
+	if !p.MayUseWorkflow(wf.ID) && !action {
 		return sqlcgen.Execution{}, store.ErrNotFound
 	}
 	return ex, nil

@@ -229,7 +229,7 @@ func principalOf(o store.TokenOwner) (Principal, error) {
 		if o.ProjectID == nil || len(o.Capabilities) == 0 {
 			return Principal{}, ErrUnauthenticated // the table's check makes this impossible
 		}
-		pr.Scope = &AgentScope{ProjectID: *o.ProjectID, Workflows: o.Workflows}
+		pr.Scope = &AgentScope{ProjectID: *o.ProjectID, Workflows: o.Workflows, ActTypes: o.ActTypes, ActCredentials: o.ActCredentials}
 		for _, c := range o.Capabilities {
 			pr.Scope.Capabilities = append(pr.Scope.Capabilities, Capability(c))
 		}

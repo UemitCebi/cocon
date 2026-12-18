@@ -76,13 +76,15 @@ WHERE m.user_id = $1 ORDER BY p.name;
 SELECT * FROM projects WHERE id = $1;
 
 -- name: InsertAgentToken :one
-INSERT INTO api_tokens (id, tenant_id, user_id, kind, name, token_hash, expires_at, project_id, capabilities, workflows)
-VALUES ($1, $2, $3, 'agent', $4, $5, $6, $7, $8, $9)
-RETURNING id, user_id, name, created_at, expires_at, last_used_at, project_id, capabilities, workflows;
+INSERT INTO api_tokens (id, tenant_id, user_id, kind, name, token_hash, expires_at, project_id, capabilities, workflows,
+    act_types, act_credentials)
+VALUES ($1, $2, $3, 'agent', $4, $5, $6, $7, $8, $9, sqlc.narg('act_types'), sqlc.narg('act_credentials'))
+RETURNING id, user_id, name, created_at, expires_at, last_used_at, project_id, capabilities, workflows, act_types, act_credentials;
 
 -- name: ListAgentTokens :many
 -- A project's active agent tokens; a nil user lists everyone's.
-SELECT t.id, t.user_id, u.email AS issuer_email, t.name, t.created_at, t.expires_at, t.last_used_at, t.project_id, t.capabilities, t.workflows
+SELECT t.id, t.user_id, u.email AS issuer_email, t.name, t.created_at, t.expires_at, t.last_used_at, t.project_id, t.capabilities, t.workflows,
+    t.act_types, t.act_credentials
 FROM api_tokens t JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.user_id
 WHERE t.project_id = $1 AND t.kind = 'agent' AND t.revoked_at IS NULL
   AND (t.expires_at IS NULL OR t.expires_at > now())
@@ -101,7 +103,8 @@ SELECT id FROM workflows WHERE project_id = $1 AND id = ANY(sqlc.arg('ids')::uui
 
 -- name: ActiveTokenOwner :one
 -- A token's owner by ID, under the same conditions as authenticate_token.
-SELECT t.id AS token_id, t.tenant_id, t.user_id, t.kind, u.tenant_role, t.project_id, t.capabilities, t.workflows
+SELECT t.id AS token_id, t.tenant_id, t.user_id, t.kind, u.tenant_role, t.project_id, t.capabilities, t.workflows,
+    t.act_types, t.act_credentials
 FROM api_tokens t
 JOIN users u ON u.tenant_id = t.tenant_id AND u.id = t.user_id
 WHERE t.id = $1

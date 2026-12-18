@@ -26,6 +26,7 @@ The answer contains the token (`cca_…`) once. Store it like a password.
 | `invoke` | run published workflows (optionally only those in `workflows`) and read their executions | an agent that uses workflows as tools |
 | `diagnose` | read workflows, executions and node outputs; record fixtures | an agent that investigates failures |
 | `author` | everything `diagnose` can, plus export, validate, deploy drafts and run test fixtures | a coding agent that builds workflows |
+| `act` | run single nodes with the project's credentials by name (`call_node`), limited to the node types in `actTypes` and the credentials in `actCredentials` | an agent that does work in other systems through cocon |
 
 Rules that always apply:
 - A token can never do more than you can do in the project, now or later. If your role is lowered, the token loses permissions too.
@@ -59,6 +60,24 @@ run, or an execution ID for runs longer than a minute. Clients keep the
 tool list they loaded when they connected, so a workflow published later
 gets its `run_<key>` tool only after a reconnect (`/mcp` in Claude Code).
 Until then the agent can use `run_workflow` with the key.
+
+With `act`, the agent runs one node at a time with `call_node`: an HTTP
+request, a query, a mail. It names credentials and never sees them, and
+every call is an execution you can inspect and an audit event. Issue the
+token with the node types and credential names it may use; empty lists
+allow nothing:
+
+```bash
+curl -X POST http://localhost:8080/v1/projects/$PROJECT/agent-tokens \
+  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"name": "support agent", "capabilities": ["act"], "actTypes": ["http.request@1"], "actCredentials": ["shop-api"]}'
+```
+
+The agent names each kind of work with a stable `task` (`refund-order`)
+and groups the calls of one attempt into a trace, which it closes with
+`end_trace` as succeeded or failed. Traces without a call for 24 hours are
+closed as abandoned. Succeeded traces of a task are the evidence from
+which cocon will propose a workflow ([ADR 0045](../decisions/0045-crystallization.md)).
 
 ## 4. Require approval for some actions
 

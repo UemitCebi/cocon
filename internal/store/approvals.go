@@ -339,7 +339,7 @@ func (s *Store) ActiveTokenOwner(ctx context.Context, tenantID, tokenID uuid.UUI
 		return TokenOwner{}, fmt.Errorf("store: token owner: %w", err)
 	}
 	o := TokenOwner{TokenID: r.TokenID, TenantID: r.TenantID, UserID: r.UserID, Kind: r.Kind, TenantRole: r.TenantRole,
-		Capabilities: r.Capabilities, Workflows: r.Workflows}
+		Capabilities: r.Capabilities, Workflows: r.Workflows, ActTypes: r.ActTypes, ActCredentials: r.ActCredentials}
 	if r.ProjectID.Valid {
 		id := uuid.UUID(r.ProjectID.Bytes)
 		o.ProjectID = &id

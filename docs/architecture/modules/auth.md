@@ -21,7 +21,7 @@ Package `cocon.xebi.io/internal/auth`.
 
 - `password.go` — `HashPassword`/`VerifyPassword` (argon2id, PHC string, rehash signal), `ValidatePassword` (12–128 characters), `DefaultArgon2` (64 MiB, t=3, p=4).
 - `token.go` — `NewToken` (`ccs_`/`cct_`/`cca_` + 32 random bytes, base64url), `HashToken` (SHA-256), `LooksLikeToken`, `SessionTTL` (24 h).
-- `permissions.go` — `Permission` strings, `TenantRole`, `ProjectRole`, `Principal` with `Can` (tenant permissions) and `CanInProject`. `execution:resume` (resume a waiting execution) belongs to the runner role and up. Agent scopes: `Capability` (`invoke`, `diagnose`, `author`), `AgentScope`, `Principal.Scope`, `IsAgent`, `MayUseWorkflow`, `MayInvoke`, `LimitedToWorkflows`.
+- `permissions.go` — `Permission` strings, `TenantRole`, `ProjectRole`, `Principal` with `Can` (tenant permissions) and `CanInProject`. `execution:resume` (resume a waiting execution) belongs to the runner role and up. Agent scopes: `Capability` (`invoke`, `diagnose`, `author`, `act`), `AgentScope` (with `ActTypes`, `ActCredentials`), `Principal.Scope`, `IsAgent`, `MayUseWorkflow`, `MayInvoke`, `LimitedToWorkflows`, `MayActWith`.
 - `agent.go` — `CreateAgentToken`, `ListAgentTokens`, `RevokeAgentToken`, `AgentToken`, `NewAgentToken`.
 - `limiter.go` — in-process fixed-window limiter for failed logins (10 per 15 minutes per tenant and email).
 - `service.go` — `Service`: `Login`, `Authenticate`, `Logout`, `Bootstrap`, `Me`, `ChangePassword`, tokens, users, `CreateProject`, `ListProjects`, `Authorize`, members. Errors: `ErrUnauthenticated`, `ErrInvalidLogin`, `ErrRateLimited`, `ErrForbidden`, `ErrNotFound`, `ErrConflict`, `*InvalidError`.
@@ -35,7 +35,8 @@ Package `cocon.xebi.io/internal/auth`.
 - `ChangePassword` needs the current password once one is set and revokes the user's other sessions (the session making the call stays valid).
 - **Agent tokens** (ADR 0029):
   - Issued by a person (not by another agent token) for one project, with capabilities and an optional invoke list of the project's workflows (at most 100). The issuer must hold every permission of each capability in the project.
-  - `invoke` grants `workflow:read`, `workflow:run`, `execution:read`; `diagnose` grants `workflow:read`, `execution:read`; `author` grants `workflow:read`, `workflow:write`, `execution:read`. All include `project:read`.
+  - `invoke` grants `workflow:read`, `workflow:run`, `execution:read`; `diagnose` grants `workflow:read`, `execution:read`; `author` grants `workflow:read`, `workflow:write`, `execution:read`; `act` grants `execution:read` and `credential:use` ([ADR 0045](../../decisions/0045-crystallization.md)). All include `project:read`.
+  - `act` is limited by two lists on the token, `actTypes` (node types, e.g. `http.request@1`) and `actCredentials` (credential names); empty means none, so the issuer lists them. The lists are only accepted with `act` (at most 100 entries each; sorted, without duplicates). `MayActWith(type, credentials)` checks both; people have no lists.
   - `CanInProject` intersects the capabilities with the issuer's current role, so demoting the issuer shrinks the token at once and disabling them blocks it. `Can` (tenant permissions) is always false for agent tokens.
   - `Authorize` answers `ErrNotFound` for every project but the token's own; `ListProjects` returns only that project.
   - An invoke list limits running (`MayInvoke`). It also limits reading (`MayUseWorkflow`) unless the token has `diagnose` or `author`; such tokens are refused project-wide views (`LimitedToWorkflows`).

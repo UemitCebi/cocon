@@ -48,6 +48,7 @@ const instructions = `cocon runs workflows: JSON definitions of nodes and connec
 - Author: read get_authoring_guide first (definition format, expressions, fixtures). export_workflows returns the drafts in source form (credentials by name, workflows by "key:"). Change them, check them with validate_workflow, test them with run_tests (fixtures pin nodes that reach other systems), and save drafts with deploy. A person publishes.
 - Diagnose a failed run: get_execution, get_node_output, then record_fixture to turn it into a test.
 - Invoke: each published workflow you may run is a tool named run_<key> ("/" becomes "_"); run_workflow runs one by key, also when it was published after you connected.
+- Act: with call_node you run one node (an HTTP request, a query, a mail) with the project's credentials by name, under a task name you keep stable for the same kind of work; each attempt is a trace you close with end_trace. Prefer a run_<key> tool when a published workflow does the job.
 - Approvals: a project's approval policies (list_approval_policies) can make a run, deploy or publish wait for a person. Such a call returns an approval instead of acting; tell your user, and follow it with get_approval. request_publish asks for a publish when a policy allows it.
 Errors explain what to change; nodes never return credentials.`
 
@@ -103,8 +104,15 @@ func (cfg Config) server(ctx context.Context, p auth.Principal, api apiCall) *mc
 		&mcp.ServerOptions{Instructions: instructions + projectNote(p.Scope.ProjectID)})
 	t := tools{cfg: cfg, p: p, api: api, project: p.Scope.ProjectID.String()}
 	reads := p.Scope.Has(auth.CapDiagnose) || p.Scope.Has(auth.CapAuthor)
-	if reads || p.Scope.Has(auth.CapInvoke) {
+	act := p.Scope.Has(auth.CapAct)
+	if reads || act || p.Scope.Has(auth.CapInvoke) {
 		t.addReadTools(s, reads)
+	}
+	if act {
+		if !reads {
+			t.addNodeTypes(s)
+		}
+		t.addActTools(s)
 	}
 	if p.Scope.Has(auth.CapAuthor) {
 		t.addAuthorTools(s)

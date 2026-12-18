@@ -559,12 +559,22 @@ paths:
                 capabilities:
                   type: array
                   minItems: 1
-                  items: { type: string, enum: [invoke, diagnose, author] }
+                  items: { type: string, enum: [invoke, diagnose, author, act] }
                 workflows:
                   type: array
                   maxItems: 100
                   items: { type: string, format: uuid }
                   description: limits invoke to these workflows of the project; empty means all
+                actTypes:
+                  type: array
+                  maxItems: 100
+                  items: { type: string, example: "http.request@1" }
+                  description: node types act may run (ADR 0045); empty means none. Only with act.
+                actCredentials:
+                  type: array
+                  maxItems: 100
+                  items: { type: string, maxLength: 200 }
+                  description: credential names act may use; empty means none. Only with act.
                 expiresAt: { type: string, format: date-time }
       responses:
         "201":
@@ -1183,6 +1193,111 @@ paths:
           content:
             application/octet-stream:
               schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/projects/{id}/actions:
+    post:
+      summary: Run one node as an agent action (act capability, or workflow:run for people; credential:use with credentials; ADR 0045)
+      description: >-
+        Runs the node as an execution with mode "agent" of the project's hidden
+        action workflow: a manual trigger with the input items, connected to
+        node "action". Credentials are given by name. Agent tokens may run only
+        the node types and credentials on their act lists. Triggers, Loop,
+        Wait, approval, sub-workflow, webhook-answer and workflow-state nodes
+        are refused. Calls are grouped into traces: without traceId a new trace
+        of the task starts; with it, the call continues an open trace of the
+        same token and task. Follow the execution like any other.
+      operationId: runAction
+      tags: [executions]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type, task]
+              additionalProperties: false
+              properties:
+                type: { type: string, example: "http.request@1" }
+                params: { type: object, additionalProperties: true }
+                credentials: { type: object, additionalProperties: { type: string }, description: "credential slot → credential name" }
+                input: { description: "the node's input items: an object or an array of objects" }
+                task: { type: string, pattern: '^[a-z0-9](?:[a-z0-9._/-]{0,98}[a-z0-9])?$', example: "refund-order" }
+                traceId: { type: string, format: uuid }
+      responses:
+        "202":
+          description: Started
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [executionId, traceId, nodeId, versionId]
+                properties:
+                  executionId: { type: string, format: uuid }
+                  traceId: { type: string, format: uuid }
+                  nodeId: { type: string, example: "action" }
+                  versionId: { type: string }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/InvalidWorkflow" }
+  /v1/projects/{id}/traces/{traceId}/end:
+    post:
+      summary: Close an open trace of the caller's token with its outcome (ADR 0045)
+      description: >-
+        Only succeeded traces count as evidence for crystallization. A trace
+        without a call for 24 hours is closed as abandoned.
+      operationId: endTrace
+      tags: [executions]
+      parameters:
+        - { $ref: "#/components/parameters/Id" }
+        - { name: traceId, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [outcome]
+              additionalProperties: false
+              properties:
+                outcome: { type: string, enum: [succeeded, failed] }
+                note: { type: string, maxLength: 2000 }
+      responses:
+        "200":
+          description: The closed trace
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trace" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /v1/traces/{id}:
+    get:
+      summary: A trace with its executions in call order (execution:read; ADR 0045)
+      operationId: getTrace
+      tags: [executions]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: The trace
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Trace"
+                  - type: object
+                    required: [executions]
+                    properties:
+                      executions: { type: array, items: { type: string, format: uuid } }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -1831,7 +1946,7 @@ components:
         userId: { type: string, format: uuid, description: "the person, or the issuer of the agent token" }
         tokenId: { type: string, format: uuid }
         tokenKind: { type: string, enum: [session, personal, agent] }
-        capabilities: { type: array, items: { type: string, enum: [invoke, diagnose, author] } }
+        capabilities: { type: array, items: { type: string, enum: [invoke, diagnose, author, act] } }
         projectId: { type: string, format: uuid }
         via: { type: string, enum: [api, mcp, approval], description: "approval: the replay of an approved agent request (ADR 0031)" }
         action: { type: string, description: 'route pattern ("POST /v1/workflows/{id}/executions") or MCP tool ("mcp run_jobs_a")' }
@@ -1850,11 +1965,27 @@ components:
         projectId: { type: string, format: uuid }
         issuerId: { type: string, format: uuid }
         issuerEmail: { type: string }
-        capabilities: { type: array, items: { type: string, enum: [invoke, diagnose, author] } }
+        capabilities: { type: array, items: { type: string, enum: [invoke, diagnose, author, act] } }
         workflows: { type: array, items: { type: string, format: uuid } }
+        actTypes: { type: array, items: { type: string }, description: "with act: the node types it may run" }
+        actCredentials: { type: array, items: { type: string }, description: "with act: the credential names it may use" }
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
         lastUsedAt: { type: string, format: date-time }
+    Trace:
+      type: object
+      required: [id, projectId, task, tokenId, status, calls, createdAt, lastCallAt]
+      properties:
+        id: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        task: { type: string }
+        tokenId: { type: string, format: uuid, description: "the token that made the calls" }
+        status: { type: string, enum: [open, succeeded, failed, abandoned] }
+        note: { type: string }
+        calls: { type: integer }
+        createdAt: { type: string, format: date-time }
+        lastCallAt: { type: string, format: date-time }
+        endedAt: { type: string, format: date-time }
     Project:
       type: object
       required: [id, name, role, createdAt]
@@ -2107,7 +2238,7 @@ components:
         id: { type: string, format: uuid }
         workflowId: { type: string, format: uuid }
         versionId: { type: string }
-        mode: { type: string, enum: [manual, retry, webhook, schedule, subworkflow, error, test, approval] }
+        mode: { type: string, enum: [manual, retry, webhook, schedule, subworkflow, error, test, approval, agent] }
         status: { type: string, enum: [running, waiting, succeeded, failed, cancelled], description: "waiting: only suspended node runs are left (ADR 0023)" }
         stateAfter: { type: object, description: "the workflow state this execution saved (ADR 0032)" }
         retryOf: { type: string, format: uuid }
