@@ -117,16 +117,8 @@ func (t tools) addReadTools(s *mcp.Server, all bool) {
 	if !all {
 		return
 	}
-	addTool(t, s, &mcp.Tool{Name: "get_authoring_guide", Annotations: readOnly,
-		Description: "How to write cocon workflows and fixtures: the definition format with an example, expressions ({{ }}, variables, functions, number rounding), the Code node, fixtures, the repository layout and the working loop. Read it before writing a workflow or fixture."},
-		func(context.Context, *mcp.CallToolRequest, noInput) (*mcp.CallToolResult, any, error) {
-			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: authoringGuide}}}, nil, nil
-		})
-	addTool(t, s, &mcp.Tool{Name: "list_approval_policies", Annotations: readOnly,
-		Description: "The project's approval policies: which of your actions (publish, run, deploy) wait for a person, for which workflows, and how long a request stays open."},
-		func(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, any, error) {
-			return t.result(t.api.do(ctx, "GET", "/v1/projects/"+t.project+"/approval-policies", nil))
-		})
+	t.addGuide(s)
+	t.addPolicies(s)
 	addTool(t, s, &mcp.Tool{Name: "list_workflows", Annotations: readOnly,
 		Description: "The project's workflows: ID, key, name, whether published and active."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, any, error) {
@@ -160,6 +152,24 @@ func (t tools) addReadTools(s *mcp.Server, all bool) {
 		Description: "Turns a finished execution into a test fixture: trigger items as input, nodes with side effects pinned, every other node expected to do what it did. Review the warnings, and replace personal data and secrets before storing it."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in executionIn) (*mcp.CallToolResult, any, error) {
 			return t.get(ctx, "/v1/executions/%s/fixture", in.ExecutionID)
+		})
+}
+
+// addGuide adds get_authoring_guide, for readers and act tokens.
+func (t tools) addGuide(s *mcp.Server) {
+	addTool(t, s, &mcp.Tool{Name: "get_authoring_guide", Annotations: readOnly,
+		Description: "How to write cocon workflows and fixtures: the definition format with an example, expressions ({{ }}, variables, functions, number rounding), the Code node, fixtures, acting with call_node, the repository layout and the working loop. Read it before writing a workflow or fixture, or before your first call_node."},
+		func(context.Context, *mcp.CallToolRequest, noInput) (*mcp.CallToolResult, any, error) {
+			return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: authoringGuide}}}, nil, nil
+		})
+}
+
+// addPolicies adds list_approval_policies, for readers and act tokens.
+func (t tools) addPolicies(s *mcp.Server) {
+	addTool(t, s, &mcp.Tool{Name: "list_approval_policies", Annotations: readOnly,
+		Description: "The project's approval policies: which of your actions (publish, run, deploy, act) wait for a person, for which workflows or node types, and how long a request stays open."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, _ noInput) (*mcp.CallToolResult, any, error) {
+			return t.result(t.api.do(ctx, "GET", "/v1/projects/"+t.project+"/approval-policies", nil))
 		})
 }
 

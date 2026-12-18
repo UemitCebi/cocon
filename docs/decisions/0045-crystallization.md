@@ -146,8 +146,14 @@ crystallization (agents ask for it), and generated drafts need it.
   or task cannot continue it. Calls of a trace are its executions
   (`executions.trace_id`). The REST endpoint answers 202 like a run;
   `call_node` waits and returns the node's outputs like `run_<key>`.
-  Approval policies for `act` and the authoring guide follow in a second
-  PR.
+- Step 1, second part (2026-12-18): the approval policy action `act`,
+  optionally limited by `nodeTypes` (empty: all); act policies have no
+  workflows. The pin is the content-addressed ID of the action's
+  definition (node, params, resolved credentials). A gated call without
+  `traceId` starts its trace when the approval is replayed; the approval's
+  result holds the `traceId`. Act-only tokens also get
+  `get_authoring_guide`, which has a `call_node` section, and
+  `list_approval_policies`, to see which actions will wait.
 
 ## Consequences
 

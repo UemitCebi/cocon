@@ -1,7 +1,7 @@
 ---
 title: approvals module
 status: current
-summary: Approval policies for agent actions (ADR 0031) — the gate in the publish, run and deploy handlers that turns a covered agent request into a stored approval, the approve/reject endpoints that replay it in-process as the agent token with a pin check, notification workflows, and expiry; storage in store, tools in mcpserver.
+summary: Approval policies for agent actions (ADR 0031) — the gate in the publish, run, deploy and agent-action (act) handlers that turns a covered agent request into a stored approval, the approve/reject endpoints that replay it in-process as the agent token with a pin check, notification workflows, and expiry; storage in store, tools in mcpserver.
 related_code:
   - internal/api/approvals.go
   - internal/store/approvals.go
@@ -44,7 +44,7 @@ of its own:
 
 ## Interfaces / contracts
 
-- **Policies:** at most one per project and action; workflows (empty: all); `expiresAfter` (1m to 720h, default 24h); `notifyWorkflowId` (a workflow of the project). Setting one needs `project:manage`; reading needs `project:read`, so agents can read them too.
+- **Policies:** at most one per project and action (`publish`, `run`, `deploy`, `act`); workflows (empty: all; not for `act`); `nodeTypes` (only `act`, [ADR 0045](../../decisions/0045-crystallization.md): the node types whose agent actions wait, empty: all; migration `00027_act_approvals.sql`, `ApprovalPolicy.CoversType`); `expiresAfter` (1m to 720h, default 24h); `notifyWorkflowId` (a workflow of the project). Setting one needs `project:manage`; reading needs `project:read`, so agents can read them too.
 - **Approval statuses:** `pending`, then `approved` (the replay succeeded), `failed` (the replay answered ≥ 400, or the token was unusable), `rejected`, or `expired`. Expiry applies when it passes (`approvalOf`); retention writes it within the hour.
 - **The stored request** is the handler's decoded input, re-encoded (at most 1 MiB). It is visible to approvers and to the requesting token, and deleted at the decision or expiry (a check constraint enforces it). The audit log keeps only its hash.
 - **Replays:**

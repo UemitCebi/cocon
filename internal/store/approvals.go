@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,6 +20,7 @@ const (
 	ApprovalPublish = "publish"
 	ApprovalRun     = "run"
 	ApprovalDeploy  = "deploy"
+	ApprovalAct     = "act"
 
 	ApprovalPending  = "pending"
 	ApprovalApproved = "approved"
@@ -35,11 +37,14 @@ var ErrApprovalClosed = errors.New("store: the approval is no longer pending")
 type ApprovalPolicy struct {
 	Action string `json:"action"`
 	// Workflows limits the policy; empty: every workflow of the project.
-	Workflows        []uuid.UUID `json:"workflows"`
-	ExpiresAfter     Duration    `json:"expiresAfter"`
-	NotifyWorkflowID *uuid.UUID  `json:"notifyWorkflowId"`
-	UpdatedBy        uuid.UUID   `json:"updatedBy"`
-	UpdatedAt        time.Time   `json:"updatedAt"`
+	Workflows []uuid.UUID `json:"workflows"`
+	// NodeTypes limits an act policy to agent actions with these node
+	// types (ADR 0045); empty: every node type.
+	NodeTypes        []string   `json:"nodeTypes"`
+	ExpiresAfter     Duration   `json:"expiresAfter"`
+	NotifyWorkflowID *uuid.UUID `json:"notifyWorkflowId"`
+	UpdatedBy        uuid.UUID  `json:"updatedBy"`
+	UpdatedAt        time.Time  `json:"updatedAt"`
 }
 
 // Covers reports whether the policy applies to a workflow.
@@ -55,6 +60,11 @@ func (p ApprovalPolicy) Covers(workflowID uuid.UUID) bool {
 	return false
 }
 
+// CoversType reports whether an act policy applies to a node type.
+func (p ApprovalPolicy) CoversType(nodeType string) bool {
+	return len(p.NodeTypes) == 0 || slices.Contains(p.NodeTypes, nodeType)
+}
+
 // Duration is a time.Duration written as a Go duration string ("24h0m0s").
 type Duration time.Duration
 
@@ -66,6 +76,10 @@ func policyOf(r sqlcgen.ApprovalPolicy) ApprovalPolicy {
 		UpdatedBy: r.UpdatedBy, UpdatedAt: r.UpdatedAt}
 	if p.Workflows == nil {
 		p.Workflows = []uuid.UUID{}
+	}
+	p.NodeTypes = r.NodeTypes
+	if p.NodeTypes == nil {
+		p.NodeTypes = []string{}
 	}
 	if r.NotifyWorkflowID.Valid {
 		id := uuid.UUID(r.NotifyWorkflowID.Bytes)
@@ -113,7 +127,7 @@ func (s *Store) SetApprovalPolicy(ctx context.Context, tenantID, projectID uuid.
 		row, err = q.UpsertApprovalPolicy(ctx, sqlcgen.UpsertApprovalPolicyParams{ID: uuid.Must(uuid.NewV7()), TenantID: tenantID,
 			ProjectID: projectID, Action: p.Action, Workflows: nonNilIDs(p.Workflows),
 			ExpiresAfter:     int32(time.Duration(p.ExpiresAfter) / time.Second), //nolint:gosec // bounded by the API
-			NotifyWorkflowID: ptrUUID(p.NotifyWorkflowID), UpdatedBy: by})
+			NotifyWorkflowID: ptrUUID(p.NotifyWorkflowID), UpdatedBy: by, NodeTypes: nonNilStrings(p.NodeTypes)})
 		return err
 	})
 	if err != nil {
@@ -345,6 +359,13 @@ func (s *Store) ActiveTokenOwner(ctx context.Context, tenantID, tokenID uuid.UUI
 		o.ProjectID = &id
 	}
 	return o, nil
+}
+
+func nonNilStrings(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }
 
 func nonNilIDs(ids []uuid.UUID) []uuid.UUID {

@@ -77,6 +77,7 @@ type ApprovalPolicy struct {
 	NotifyWorkflowID pgtype.UUID `json:"notify_workflow_id"`
 	UpdatedBy        uuid.UUID   `json:"updated_by"`
 	UpdatedAt        time.Time   `json:"updated_at"`
+	NodeTypes        []string    `json:"node_types"`
 }
 
 type AuditEvent struct {

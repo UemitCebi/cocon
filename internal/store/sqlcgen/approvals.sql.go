@@ -110,7 +110,7 @@ func (q *Queries) GetApproval(ctx context.Context, id uuid.UUID) (Approval, erro
 }
 
 const getApprovalPolicy = `-- name: GetApprovalPolicy :one
-SELECT id, tenant_id, project_id, action, workflows, expires_after, notify_workflow_id, updated_by, updated_at FROM approval_policies WHERE project_id = $1 AND action = $2
+SELECT id, tenant_id, project_id, action, workflows, expires_after, notify_workflow_id, updated_by, updated_at, node_types FROM approval_policies WHERE project_id = $1 AND action = $2
 `
 
 type GetApprovalPolicyParams struct {
@@ -131,6 +131,7 @@ func (q *Queries) GetApprovalPolicy(ctx context.Context, arg GetApprovalPolicyPa
 		&i.NotifyWorkflowID,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.NodeTypes,
 	)
 	return i, err
 }
@@ -232,7 +233,7 @@ func (q *Queries) InsertApproval(ctx context.Context, arg InsertApprovalParams) 
 }
 
 const listApprovalPolicies = `-- name: ListApprovalPolicies :many
-SELECT id, tenant_id, project_id, action, workflows, expires_after, notify_workflow_id, updated_by, updated_at FROM approval_policies WHERE project_id = $1 ORDER BY action
+SELECT id, tenant_id, project_id, action, workflows, expires_after, notify_workflow_id, updated_by, updated_at, node_types FROM approval_policies WHERE project_id = $1 ORDER BY action
 `
 
 func (q *Queries) ListApprovalPolicies(ctx context.Context, projectID uuid.UUID) ([]ApprovalPolicy, error) {
@@ -254,6 +255,7 @@ func (q *Queries) ListApprovalPolicies(ctx context.Context, projectID uuid.UUID)
 			&i.NotifyWorkflowID,
 			&i.UpdatedBy,
 			&i.UpdatedAt,
+			&i.NodeTypes,
 		); err != nil {
 			return nil, err
 		}
@@ -353,12 +355,12 @@ func (q *Queries) SetApprovalResult(ctx context.Context, arg SetApprovalResultPa
 }
 
 const upsertApprovalPolicy = `-- name: UpsertApprovalPolicy :one
-INSERT INTO approval_policies (id, tenant_id, project_id, action, workflows, expires_after, notify_workflow_id, updated_by)
-VALUES ($1, $2, $3, $4, $5, $6, $8, $7)
+INSERT INTO approval_policies (id, tenant_id, project_id, action, workflows, expires_after, notify_workflow_id, updated_by, node_types)
+VALUES ($1, $2, $3, $4, $5, $6, $8, $7, $9)
 ON CONFLICT (project_id, action) DO UPDATE
-SET workflows = EXCLUDED.workflows, expires_after = EXCLUDED.expires_after,
+SET workflows = EXCLUDED.workflows, node_types = EXCLUDED.node_types, expires_after = EXCLUDED.expires_after,
     notify_workflow_id = EXCLUDED.notify_workflow_id, updated_by = EXCLUDED.updated_by, updated_at = now()
-RETURNING id, tenant_id, project_id, action, workflows, expires_after, notify_workflow_id, updated_by, updated_at
+RETURNING id, tenant_id, project_id, action, workflows, expires_after, notify_workflow_id, updated_by, updated_at, node_types
 `
 
 type UpsertApprovalPolicyParams struct {
@@ -370,6 +372,7 @@ type UpsertApprovalPolicyParams struct {
 	ExpiresAfter     int32       `json:"expires_after"`
 	UpdatedBy        uuid.UUID   `json:"updated_by"`
 	NotifyWorkflowID pgtype.UUID `json:"notify_workflow_id"`
+	NodeTypes        []string    `json:"node_types"`
 }
 
 func (q *Queries) UpsertApprovalPolicy(ctx context.Context, arg UpsertApprovalPolicyParams) (ApprovalPolicy, error) {
@@ -382,6 +385,7 @@ func (q *Queries) UpsertApprovalPolicy(ctx context.Context, arg UpsertApprovalPo
 		arg.ExpiresAfter,
 		arg.UpdatedBy,
 		arg.NotifyWorkflowID,
+		arg.NodeTypes,
 	)
 	var i ApprovalPolicy
 	err := row.Scan(
@@ -394,6 +398,7 @@ func (q *Queries) UpsertApprovalPolicy(ctx context.Context, arg UpsertApprovalPo
 		&i.NotifyWorkflowID,
 		&i.UpdatedBy,
 		&i.UpdatedAt,
+		&i.NodeTypes,
 	)
 	return i, err
 }

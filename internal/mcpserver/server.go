@@ -49,7 +49,7 @@ const instructions = `cocon runs workflows: JSON definitions of nodes and connec
 - Diagnose a failed run: get_execution, get_node_output, then record_fixture to turn it into a test.
 - Invoke: each published workflow you may run is a tool named run_<key> ("/" becomes "_"); run_workflow runs one by key, also when it was published after you connected.
 - Act: with call_node you run one node (an HTTP request, a query, a mail) with the project's credentials by name, under a task name you keep stable for the same kind of work; each attempt is a trace you close with end_trace. Prefer a run_<key> tool when a published workflow does the job.
-- Approvals: a project's approval policies (list_approval_policies) can make a run, deploy or publish wait for a person. Such a call returns an approval instead of acting; tell your user, and follow it with get_approval. request_publish asks for a publish when a policy allows it.
+- Approvals: a project's approval policies (list_approval_policies) can make a run, deploy, publish or call_node wait for a person. Such a call returns an approval instead of acting; tell your user, and follow it with get_approval. request_publish asks for a publish when a policy allows it.
 Errors explain what to change; nodes never return credentials.`
 
 // projectNote tells the agent its project, for example for the cocon.json
@@ -111,6 +111,8 @@ func (cfg Config) server(ctx context.Context, p auth.Principal, api apiCall) *mc
 	if act {
 		if !reads {
 			t.addNodeTypes(s)
+			t.addGuide(s)
+			t.addPolicies(s)
 		}
 		t.addActTools(s)
 	}

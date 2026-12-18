@@ -108,6 +108,21 @@ func (h *handlers) runAction(w http.ResponseWriter, r *http.Request, p auth.Prin
 		h.fail(w, r, err)
 		return
 	}
+	pin, err := def.VersionID()
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	// The pin covers the node, its params and the resolved credentials; the
+	// replay of an approved action must build the same definition. Without
+	// traceId the replay starts the trace, whose ID the approval's result
+	// holds.
+	if h.gate(w, r, p, gateSpec{project: project, action: store.ApprovalAct, pin: pin, request: req,
+		covered: func(pol store.ApprovalPolicy) bool { return pol.CoversType(req.Type) },
+		summary: map[string]any{"type": req.Type, "task": req.Task, "traceId": req.TraceID, "params": req.Params,
+			"credentials": req.Credentials, "inputBytes": len(req.Input)}}) {
+		return
+	}
 	wf, err := h.store.ActionWorkflow(ctx, p.TenantID, project)
 	if err != nil {
 		h.fail(w, r, err)
