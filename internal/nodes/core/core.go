@@ -145,13 +145,16 @@ func (Merge) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
 }
 
 // SplitOut turns an array field into one item per element. Objects are used
-// as the item; other values become {"<field>": value}.
+// as the item; other values become {"<field>": value}. Emitted items keep
+// the binary data of the item they come from; with binaryFromField, each
+// gets only the file its element names, as "data" (ADR 0043).
 type SplitOut struct{}
 
 func (SplitOut) Describe() sdk.Description {
 	return sdk.Description{Type: "core.splitOut", Version: 1, Mode: sdk.ModePerItem, DisplayName: "Split Out", Category: "transform",
 		Inputs: main, Outputs: main, Idempotent: true,
-		Params: schema(`{"type":"object","required":["field"],"properties":{"field":{"type":"string"}}}`)}
+		Params: schema(`{"type":"object","required":["field"],"properties":{"field":{"type":"string"},
+			"binaryFromField":{"type":"string","description":"a field of each element that names one of the item's binary data (e.g. field for imap.read attachments); each item then carries only that file, as data. Default: every item keeps all of the item's binary data."}}}`)}
 }
 
 func (SplitOut) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
@@ -168,13 +171,26 @@ func (SplitOut) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error
 		if !ok {
 			return nil, sdk.Permanent(fmt.Errorf("field %q is not an array", field))
 		}
+		var from string
+		if err := in.ParamInto("binaryFromField", i, &from); err != nil {
+			return nil, sdk.Permanent(fmt.Errorf("parameter binaryFromField: %w", err))
+		}
 		res := make([]sdk.Item, 0, len(arr))
-		for _, v := range arr {
-			if obj, isObj := v.(map[string]any); isObj {
-				res = append(res, sdk.Item{JSON: obj})
-			} else {
-				res = append(res, sdk.Item{JSON: map[string]any{field: v}})
+		for k, v := range arr {
+			obj, isObj := v.(map[string]any)
+			if !isObj {
+				obj = map[string]any{field: v}
 			}
+			item := sdk.Item{JSON: obj, Binary: it.Binary}
+			if from != "" {
+				name, _ := obj[from].(string)
+				ref, ok := it.Binary[name]
+				if !ok {
+					return nil, sdk.Permanent(fmt.Errorf("%s[%d].%s: the item has no binary data %q", field, k, from, name))
+				}
+				item.Binary = map[string]sdk.BlobRef{"data": ref}
+			}
+			res = append(res, item)
 		}
 		return res, nil
 	})
