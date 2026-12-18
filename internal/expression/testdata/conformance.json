@@ -1,6 +1,12 @@
 {
-  "comment": "Expression conformance corpus (ADR 0022, E6). Each case evaluates `param` (a parameter string) against `json`/`vars` in time zone `tz` (default Europe/Berlin). `want` is the result as JSON; `error` is a substring of the compile or evaluation error. Changing a result here changes stored workflows: only with a new schemaVersion.",
+  "comment": "Expression conformance corpus (ADR 0022, E6). Each case evaluates `param` (a parameter string) against `json`/`vars` in time zone `tz` (default Europe/Berlin). `nodes` gives nodes[\"<id>\"] values ({json, items}, ADR 0045). `want` is the result as JSON; `error` is a substring of the compile or evaluation error. Changing a result here changes stored workflows: only with a new schemaVersion.",
   "cases": [
+    {"param": "{{ nodes[\"fetch-1\"].json.id }}", "nodes": {"fetch-1": {"json": {"id": 7}, "items": [{"id": 7}]}}, "want": 7},
+    {"param": "{{ nodes.t.json.order + json.n }}", "json": {"n": 1}, "nodes": {"t": {"json": {"order": 41}, "items": []}}, "want": 42},
+    {"param": "{{ map(nodes[\"a\"].items, #.x) }}", "nodes": {"a": {"json": {}, "items": [{"x": 1}, {"x": 2}]}}, "want": [1, 2]},
+    {"param": "id {{ nodes[\"a\"].json.missing }}", "nodes": {"a": {"json": {}, "items": []}}, "want": "id "},
+    {"param": "{{ nodes }}", "error": "nodes must be indexed with a node id in quotes"},
+    {"param": "{{ nodes[json.id].json }}", "error": "nodes must be indexed with a node id in quotes"},
     {"param": "{{ 1 + 2 }}", "want": 3},
     {"param": "{{ 7 / 2 }}", "want": 3.5},
     {"param": "{{ 6 / 2 }}", "want": 3},

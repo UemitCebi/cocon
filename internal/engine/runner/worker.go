@@ -413,6 +413,21 @@ func (w *Worker) buildInput(ctx context.Context, c store.Claim, rc store.RunCont
 			Iteration: int(rc.Run.Iteration), Attempt: int(rc.Run.Attempt), OnError: node.Def.Settings.OnError,
 			ResumeURL: resumeURL,
 		}}
+	if len(node.Refs) > 0 {
+		byID := make(map[string]*graph.Node, len(node.Refs))
+		for _, t := range node.Refs {
+			byID[t.ID] = t
+		}
+		in.refs = map[string][]*graph.Node{}
+		for name, v := range node.Params {
+			for _, id := range expression.NodeRefs(v) {
+				in.refs[name] = append(in.refs[name], byID[id])
+			}
+		}
+		in.pairing = &pairing{store: w.engine.store, tenant: c.TenantID, exec: c.ExecutionID, scope: rc.Run.Scope,
+			inputs: rc.Inputs, port: in.itemPort, outputs: map[outKey][]sdk.Item{},
+			runInputs: map[runKey][]store.InputRef{}, runInputLoaded: map[runKey]bool{}}
+	}
 	for _, ref := range rc.Inputs {
 		if ref.Items == 0 {
 			continue
@@ -473,6 +488,10 @@ type input struct {
 	store       *store.Store
 	runID       uuid.UUID
 	log         *slog.Logger
+	// refs lists per parameter the nodes its expressions read through
+	// nodes["<id>"]; pairing resolves them (ADR 0045 step 0).
+	refs    map[string][]*graph.Node
+	pairing *pairing
 }
 
 // Resumed implements sdk.Waker.
@@ -506,7 +525,25 @@ func (in *input) Param(name string, i int) (any, bool, error) {
 		r, _ := v.Eval(expression.Env{})
 		return r, true, nil // literals from the definition are already in the value domain
 	}
-	return in.eval(name, v, expression.Env{JSON: in.item(i), Index: i, Vars: in.vars, Execution: in.execution, State: in.wfStateNorm})
+	nodes, err := in.nodesEnv(name, i)
+	if err != nil {
+		return nil, true, err
+	}
+	return in.eval(name, v, expression.Env{JSON: in.item(i), Index: i, Vars: in.vars, Execution: in.execution, State: in.wfStateNorm, Nodes: nodes})
+}
+
+// nodesEnv resolves the nodes["<id>"] a parameter reads, for item i (-1:
+// node-level parameters, which see the first items).
+func (in *input) nodesEnv(name string, i int) (map[string]any, error) {
+	refs := in.refs[name]
+	if len(refs) == 0 {
+		return nil, nil
+	}
+	ctx := in.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return in.pairing.env(ctx, refs, i)
 }
 
 // NodeParam evaluates an item-independent parameter: json is empty.
@@ -519,7 +556,11 @@ func (in *input) NodeParam(name string) (any, bool, error) {
 		r, _ := v.Eval(expression.Env{})
 		return r, true, nil
 	}
-	return in.eval(name, v, expression.Env{Vars: in.vars, Execution: in.execution, State: in.wfStateNorm})
+	nodes, err := in.nodesEnv(name, -1)
+	if err != nil {
+		return nil, true, err
+	}
+	return in.eval(name, v, expression.Env{Vars: in.vars, Execution: in.execution, State: in.wfStateNorm, Nodes: nodes})
 }
 
 // eval evaluates a dynamic parameter and converts the result into the SDK

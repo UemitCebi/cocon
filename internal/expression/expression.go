@@ -29,6 +29,7 @@ var variables = map[string]any{
 	"vars":      map[string]any{},
 	"execution": map[string]any{},
 	"state":     map[string]any{},
+	"nodes":     map[string]any{},
 }
 
 // maxNodes bounds the size of one expression's syntax tree.
@@ -41,6 +42,9 @@ type Env struct {
 	Vars      map[string]any // execution variables (immutable)
 	Execution map[string]any // id, mode, startedAt
 	State     map[string]any // workflow state snapshot (ADR 0032)
+	// Nodes holds, per referenced node ID, {"json": paired item, "items":
+	// all items} (ADR 0045 step 0). The engine fills the IDs NodeRefs lists.
+	Nodes map[string]any
 	// Extra holds the values of Options.Extra names (declarative nodes,
 	// ADR 0025); names not set are empty objects.
 	Extra map[string]any
@@ -53,6 +57,7 @@ func (e Env) toMap() map[string]any {
 		"vars":      orEmpty(e.Vars),
 		"execution": orEmpty(e.Execution),
 		"state":     orEmpty(e.State),
+		"nodes":     orEmpty(e.Nodes),
 	}
 	for k, v := range e.Extra {
 		if _, builtin := variables[k]; !builtin {
@@ -164,6 +169,7 @@ func joinPath(path, key string) string {
 type part struct {
 	text string
 	prog *vm.Program // nil for text parts
+	refs []string    // node IDs read through nodes["…"]
 }
 
 func compileString(s, path string, opts Options) (Value, error) {
@@ -185,14 +191,18 @@ func compileString(s, path string, opts Options) (Value, error) {
 		if err == nil {
 			err = checkNoMethods(prog)
 		}
+		var refs []string
+		if err == nil {
+			refs, err = nodeRefs(prog)
+		}
 		if err != nil {
 			return nil, pathErr(path, fmt.Errorf("in {{ %s }}: %w", code, err))
 		}
-		parts[i] = part{prog: prog}
+		parts[i] = part{prog: prog, refs: refs}
 	}
 	// Exactly one expression, possibly surrounded by whitespace: keep its type.
 	if exprs, idx := countExpr(parts); exprs == 1 && onlySpaceAround(parts, idx) {
-		return single{prog: parts[idx].prog, path: path}, nil
+		return single{prog: parts[idx].prog, path: path, refs: parts[idx].refs}, nil
 	}
 	return template{parts: parts, path: path}, nil
 }
@@ -242,6 +252,72 @@ func (v *methodVisitor) Visit(node *ast.Node) {
 			v.name = s.Value
 		}
 	}
+}
+
+// nodesVisitor collects nodes["<id>"] references. Every use of the name
+// nodes must index it with a literal string, so the engine knows before a
+// run which nodes an expression reads (ADR 0045 step 0).
+type nodesVisitor struct {
+	refs    map[string]bool
+	indexed map[ast.Node]bool // identifiers used as nodes["…"]
+	uses    int
+}
+
+func (v *nodesVisitor) Visit(node *ast.Node) {
+	switch n := (*node).(type) {
+	case *ast.MemberNode:
+		if id, ok := n.Node.(*ast.IdentifierNode); ok && id.Value == "nodes" {
+			if s, ok := n.Property.(*ast.StringNode); ok && !n.Method {
+				v.refs[s.Value] = true
+				v.indexed[id] = true
+			}
+		}
+	case *ast.IdentifierNode:
+		if n.Value == "nodes" {
+			v.uses++
+		}
+	}
+}
+
+func nodeRefs(prog *vm.Program) ([]string, error) {
+	v := &nodesVisitor{refs: map[string]bool{}, indexed: map[ast.Node]bool{}}
+	node := prog.Node()
+	ast.Walk(&node, v)
+	if v.uses != len(v.indexed) {
+		return nil, errors.New(`nodes must be indexed with a node id in quotes, e.g. nodes["fetch"].json`)
+	}
+	return slices.Sorted(maps.Keys(v.refs)), nil
+}
+
+// NodeRefs returns the node IDs a compiled value reads through
+// nodes["<id>"], sorted and without duplicates.
+func NodeRefs(v Value) []string {
+	seen := map[string]bool{}
+	var walk func(Value)
+	walk = func(v Value) {
+		switch t := v.(type) {
+		case single:
+			for _, r := range t.refs {
+				seen[r] = true
+			}
+		case template:
+			for _, p := range t.parts {
+				for _, r := range p.refs {
+					seen[r] = true
+				}
+			}
+		case mapValue:
+			for _, c := range t {
+				walk(c)
+			}
+		case sliceValue:
+			for _, c := range t {
+				walk(c)
+			}
+		}
+	}
+	walk(v)
+	return slices.Sorted(maps.Keys(seen))
 }
 
 func checkNoMethods(prog *vm.Program) error {
@@ -360,6 +436,7 @@ func (literal) Dynamic() bool           { return false }
 type single struct {
 	prog *vm.Program
 	path string
+	refs []string
 }
 
 func (s single) Eval(env Env) (any, error) {

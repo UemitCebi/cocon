@@ -177,3 +177,41 @@ func TestWarnings(t *testing.T) {
 func TestStructuralErrorsStopCompilation(t *testing.T) {
 	compileErr(t, workflow.CodeUnknownType, []string{"t:trigger", "a:acme.thing@1"}, "t.main>a.main")
 }
+
+// TestNodeRefs (ADR 0045 step 0): nodes["<id>"] must name an upstream node
+// that is not a Loop node and not inside a loop the referencing node is
+// outside of.
+func TestNodeRefs(t *testing.T) {
+	nodes := []string{"t:trigger", "a:set", "l:loop", "x:set", "y:set", "after:noop", "side:noop", "t2:set"}
+	edges := []string{"t.main>a.main", "a.main>l.main", "l.loop>x.main", "x.main>y.main", "y.main>l.continue", "l.done>after.main", "t.main>side.main", "t.main>t2.main"}
+	build := func(id, expr string) *workflow.Definition {
+		d := workflowtest.Def(nodes, edges...)
+		for i := range d.Nodes {
+			if d.Nodes[i].ID == id {
+				d.Nodes[i].Params = map[string]any{"value": "{{ " + expr + " }}"}
+			}
+		}
+		return d
+	}
+	g, err := graph.Compile(build("y", `nodes["t"].json.a + nodes.x.json.b + nodes["a"].json.c`), workflowtest.Types())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if y, _ := g.Node("y"); ids(y.Refs) != "a,t,x" {
+		t.Errorf("refs = %s", ids(y.Refs))
+	}
+	for _, c := range []struct{ node, expr, msg string }{
+		{"a", `nodes["nope"].json`, `nodes["nope"]: no node with this id`},
+		{"a", `nodes["a"].json`, "is the node itself"},
+		{"x", `nodes["l"].json`, "is a Loop node"},
+		{"a", `nodes["x"].json`, `is inside loop "l"`},
+		{"t2", `nodes["a"].json`, "does not run before"},
+		{"after", `nodes["side"].json`, "does not run before"},
+		{"after", `nodes["y"].json`, `is inside loop "l"`},
+	} {
+		_, err := graph.Compile(build(c.node, c.expr), workflowtest.Types())
+		if err == nil || !strings.Contains(err.Error(), c.msg) {
+			t.Errorf("%s: %s: %v, want %q", c.node, c.expr, err, c.msg)
+		}
+	}
+}

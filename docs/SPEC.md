@@ -198,6 +198,13 @@ Slice 4 is done. Slice 5 starts with the gaps the 4d session found, then builds 
 - [x] Split Out passes the binary data of the item it splits on to every item it emits. *With `binaryFromField`, each item gets only the file its element names, as `data` ([ADR 0043](decisions/0043-split-out-binary.md)); `TestSplitOutBinary` (`internal/nodes/core`), `TestFixtureBinary` (`internal/api`).*
 - [x] The Code node reads an item's binary data. *`item.binary` with metadata; `readBinary` loads the content; returned items pass files on by id ([ADR 0044](decisions/0044-code-node-binary.md)); `TestNodeBinary` (`internal/nodes/codenode`), `TestFixtureBinary` (`internal/api`).*
 
+#### Definition of Done (5b)
+- [x] Step 0: expressions read earlier nodes' paired items (`nodes["<id>"].json`, `.items`), checked at save time. *`TestNodesExpression` (`internal/engine/runner`), `TestNodeRefs` (`internal/engine/graph`), conformance corpus.*
+- [ ] Step 1: agents act through cocon (`act`, `call_node`, traces).
+- [ ] Step 2: `propose_workflow` turns traces into a draft with fixtures.
+- [ ] Step 3: promotion through the publish approval with traces as evidence.
+- [ ] Step 4: regression flags and fallback.
+
 ---
 
 ## 5. Data Model
