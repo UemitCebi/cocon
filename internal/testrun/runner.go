@@ -1,6 +1,7 @@
 package testrun
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -199,11 +200,36 @@ func (r *Runner) items(ctx context.Context, tenantID, id uuid.UUID, run store.No
 	if err != nil {
 		return nil, err
 	}
-	items, _, err := decodeItems(raw)
+	items, err := decodeObserved(raw)
 	if err != nil {
 		return nil, fmt.Errorf("decode output of %s.%s: %w", run.NodeID, port, err)
 	}
 	return items, nil
+}
+
+// decodeObserved decodes stored items; binary data references become the
+// item's $binary field.
+func decodeObserved(raw []byte) ([]map[string]any, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var items []struct {
+		JSON   map[string]any     `json:"json"`
+		Binary map[string]blobRef `json:"binary"`
+	}
+	if err := dec.Decode(&items); err != nil {
+		return nil, err
+	}
+	out := make([]map[string]any, len(items))
+	for i, it := range items {
+		out[i] = it.JSON
+		if out[i] == nil {
+			out[i] = map[string]any{}
+		}
+		if len(it.Binary) > 0 {
+			out[i][BinaryKey] = observedBinary(it.Binary)
+		}
+	}
+	return out, nil
 }
 
 // errorMessage returns the message of a stored error ({"message": …}) or

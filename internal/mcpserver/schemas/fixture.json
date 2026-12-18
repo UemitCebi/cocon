@@ -11,7 +11,7 @@
     },
     "pin": {
       "type": "object",
-      "description": "node id -> port -> fixed output items; pinned nodes do not run. Nodes that reach other systems must be pinned or live.",
+      "description": "node id -> port -> fixed output items; pinned nodes do not run. Nodes that reach other systems must be pinned or live. An item's \"$binary\": {name: {text|base64, fileName, mimeType}} becomes its binary data (files).",
       "additionalProperties": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "object"}}}
     },
     "live": {"type": "array", "items": {"type": "string"}, "description": "node ids with side effects that may run for real"},
@@ -35,7 +35,7 @@
             "additionalProperties": {
               "type": "object",
               "properties": {
-                "items": {"type": "array", "items": {"type": "object"}},
+                "items": {"type": "array", "items": {"type": "object"}, "description": "an item's \"$binary\": {name: {text|base64, fileName, mimeType, size}} checks its binary data; without it files are not compared"},
                 "count": {"type": "integer", "minimum": 0},
                 "match": {"enum": ["exact", "subset"], "description": "subset: each item needs only the listed fields"}
               }

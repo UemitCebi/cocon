@@ -20,8 +20,9 @@ this package. `cocon validate` and `cocon test` ([cli](cli.md)) use it too.
 
 Package `cocon.xebi.io/internal/testrun`.
 
-- `fixture.go`: `Fixture`, `Expect`, `NodeExpect` (custom JSON: `ran`, `error`, any other key is a port), `PortExpect`, `ParseFixture` (strict, exact numbers; checks `state` with `wfstate.Check`), `RunTimeout`. `Fixture.State` is the workflow state snapshot the run reads, `Expect.State` the keys it must save ([ADR 0032](../../decisions/0032-sync-primitives.md)).
+- `fixture.go`: `Fixture`, `Expect`, `NodeExpect` (custom JSON: `ran`, `error`, any other key is a port), `PortExpect`, `ParseFixture` (strict, exact numbers; checks `state` with `wfstate.Check`, `$binary` in pins and expectations, at most `MaxPinnedBinary` pinned bytes, no `$binary` in `input`), `RunTimeout`. `Fixture.State` is the workflow state snapshot the run reads, `Expect.State` the keys it must save ([ADR 0032](../../decisions/0032-sync-primitives.md)).
 - `pinned.go`: the `Pinned` node type (`test.pinned@1`) and `RejectPinned`.
+- `binary.go`: binary data in fixtures ([ADR 0042](../../decisions/0042-binary-data-in-fixtures.md)): `BinaryKey` (`$binary`), `BinarySpec`, `MaxPinnedBinary`, validation for `ParseFixture`, and `matchBinary` for `Check`.
 - `prepare.go`: `Prepare` builds the test copy; `HasSideEffects`.
 - `assert.go`: `Observed`, `Check`, `Failure`.
 - `runner.go`: `Case`/`NewCase` (prepare and compile), `Runner.Run`, `Result`.
@@ -30,7 +31,7 @@ Package `cocon.xebi.io/internal/testrun`.
 
 ## Interfaces / contracts
 
-- **`test.pinned@1`** has one input (`main`) and the output ports listed in its `ports` param (`sdk.DynamicOutputs`). The items are in `data`, base64 of the JSON `port → items`, so pinned strings that contain `{{` are never evaluated as expressions. Every run emits the same items.
+- **`test.pinned@1`** has one input (`main`) and the output ports listed in its `ports` param (`sdk.DynamicOutputs`). The items are in `data`, base64 of the JSON `port → items`, so pinned strings that contain `{{` are never evaluated as expressions. Every run emits the same items. A pinned item's `$binary` entries are stored through `sdk.PutBlob` on every run (content-addressed, so repeats cost nothing) and become the item's binary data; the engine needs a blob store.
 - **`Prepare(def, fixture, registry)`** works on a clone of a resolved definition:
   - Pinned, live, expected and trigger node IDs must exist; a node cannot be both pinned and live.
   - A pinned node keeps its ID, name and connections. Its type becomes `test.pinned@1` with the original's output ports (`OutputsFor` for dynamic ports), its credentials are dropped, and `retry` and `timeout` are reset. `onError: errorOutput` stays so that error connections remain valid. `alwaysRun` is kept, and set when the original type runs always (Merge, Aggregate). Connections into it go to `main` (duplicates removed).
@@ -38,7 +39,7 @@ Package `cocon.xebi.io/internal/testrun`.
   - Nodes with side effects (`HasSideEffects`: category `action`, `core.executeWorkflow`, `core.approval`) must be pinned or in `live`; all offenders are listed in one error. For agent tokens the API also limits `live` to workflows they could run without a person ([ADR 0031](../../decisions/0031-approval-policies.md)).
   - The copy drops `settings.errorWorkflow` and saves all data (`saveData: all`).
   - `Prepared.UsesCredentials` is true when a node of the copy still has credentials; the API then requires `credential:use`.
-- **`Check(expect, observed)`**: the execution status (default `succeeded`); per node `ran` (any run that was not skipped), `error` (substring of any failed run's message), and per port `count` or `items`. Outputs are concatenated over all runs of the node in run order. `items` with `match: exact` compares equal lists; `subset` needs the same length and every expected top-level field equal. Numbers compare by exact value (`1.0` equals `1`). `expect.state` is a subset match against the state the run would save (`executions.state_after`, else its snapshot); test executions never save state. Failures are sorted by node and port.
+- **`Check(expect, observed)`**: the execution status (default `succeeded`); per node `ran` (any run that was not skipped), `error` (substring of any failed run's message), and per port `count` or `items`. Outputs are concatenated over all runs of the node in run order. `items` with `match: exact` compares equal lists; `subset` needs the same length and every expected top-level field equal. Numbers compare by exact value (`1.0` equals `1`). Observed items carry their binary data as `$binary` (name → `{id, size, fileName, mimeType}`); it is compared only when the expected item has `$binary`: names must match (exact) or be present (subset), and per name the given `fileName`, `mimeType`, `size`, and content (`text`/`base64`, hashed and compared with the content-addressed ID). `expect.state` is a subset match against the state the run would save (`executions.state_after`, else its snapshot); test executions never save state. Failures are sorted by node and port.
 - **`Runner.Run`**:
   1. `store.ScratchWorkflow` gets or creates the key's hidden workflow (`workflows.test_of`).
   2. The test copy is saved as a draft snapshot version.

@@ -77,6 +77,7 @@ A fixture is a test of one workflow: `tests/<key>/<name>.json` ([ADR 0028](../de
 
 - `input` is the trigger's items (an object or an array). `trigger` picks the trigger node when the workflow has several.
 - `pin` replaces a node by fixed output items per port: the node does not run. Pin nodes that call other systems.
+- Files: a pinned item's `"$binary": {"data": {"text": "id,amount\n1,9.50\n", "fileName": "a.csv", "mimeType": "text/csv"}}` becomes its binary data (`base64` instead of `text` for other files; at most 1 MiB per fixture). Pin the node that fetches the file and let the parsing nodes run. An expected item with `$binary` checks the node's files by any of `text`/`base64`, `fileName`, `mimeType` and `size`.
 - **Safe by default:** nodes that can reach other systems (HTTP, Postgres, Slack and other `action` nodes, sub-workflows, approvals) must be pinned or listed in `"live": ["node-id"]`. Otherwise the fixture is refused before anything runs. Code, transform and flow nodes always run for real.
 - `expect.status` is `succeeded` (default) or `failed`. Per node: `ran` (true or false), `error` (a substring of the node's error), and per output port `count` or `items`. `items` must match exactly (`"match": "exact"`, the default), or with `"match": "subset"` each item needs only the fields you list. Numbers compare by value.
 - `timeout` bounds the run (default `60s`, at most `5m`).
@@ -131,5 +132,5 @@ Deploys are idempotent. Redeploying the same files changes nothing, because vers
 - `validate` cannot know which credential names exist. `plan` can.
 - Activation in `cocon.json` requires `--publish`.
 - A pinned node emits its items every time it runs, also on every iteration of a loop.
-- Fixtures compare JSON only; binary data is not compared yet.
+- Fixtures compare binary data only where an expected item has `$binary` ([ADR 0042](../decisions/0042-binary-data-in-fixtures.md)).
 - Coding agents connected through MCP get this layout, the definition and fixture formats and the expression rules from the `get_authoring_guide` tool ([agents guide](agents-mcp.md)). Keep the two in step when the formats change.

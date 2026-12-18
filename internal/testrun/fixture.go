@@ -131,6 +131,15 @@ func ParseFixture(data []byte) (*Fixture, error) {
 	if _, err := wfstate.Check(f.State); err != nil {
 		return nil, fmt.Errorf("fixture: state: %w", err)
 	}
+	if inputHasBinary(f.Input) {
+		return nil, fmt.Errorf("fixture: input: %s is not supported in trigger input; pin the node that reads the file", BinaryKey)
+	}
+	if err := checkPinnedBinary(f.Pin); err != nil {
+		return nil, fmt.Errorf("fixture: %w", err)
+	}
+	if err := checkExpectedBinary(f.Expect); err != nil {
+		return nil, fmt.Errorf("fixture: %w", err)
+	}
 	return &f, nil
 }
 
