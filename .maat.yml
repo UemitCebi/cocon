@@ -1,6 +1,6 @@
 # Ma'at configuration. All keys are optional; defaults shown below.
 project_name: cocon
-project_summary: cocon (working name) is an experimental, multi-tenant workflow automation engine for engineers and their AI agents ("agents decide, cocon executes", ADR 0026): durable, versioned, credential-safe workflows for glue work (sync, ingestion, integration) and for scoped agent actions, built in Go on Postgres. Slices 1 to 3 (engine, triggers, durable waits, plumbing, nodes; agent-ready: workflows as code, MCP server with scoped capabilities, fixtures, audit, approvals) are built; slice 4 (glue work: sync primitives, a review UI, a reference sync job as the MVP milestone, then connectors) is in progress.
+project_summary: cocon (working name) is an experimental, multi-tenant workflow automation engine for engineers and their AI agents ("agents decide, cocon executes", ADR 0026): durable, versioned, credential-safe workflows for glue work (sync, ingestion, integration) and for scoped agent actions, built in Go on Postgres. Slices 1 to 4 (engine, triggers, durable waits, plumbing, nodes; agent-ready: workflows as code, MCP server with scoped capabilities, fixtures, audit, approvals; glue work: sync primitives, a review view, a reference sync, connectors) are built; slice 5 (binary data in tests and transforms, crystallization, review UI) is next.
 
 docs_dir: docs
 instructions_file: AGENTS.md
