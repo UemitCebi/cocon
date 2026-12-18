@@ -1,0 +1,19 @@
+From: ACME Supplies <billing@acme-supplies.example>
+To: invoices@example.com
+Subject: Invoice A-1001
+Message-ID: <01-acme.eml@demo.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain; charset=utf-8
+
+Please find the invoice attached.
+--b
+Content-Type: text/csv
+Content-Disposition: attachment; filename="A-1001.csv"
+
+invoice_no,line,sku,description,qty,unit_price
+A-1001,1,PAP-A4,Copy paper A4,10,4.20
+A-1001,2,TON-55,Toner cartridge,2,79.90
+--b--

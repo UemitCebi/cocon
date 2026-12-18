@@ -1,0 +1,20 @@
+From: ACME Supplies <billing@acme-supplies.example>
+To: invoices@example.com
+Subject: Invoice A-1002
+Message-ID: <04-acme.eml@demo.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain; charset=utf-8
+
+Please find the invoice attached.
+--b
+Content-Type: text/csv
+Content-Disposition: attachment; filename="A-1002.csv"
+
+invoice_no,line,sku,description,qty,unit_price
+A-1002,1,PEN-BL,Ballpoint pens (box),3,6.50
+A-1002,2,PAP-A4,Copy paper A4,20,4.10
+A-1002,3,FLD-01,Folders,50,0.80
+--b--

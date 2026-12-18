@@ -1,0 +1,18 @@
+From: Nordlicht GmbH <rechnung@nordlicht.example>
+To: invoices@example.com
+Subject: Rechnung N-2026-77
+Message-ID: <02-nordlicht.eml@demo.example>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="b"
+
+--b
+Content-Type: text/plain; charset=utf-8
+
+Please find the invoice attached.
+--b
+Content-Type: text/csv
+Content-Disposition: attachment; filename="N-2026-77.csv"
+
+invoice_no,line,sku,description,qty,unit_price
+N-2026-77,1,LED-12,LED panel,4,129.00
+--b--

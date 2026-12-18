@@ -1,0 +1,26 @@
+# Mail and object storage for the slice 4d agent session (README.md).
+# Use together with the root compose file:
+#   docker compose -f compose.yaml -f examples/invoice-mail/compose.yaml up -d --build
+services:
+  mail:
+    # GreenMail: a test mail server. SMTP on 3025, IMAP on 3143 (plain; local only).
+    image: greenmail/standalone:2.1.2
+    environment:
+      GREENMAIL_OPTS: >-
+        -Dgreenmail.setup.test.smtp -Dgreenmail.setup.test.imap -Dgreenmail.hostname=0.0.0.0
+        -Dgreenmail.users=invoices:imap-demo@example.com -Dgreenmail.users.login=email
+    ports:
+      - "127.0.0.1:3025:3025"
+      - "127.0.0.1:3143:3143"
+
+  s3:
+    # Versity S3 Gateway on a directory; the bucket invoice-archive exists.
+    image: versity/versitygw:v1.12.0
+    entrypoint: ["/bin/sh", "-c", "mkdir -p /tmp/s3/data/invoice-archive /tmp/s3/meta && exec /usr/local/bin/versitygw --access demo-access --secret demo-secret-key posix --sidecar /tmp/s3/meta /tmp/s3/data"]
+    ports:
+      - "127.0.0.1:7070:7070"
+
+  cocon:
+    environment:
+      # Nodes may reach the compose network (mail, s3, postgres).
+      COCON_HTTP_ALLOWED_CIDRS: 172.16.0.0/12
