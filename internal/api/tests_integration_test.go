@@ -11,6 +11,7 @@ import (
 
 	"cocon.xebi.io/internal/blob"
 	"cocon.xebi.io/internal/engine/registry"
+	"cocon.xebi.io/internal/nodes/codenode"
 	"cocon.xebi.io/internal/nodes/core"
 	"cocon.xebi.io/internal/nodes/httpnode"
 	"cocon.xebi.io/internal/nodes/util"
@@ -153,9 +154,12 @@ const testedMail = `{"schemaVersion":2,"name":"Mail","nodes":[
  {"id":"t","name":"Start","type":"core.manualTrigger@1","settings":{}},
  {"id":"read","name":"Read","type":"http.request@1","params":{"url":"https://example.invalid/mail"},"settings":{}},
  {"id":"split","name":"Per attachment","type":"core.splitOut@1","params":{"field":"attachments","binaryFromField":"field"},"settings":{}},
- {"id":"parse","name":"Parse","type":"util.extractFromFile@1","params":{"format":"csv"},"settings":{}}],
+ {"id":"parse","name":"Parse","type":"util.extractFromFile@1","params":{"format":"csv"},"settings":{}},
+ {"id":"count","name":"Count rows","type":"core.code@1","params":{"mode":"perItem","readBinary":"text",
+  "code":"var f = item.binary.data; return { json: { file: f.fileName, rows: f.data.trim().split('\\n').length - 1 }, binary: item.binary };"},"settings":{}}],
  "connections":[
   {"from":"t","fromPort":"main","to":"read","toPort":"main"},
+  {"from":"split","fromPort":"main","to":"count","toPort":"main"},
   {"from":"read","fromPort":"main","to":"split","toPort":"main"},
   {"from":"split","fromPort":"main","to":"parse","toPort":"main"}]}`
 
@@ -169,7 +173,7 @@ func TestFixtureBinary(t *testing.T) {
 	}
 	st.SetBlobs(fs)
 	c, svc := newServerWith(t, st, registry.New().Register(core.All()...).Register(util.All()...).
-		Register(httpnode.New(http.DefaultClient), testrun.Pinned{}))
+		Register(httpnode.New(http.DefaultClient), testrun.Pinned{}, codenode.New()))
 	_, _, owner, err := svc.Bootstrap(context.Background(), "acme", "Acme", "owner@example.com", time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -229,6 +233,10 @@ func TestFixtureBinary(t *testing.T) {
 				map[string]any{"field": "attachment1", "$binary": map[string]any{"data": map[string]any{"fileName": "b.csv"}}}}}},
 			"parse": map[string]any{"main": map[string]any{"items": []any{
 				map[string]any{"no": "A-1"}, map[string]any{"no": "B-1"}, map[string]any{"no": "B-2"}}}},
+			// The Code node reads the file and passes it on (ADR 0044).
+			"count": map[string]any{"main": map[string]any{"items": []any{
+				map[string]any{"file": "a.csv", "rows": 1, "$binary": map[string]any{"data": map[string]any{"text": "no\nA-1\n"}}},
+				map[string]any{"file": "b.csv", "rows": 2, "$binary": map[string]any{"data": map[string]any{"text": "no\nB-1\nB-2\n"}}}}}},
 		}}}}
 	r = c.want(c.do("POST", "/v1/projects/"+pid+"/tests", owner, map[string]any{"workflows": bundle(t, "ops/mail", testedMail),
 		"fixtures": []any{mail}}), 200, "split out")

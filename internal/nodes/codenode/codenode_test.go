@@ -285,3 +285,64 @@ func TestExpressionInCodeRejectedOnSave(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestNodeBinary(t *testing.T) {
+	ctx := context.Background()
+	in := &sdktest.Input{}
+	csv, err := in.PutBlob(ctx, strings.NewReader("no,amount\nA-1,9.50\n"), sdk.BlobMeta{FileName: "a.csv", MimeType: "text/csv"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pdf, _ := in.PutBlob(ctx, strings.NewReader("%PDF\xff"), sdk.BlobMeta{FileName: "b.pdf"})
+	in.Ports = map[string][]sdk.Item{"main": {{JSON: obj{"n": 1.0}, Binary: map[string]sdk.BlobRef{"data": csv}}}}
+
+	// Metadata only by default; text with readBinary; the file passes on.
+	in.Params = obj{"code": `var b = items[0].binary.data;
+return [{ json: { name: b.fileName, size: b.size, hasData: "data" in b }, binary: items[0].binary }];`}
+	out, err := sdktest.Run(ctx, codenode.New(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	it := out.Ports["main"][0]
+	if got := js(t, []sdk.Item{{JSON: it.JSON}}); got != `[{"json":{"hasData":false,"name":"a.csv","size":19}}]` || it.Binary["data"] != csv {
+		t.Errorf("metadata: %v %v", it.JSON, it.Binary)
+	}
+
+	in.Params = obj{"mode": "perItem", "readBinary": "text", "code": `var rows = item.binary.data.data.trim().split("\n").slice(1);
+return rows.map(function (r) { var c = r.split(","); return { json: { no: c[0], amount: Number(c[1]) } }; });`}
+	out, err = sdktest.Run(ctx, codenode.New(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := js(t, out.Ports["main"]); got != `[{"json":{"amount":9.5,"no":"A-1"},"lineage":[{"port":"main","index":0}]}]` {
+		t.Errorf("text: %v", got)
+	}
+
+	// Renamed and relabelled pass-through.
+	in.Params = obj{"code": `var b = items[0].binary.data; b.fileName = "x.csv";
+return [{ json: {}, binary: { report: b } }];`}
+	out, err = sdktest.Run(ctx, codenode.New(), in)
+	if err != nil || out.Ports["main"][0].Binary["report"].FileName != "x.csv" || out.Ports["main"][0].Binary["report"].ID != csv.ID {
+		t.Errorf("rename: %v %v", out.Ports, err)
+	}
+
+	in.Ports["main"] = []sdk.Item{{JSON: obj{}, Binary: map[string]sdk.BlobRef{"data": pdf}}}
+	for _, c := range []struct {
+		params obj
+		err    string
+	}{
+		{obj{"readBinary": "text", "code": `return [];`}, `binary data "data" of item 0: not UTF-8 text; use readBinary "base64"`},
+		{obj{"code": `return [{ json: {}, binary: { x: { id: "sha256:` + strings.Repeat("0", 64) + `" } } }];`}, "code cannot create files"},
+		{obj{"code": `return [{ json: {}, binary: 1 }];`}, "binary field that is not an object"},
+	} {
+		_, err := sdktest.Run(ctx, codenode.New(), &sdktest.Input{Ports: in.Ports, Blobs: in.Blobs, Params: c.params})
+		if err == nil || sdk.IsRetryable(err) || !strings.Contains(err.Error(), c.err) {
+			t.Errorf("%v: %v, want %q", c.params, err, c.err)
+		}
+	}
+	in.Params = obj{"readBinary": "base64", "code": `return [{ json: { b: items[0].binary.data.data } }];`}
+	out, err = sdktest.Run(ctx, codenode.New(), in)
+	if err != nil || out.Ports["main"][0].JSON["b"] != "JVBERv8=" {
+		t.Errorf("base64: %v %v", out.Ports, err)
+	}
+}

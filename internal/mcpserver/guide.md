@@ -43,6 +43,7 @@ String parameters may contain `{{ … }}` (expr-lang).
 `core.code@1` runs JavaScript (no network, no files, 5 s, 64 MB).
 - Batch mode (default): the code is the body of `function (items, $vars, $execution)`; `items` is `[{json}, …]`; return an array of `{json: {...}}`.
 - `"mode": "perItem"`: the body of `function (item, $vars, $execution)`; return an item, an array, or `null` to drop it.
+- Files: `item.binary.<name>` is `{id, fileName, mimeType, size}`. With `"readBinary": "text"` (or `"base64"`) it also has `data`, the content (at most 8 MiB per run; use `util.extractFromFile` for plain CSV/JSON parsing). To pass a file on, return the item with its `binary` (you may rename it or change `fileName`/`mimeType`); code cannot create new files.
 - Prefer Set, If, Filter and Switch with expressions; use Code when they do not fit.
 
 ## Fixtures (tests)
