@@ -1,12 +1,12 @@
 ---
 title: 0045 Crystallization
 status: current
-summary: Proposed design for turning repeated agent work into reviewed workflows (SPEC §10.3), in five steps. (0) Expressions read earlier nodes' paired items (nodes["id"].json, as ENGINE.md planned). (1) Agents act through cocon: an act capability and a call_node MCP tool run one node with project credentials by name as an execution of mode agent, grouped into traces by an agent-given task and a trace ID; approval policies can gate it. (2) propose_workflow turns the succeeded traces of a task into a linear workflow draft (constants, inputs, references to earlier steps) with one fixture per trace, which the agent edits and deploys as usual. (3) Promotion is the existing publish approval, with the traces and fixture results as evidence; the task is then linked to the workflow and call_node points agents to it. (4) A crystallized workflow that fails is flagged as regressed, and agents are told to fall back to step-by-step work, which records new traces for a fix.
+summary: Design for turning repeated agent work into reviewed workflows (SPEC §10.3), in five steps. (0) Expressions read earlier nodes' paired items (nodes["id"].json, as ENGINE.md planned). (1) Agents act through cocon: an act capability and a call_node MCP tool run one node with project credentials by name as an execution of mode agent, grouped into traces by an agent-given task and a trace ID; approval policies can gate it. (2) propose_workflow turns the succeeded traces of a task into a linear workflow draft (constants, inputs, references to earlier steps) with one fixture per trace, which the agent edits and deploys as usual. (3) Promotion is the existing publish approval, with the traces and fixture results as evidence; the task is then linked to the workflow and call_node points agents to it. (4) A crystallized workflow that fails is flagged as regressed, and agents are told to fall back to step-by-step work, which records new traces for a fix.
 ---
 
 # 0045. Crystallization
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-12-18
 
 ## Context
