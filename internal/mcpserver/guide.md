@@ -177,7 +177,7 @@ The fixture pins what the LLM would answer, so the test checks your filter, not 
 
 ## Reading email
 
-`imap.read@1` reads a mailbox through the `imap` credential a person created, without marking anything read. Each message is one item: `messageId`, `subject`, `from` (`{name, address}`), `to`, `cc`, `date`, `text`, `html`, `attachments` (`{field, fileName, contentType, size}`) and the files as binary data `attachment0`, `attachment1`, … (then e.g. `util.extractFromFile` with `binaryField`). To process new mail on a schedule, keep the items' `cursor` in state and skip repeats:
+`imap.read@1` reads a mailbox through the `imap` credential a person created, without marking anything read. Each message is one item: `messageId`, `subject`, `from` (`{name, address}`), `to`, `cc`, `date` (the sender's Date header), `receivedAt` (when the server received it), `text`, `html`, `attachments` (`{field, fileName, contentType, size}`) and the files as binary data `attachment0`, `attachment1`, … (then e.g. `util.extractFromFile` with `binaryField`). To process new mail on a schedule, keep the items' `cursor` in state and skip repeats:
 
 - `read`: `imap.read@1` with `{"mailbox": "INBOX", "cursor": "{{ state.inbox }}"}` (null on the first run: starts from the oldest message, or from `since`, a date).
 - `mark`: `core.setState@1` with `{"set": {"inbox": "{{ json.cursor }}"}}`, connected **directly** to `read`, so the cursor moves even when every message is a repeat.

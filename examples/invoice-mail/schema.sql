@@ -8,5 +8,5 @@ CREATE TABLE IF NOT EXISTS invoice_lines (
     qty         numeric     NOT NULL,
     unit_price  numeric     NOT NULL,
     received_at timestamptz NOT NULL,
-    PRIMARY KEY (invoice_no, line)
+    PRIMARY KEY (supplier, invoice_no, line) -- invoice numbers are unique per supplier only
 );
