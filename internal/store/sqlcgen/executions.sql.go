@@ -199,7 +199,7 @@ func (q *Queries) FinishExecution(ctx context.Context, arg FinishExecutionParams
 }
 
 const getExecution = `-- name: GetExecution :one
-SELECT id, tenant_id, workflow_id, version_id, mode, status, retry_of, vars, error, cancel_requested_at, created_at, finished_at, traceparent, resume_token, parent_execution_id, parent_run_id, child_index, depth, data_pruned_at, state, state_version, state_after FROM executions WHERE id = $1
+SELECT id, tenant_id, workflow_id, version_id, mode, status, retry_of, vars, error, cancel_requested_at, created_at, finished_at, traceparent, resume_token, parent_execution_id, parent_run_id, child_index, depth, data_pruned_at, state, state_version, state_after, trace_id FROM executions WHERE id = $1
 `
 
 func (q *Queries) GetExecution(ctx context.Context, id uuid.UUID) (Execution, error) {
@@ -228,6 +228,7 @@ func (q *Queries) GetExecution(ctx context.Context, id uuid.UUID) (Execution, er
 		&i.State,
 		&i.StateVersion,
 		&i.StateAfter,
+		&i.TraceID,
 	)
 	return i, err
 }
@@ -380,10 +381,10 @@ func (q *Queries) GetWorkflowVersion(ctx context.Context, arg GetWorkflowVersion
 
 const insertExecution = `-- name: InsertExecution :exec
 INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, traceparent, resume_token,
-    parent_execution_id, parent_run_id, child_index, depth, state, state_version)
+    parent_execution_id, parent_run_id, child_index, depth, state, state_version, trace_id)
 VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8,
     $9, $10, $11, $12,
-    $13, $14)
+    $13, $14, $15)
 `
 
 type InsertExecutionParams struct {
@@ -401,6 +402,7 @@ type InsertExecutionParams struct {
 	Depth             int32       `json:"depth"`
 	State             []byte      `json:"state"`
 	StateVersion      int64       `json:"state_version"`
+	TraceID           pgtype.UUID `json:"trace_id"`
 }
 
 func (q *Queries) InsertExecution(ctx context.Context, arg InsertExecutionParams) error {
@@ -419,6 +421,7 @@ func (q *Queries) InsertExecution(ctx context.Context, arg InsertExecutionParams
 		arg.Depth,
 		arg.State,
 		arg.StateVersion,
+		arg.TraceID,
 	)
 	return err
 }

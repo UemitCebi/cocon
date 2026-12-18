@@ -83,6 +83,9 @@ const (
 	CapDiagnose Capability = "diagnose"
 	// CapAuthor changes drafts and tests them.
 	CapAuthor Capability = "author"
+	// CapAct runs single nodes the agent chooses with project credentials
+	// (ADR 0045), limited to the token's node types and credential names.
+	CapAct Capability = "act"
 )
 
 // capabilityPerms are the project permissions a capability grants at most.
@@ -90,10 +93,11 @@ var capabilityPerms = map[Capability][]Permission{
 	CapInvoke:   {ProjectRead, WorkflowRead, WorkflowRun, ExecutionRead},
 	CapDiagnose: {ProjectRead, WorkflowRead, ExecutionRead},
 	CapAuthor:   {ProjectRead, WorkflowRead, WorkflowWrite, ExecutionRead},
+	CapAct:      {ProjectRead, ExecutionRead, CredentialUse},
 }
 
 // Capabilities lists the capabilities in a stable order.
-var Capabilities = []Capability{CapInvoke, CapDiagnose, CapAuthor}
+var Capabilities = []Capability{CapInvoke, CapDiagnose, CapAuthor, CapAct}
 
 // ValidCapability reports whether c is a capability.
 func ValidCapability(c string) bool { _, ok := capabilityPerms[Capability(c)]; return ok }
@@ -101,12 +105,15 @@ func ValidCapability(c string) bool { _, ok := capabilityPerms[Capability(c)]; r
 // CapabilityPermissions returns the permissions a capability grants at most.
 func CapabilityPermissions(c Capability) []Permission { return slices.Clone(capabilityPerms[c]) }
 
-// AgentScope limits an agent token: one project, its capabilities, and the
-// workflows it may invoke (empty: all).
+// AgentScope limits an agent token: one project, its capabilities, the
+// workflows it may invoke (empty: all), and the node types and credential
+// names it may act with (empty: none).
 type AgentScope struct {
-	ProjectID    uuid.UUID
-	Capabilities []Capability
-	Workflows    []uuid.UUID
+	ProjectID      uuid.UUID
+	Capabilities   []Capability
+	Workflows      []uuid.UUID
+	ActTypes       []string
+	ActCredentials []string
 }
 
 // Has reports whether the scope includes a capability.
@@ -164,6 +171,25 @@ func (p Principal) MayInvoke(id uuid.UUID) bool {
 		return true
 	}
 	return s.Has(CapInvoke) && (len(s.Workflows) == 0 || slices.Contains(s.Workflows, id))
+}
+
+// MayActWith reports whether the caller may run a node of a type with
+// these credential names as an agent action (ADR 0045): agent tokens need
+// act and both on their lists; people need no lists.
+func (p Principal) MayActWith(nodeType string, credentials []string) bool {
+	s := p.Scope
+	if s == nil {
+		return true
+	}
+	if !s.Has(CapAct) || !slices.Contains(s.ActTypes, nodeType) {
+		return false
+	}
+	for _, c := range credentials {
+		if !slices.Contains(s.ActCredentials, c) {
+			return false
+		}
+	}
+	return true
 }
 
 // IsTenantAdmin reports whether the principal administers the tenant; tenant

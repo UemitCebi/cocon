@@ -133,6 +133,21 @@ crystallization (agents ask for it), and generated drafts need it.
   strings, so references are known and checked when a workflow is saved:
   the node must be upstream, not a Loop node, and not inside a loop the
   referencing node is outside of.
+- Step 1, first part (2026-12-18): the `act` capability, `call_node`,
+  `end_trace` and traces. An `act` token grants `credential:use` (so the
+  issuer must hold it), not `workflow:run`; people use the endpoint with
+  `workflow:run`. The hidden workflow is the project's scratch workflow
+  with `test_of` `*agent-actions` (never a key): a manual trigger `input`
+  with the input items, connected to node `action`. Besides the node kinds
+  the decision names, `core.setState`, `core.dedupe` and
+  `core.respondToWebhook` are refused: the shared action workflow would
+  mix workflow state and seen keys across tasks, and there is no webhook
+  to answer. A trace belongs to the token that started it; another token
+  or task cannot continue it. Calls of a trace are its executions
+  (`executions.trace_id`). The REST endpoint answers 202 like a run;
+  `call_node` waits and returns the node's outputs like `run_<key>`.
+  Approval policies for `act` and the authoring guide follow in a second
+  PR.
 
 ## Consequences
 

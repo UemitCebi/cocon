@@ -16,10 +16,10 @@ SELECT * FROM workflow_versions WHERE workflow_id = $1 AND id = $2;
 
 -- name: InsertExecution :exec
 INSERT INTO executions (id, tenant_id, workflow_id, version_id, mode, status, vars, traceparent, resume_token,
-    parent_execution_id, parent_run_id, child_index, depth, state, state_version)
+    parent_execution_id, parent_run_id, child_index, depth, state, state_version, trace_id)
 VALUES ($1, $2, $3, $4, $5, 'running', $6, $7, $8,
     sqlc.narg('parent_execution_id'), sqlc.narg('parent_run_id'), sqlc.narg('child_index'), sqlc.arg('depth'),
-    sqlc.arg('state'), sqlc.arg('state_version'));
+    sqlc.arg('state'), sqlc.arg('state_version'), sqlc.narg('trace_id'));
 
 -- name: GetExecution :one
 SELECT * FROM executions WHERE id = $1;

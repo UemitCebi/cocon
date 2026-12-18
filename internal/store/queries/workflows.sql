@@ -60,7 +60,8 @@ VALUES ($1, $2, $3, $4, $5, $6, 1, now(), sqlc.narg('author'), sqlc.narg('author
 UPDATE workflows SET key = $2, updated_at = now() WHERE id = $1;
 
 -- name: EnsureScratchWorkflow :one
--- The hidden workflow that test runs of a key execute in (ADR 0028).
+-- A hidden workflow: the one test runs of a key execute in (ADR 0028), or
+-- the one of a project's agent actions (ADR 0045).
 INSERT INTO workflows (id, tenant_id, project_id, name, test_of)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (project_id, test_of) WHERE test_of IS NOT NULL DO UPDATE SET updated_at = now()

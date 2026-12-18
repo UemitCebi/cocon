@@ -55,7 +55,7 @@ type StartParams struct {
 	TenantID      uuid.UUID
 	WorkflowID    uuid.UUID
 	VersionID     string
-	Mode          string // manual | retry | webhook | schedule | subworkflow
+	Mode          string // manual | retry | webhook | schedule | subworkflow | error | test | approval | agent
 	Vars          json.RawMessage
 	TriggerNodeID string
 	TriggerOutput Output // what the trigger emits (e.g. the API input payload)
@@ -72,6 +72,8 @@ type StartParams struct {
 	// State is the workflow state snapshot of a test execution (ADR 0032);
 	// other modes read the workflow's saved state.
 	State json.RawMessage
+	// Trace links an agent action to its trace (ADR 0045).
+	Trace *TraceCall
 }
 
 // Parent links a child execution to the Execute Sub-Workflow run that
@@ -133,6 +135,12 @@ func startExecution(ctx context.Context, q *sqlcgen.Queries, p StartParams, plan
 		VersionID: p.VersionID, Mode: p.Mode, Vars: p.Vars, Traceparent: optText(p.Traceparent), ResumeToken: optText(ResumeToken()),
 		Depth: int32(p.Depth), //nolint:gosec // capped by the engine
 		State: state, StateVersion: stateVersion,
+	}
+	if p.Trace != nil {
+		if err := recordTraceCall(ctx, q, p.TenantID, p.Trace); err != nil {
+			return err
+		}
+		ins.TraceID = pgUUID(p.Trace.ID)
 	}
 	if p.Parent != nil {
 		ins.ParentExecutionID, ins.ParentRunID = pgUUID(p.Parent.ExecutionID), pgUUID(p.Parent.RunID)

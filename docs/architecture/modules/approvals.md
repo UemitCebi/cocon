@@ -35,7 +35,7 @@ of its own:
 - `internal/store/approvals.go`:
   - Policies: `ApprovalPolicies`, `ApprovalPolicyFor`, `SetApprovalPolicy`, `DeleteApprovalPolicy`.
   - Approvals: `CreateApproval`, `Approval`, `Approvals`, `DecideApproval` (locks the pending row, returns it with the request, then clears the request), `SetApprovalResult`, `PruneApprovals`.
-  - Helpers: `ActiveTokenOwner`, `ProjectHasWorkflows`.
+  - Helpers: `ActiveTokenOwner` (with the token's act lists, ADR 0045), `ProjectHasWorkflows`.
 - `internal/api/approvals_integration_test.go`, `TestApprovals`:
   - policy rules, and gating of run, publish and deploy;
   - who may read and decide;

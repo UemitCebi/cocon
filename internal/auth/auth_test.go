@@ -170,3 +170,49 @@ func TestAgentScope(t *testing.T) {
 		t.Error("people and token format")
 	}
 }
+
+func TestActScope(t *testing.T) {
+	act := Principal{TenantRole: TenantMember, TokenKind: KindAgent, Scope: &AgentScope{ProjectID: uuid.New(),
+		Capabilities: []Capability{CapAct}, ActTypes: []string{"http.request@1"}, ActCredentials: []string{"shop"}}}
+	for _, tc := range []struct {
+		typ   string
+		creds []string
+		want  bool
+	}{
+		{"http.request@1", nil, true},
+		{"http.request@1", []string{"shop"}, true},
+		{"http.request@1", []string{"shop", "other"}, false},
+		{"email.send@1", nil, false},
+	} {
+		if got := act.MayActWith(tc.typ, tc.creds); got != tc.want {
+			t.Errorf("%s %v = %v", tc.typ, tc.creds, got)
+		}
+	}
+	if !act.CanInProject(ProjectEditor, CredentialUse) || act.CanInProject(ProjectEditor, WorkflowRun) || act.CanInProject(ProjectViewer, CredentialUse) {
+		t.Error("act grants credential:use (if the issuer has it), not workflow:run")
+	}
+	empty := Principal{Scope: &AgentScope{Capabilities: []Capability{CapAct}}}
+	noAct := Principal{Scope: &AgentScope{Capabilities: []Capability{CapInvoke}, ActTypes: []string{"http.request@1"}}}
+	if empty.MayActWith("http.request@1", nil) || noAct.MayActWith("http.request@1", nil) || !(Principal{}).MayActWith("x.y@1", []string{"z"}) {
+		t.Error("empty lists allow nothing, act is required, people have no lists")
+	}
+
+	for _, tc := range []struct {
+		in  NewAgentToken
+		act bool
+		ok  bool
+	}{
+		{NewAgentToken{ActTypes: []string{"http.request@1"}}, false, false},
+		{NewAgentToken{ActTypes: []string{"not a type"}}, true, false},
+		{NewAgentToken{ActCredentials: []string{""}}, true, false},
+		{NewAgentToken{ActTypes: []string{"b.x@1", "a.x@1", "b.x@1"}, ActCredentials: []string{"c"}}, true, true},
+	} {
+		types, _, err := actLists(tc.in, tc.act)
+		if (err == nil) != tc.ok {
+			t.Errorf("%+v: %v", tc.in, err)
+		}
+		if tc.ok && strings.Join(types, ",") != "a.x@1,b.x@1" {
+			t.Errorf("not sorted and deduplicated: %v", types)
+		}
+	}
+}
