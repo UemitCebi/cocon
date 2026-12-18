@@ -90,6 +90,7 @@ tokens only:
 | `publish` | agents cannot publish | an `author` agent can request it (`request_publish`) |
 | `run` | `invoke` agents run published workflows | runs of the covered workflows wait |
 | `deploy` | `author` agents save drafts | changes to covered existing workflows wait (new workflows do not) |
+| `act` | `act` agents run single nodes (`call_node`) | actions with the covered node types (`nodeTypes`, empty: all) wait |
 
 ```sh
 curl -X PUT "$COCON_URL/v1/projects/$PROJECT/approval-policies/run" \

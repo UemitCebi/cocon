@@ -189,6 +189,17 @@ To handle each attachment on its own, use `core.splitOut@1` with `{"field": "att
 
 Messages come oldest first, at most `maxMessages` (default 50) per run. Fixtures must pin `read`. Errors: `imap_auth`, `imap_no_mailbox`, `imap_tls` (permanent); connection errors are retried.
 
+## Acting through cocon (call_node)
+
+With the `act` capability you can do work in other systems one step at a time, without a workflow: `call_node` runs one node with the project's credentials by name and returns its output items. The node types and credentials your token may use are listed in the tool's description.
+
+- `type`, `params` and `credentials` are what the node would have in a definition (`describe_node_types` has the parameter schemas); `credentials` maps a slot to a name, e.g. `{"auth": "shop-api"}`. `input` is the node's input items, so expressions such as `{{ json.orderId }}` read from it.
+- `task` names the kind of work, e.g. `refund-order`. Keep it the same every time you do that kind of work: cocon groups attempts by task, and repeated, succeeded attempts are the evidence for turning the task into a reviewed workflow.
+- The first call of an attempt returns a `traceId`; pass it on every later call of the same attempt. When you are done, call `end_trace` with `succeeded` or `failed` and a short note. An attempt without a call for 24 hours is closed as abandoned.
+- Prefer a published workflow when one does the job (`run_<key>`, `run_workflow`): it is reviewed and costs one call.
+- Not available as actions: triggers, Loop, Wait, approvals, sub-workflows, Respond to Webhook, workflow state and deduplication. Build a workflow for those.
+- An `act` approval policy can make actions wait for a person, for all node types or some: `call_node` then returns an approval. Once approved, the action runs; `get_approval` shows its `executionId` and `traceId`.
+
 ## Repository layout
 
 When you keep workflows in files (the `cocon` CLI deploys them):
@@ -207,4 +218,4 @@ Write `cocon.json` too: the CLI needs it to find the project. The server's instr
 2. `validate_workflow` until it has no errors; read warnings too.
 3. `run_tests` with fixtures until they pass.
 4. `deploy` saves drafts. A person reviews and publishes, or approves your `request_publish` when the project has a publish approval policy; then the workflow can run (`run_workflow`, or its `run_<key>` tool after reconnecting).
-5. Approval policies (`list_approval_policies`) can make a run, deploy or publish wait for a person: the tool returns an approval. Tell your user and follow it with `get_approval`; do not retry.
+5. Approval policies (`list_approval_policies`) can make a run, deploy, publish or agent action (`call_node`) wait for a person: the tool returns an approval. Tell your user and follow it with `get_approval`; do not retry.

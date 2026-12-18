@@ -147,13 +147,45 @@ func TestAgentActions(t *testing.T) {
 		t.Errorf("status %v", s)
 	}
 
+	// An act policy for http.request: such actions wait for a person, other
+	// node types run; approving replays the action and starts its trace.
+	pol := "/v1/projects/" + pid + "/approval-policies/"
+	c.want(c.do("PUT", pol+"act", owner, map[string]any{"workflows": []string{pid}}), 400, "act policy with workflows")
+	c.want(c.do("PUT", pol+"run", owner, map[string]any{"nodeTypes": []string{"http.request@1"}}), 400, "nodeTypes on a run policy")
+	if got := c.want(c.do("PUT", pol+"act", owner, map[string]any{"nodeTypes": []string{"http.request@1", "http.request@1"}}), 200, "act policy").body; len(got["nodeTypes"].([]any)) != 1 {
+		t.Errorf("policy %v", got)
+	}
+	set := map[string]any{"type": "core.set@1", "params": map[string]any{"fields": map[string]any{"ok": true}}, "task": "check-order"}
+	c.want(c.do("POST", actions, actTok, set), 202, "uncovered node type runs")
+	gated := c.want(c.do("POST", actions, actTok, get), 202, "gated action")
+	ap, _ := gated.body["approval"].(map[string]any)
+	if ap == nil || ap["action"] != "act" || gated.body["executionId"] != nil {
+		t.Fatalf("not gated: %v", gated.body)
+	}
+	if sum, _ := ap["summary"].(map[string]any); sum["type"] != "http.request@1" || sum["task"] != "check-order" {
+		t.Errorf("summary %v", ap["summary"])
+	}
+	c.want(c.do("POST", actions, owner, get), 202, "people are not gated")
+	done := c.want(c.do("POST", "/v1/approvals/"+ap["id"].(string)+"/approve", owner, nil), 200, "approve").body
+	result, _ := done["result"].(map[string]any)
+	if done["status"] != "approved" || result["traceId"] == nil || result["executionId"] == nil {
+		t.Fatalf("approved %v", done)
+	}
+	if ex := c.waitExecution(owner, result["executionId"].(string)).body; ex["status"] != "succeeded" || ex["mode"] != "agent" {
+		t.Errorf("approved action %v", ex)
+	}
+	if tv := c.want(c.do("GET", "/v1/traces/"+result["traceId"].(string), actTok, nil), 200, "trace").body; tv["calls"] != float64(1) {
+		t.Errorf("trace of the approved action %v", tv)
+	}
+	c.want(c.do("DELETE", pol+"act", owner, nil), 204, "drop policy")
+
 	// MCP: act tokens get call_node, end_trace, get_trace and the node types.
 	sess, err := mcpSession(t, c, actTok)
 	if err != nil {
 		t.Fatal(err)
 	}
 	names := toolNames(t, sess)
-	for _, n := range []string{"call_node", "end_trace", "get_trace", "describe_node_types", "get_execution"} {
+	for _, n := range []string{"call_node", "end_trace", "get_trace", "describe_node_types", "get_authoring_guide", "get_execution"} {
 		if !slices.Contains(names, n) {
 			t.Errorf("act tools %v lack %s", names, n)
 		}

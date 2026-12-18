@@ -1,8 +1,8 @@
 -- name: UpsertApprovalPolicy :one
-INSERT INTO approval_policies (id, tenant_id, project_id, action, workflows, expires_after, notify_workflow_id, updated_by)
-VALUES ($1, $2, $3, $4, $5, $6, sqlc.narg('notify_workflow_id'), $7)
+INSERT INTO approval_policies (id, tenant_id, project_id, action, workflows, expires_after, notify_workflow_id, updated_by, node_types)
+VALUES ($1, $2, $3, $4, $5, $6, sqlc.narg('notify_workflow_id'), $7, sqlc.arg('node_types'))
 ON CONFLICT (project_id, action) DO UPDATE
-SET workflows = EXCLUDED.workflows, expires_after = EXCLUDED.expires_after,
+SET workflows = EXCLUDED.workflows, node_types = EXCLUDED.node_types, expires_after = EXCLUDED.expires_after,
     notify_workflow_id = EXCLUDED.notify_workflow_id, updated_by = EXCLUDED.updated_by, updated_at = now()
 RETURNING *;
 

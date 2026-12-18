@@ -406,7 +406,7 @@ paths:
       tags: [auth]
       parameters:
         - { $ref: "#/components/parameters/Id" }
-        - { name: action, in: path, required: true, schema: { type: string, enum: [publish, run, deploy] } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [publish, run, deploy, act] } }
       requestBody:
         content:
           application/json:
@@ -415,6 +415,7 @@ paths:
               additionalProperties: false
               properties:
                 workflows: { type: array, items: { type: string, format: uuid } }
+                nodeTypes: { type: array, maxItems: 100, items: { type: string }, description: "act policies only: the node types whose agent actions wait; empty: all (ADR 0045)" }
                 expiresAfter: { type: string, default: 24h }
                 notifyWorkflowId: { type: string, format: uuid }
       responses:
@@ -433,7 +434,7 @@ paths:
       tags: [auth]
       parameters:
         - { $ref: "#/components/parameters/Id" }
-        - { name: action, in: path, required: true, schema: { type: string, enum: [publish, run, deploy] } }
+        - { name: action, in: path, required: true, schema: { type: string, enum: [publish, run, deploy, act] } }
       responses:
         "204": { description: Removed }
         "400": { $ref: "#/components/responses/Invalid" }
@@ -1897,8 +1898,9 @@ components:
       type: object
       required: [action, workflows, expiresAfter, updatedBy, updatedAt]
       properties:
-        action: { type: string, enum: [publish, run, deploy] }
-        workflows: { type: array, items: { type: string, format: uuid }, description: "empty: every workflow of the project" }
+        action: { type: string, enum: [publish, run, deploy, act] }
+        workflows: { type: array, items: { type: string, format: uuid }, description: "empty: every workflow of the project; act policies have none" }
+        nodeTypes: { type: array, items: { type: string }, description: "act policies: the node types whose agent actions wait; empty: all" }
         expiresAfter: { type: string, description: "Go duration, 1m to 720h; default 24h" }
         notifyWorkflowId: { type: string, format: uuid, nullable: true, description: "published workflow started with each request (mode approval)" }
         updatedBy: { type: string, format: uuid }
@@ -1909,7 +1911,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         projectId: { type: string, format: uuid }
-        action: { type: string, enum: [publish, run, deploy] }
+        action: { type: string, enum: [publish, run, deploy, act] }
         workflowId: { type: string, format: uuid }
         tokenId: { type: string, format: uuid, description: "the agent token that asked" }
         userId: { type: string, format: uuid, description: "the token's issuer" }

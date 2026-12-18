@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"cocon.xebi.io/internal/auth"
 	"cocon.xebi.io/internal/engine/runner"
 	"cocon.xebi.io/internal/store"
+	"cocon.xebi.io/internal/workflow"
 )
 
 // Approval policies (ADR 0031): a gated agent request is stored instead of
@@ -320,7 +322,7 @@ func validApprovalStatus(s string) bool {
 }
 
 func validApprovalAction(s string) bool {
-	return s == store.ApprovalPublish || s == store.ApprovalRun || s == store.ApprovalDeploy
+	return s == store.ApprovalPublish || s == store.ApprovalRun || s == store.ApprovalDeploy || s == store.ApprovalAct
 }
 
 // listApprovalPolicies lists a project's policies to anyone who can read
@@ -353,6 +355,7 @@ func (h *handlers) setApprovalPolicy(w http.ResponseWriter, r *http.Request, p a
 	project, action, err := h.policyTarget(r, p)
 	var in struct {
 		Workflows        []uuid.UUID `json:"workflows"`
+		NodeTypes        []string    `json:"nodeTypes"`
 		ExpiresAfter     string      `json:"expiresAfter"`
 		NotifyWorkflowID *uuid.UUID  `json:"notifyWorkflowId"`
 	}
@@ -370,6 +373,9 @@ func (h *handlers) setApprovalPolicy(w http.ResponseWriter, r *http.Request, p a
 	}
 	if err == nil && len(in.Workflows) > 1000 {
 		err = &badRequest{msg: "at most 1000 workflows"}
+	}
+	if err == nil {
+		pol.NodeTypes, err = policyNodeTypes(action, in.Workflows, in.NodeTypes)
 	}
 	ids := in.Workflows
 	if in.NotifyWorkflowID != nil {
@@ -389,6 +395,29 @@ func (h *handlers) setApprovalPolicy(w http.ResponseWriter, r *http.Request, p a
 		return
 	}
 	writeJSON(w, http.StatusOK, pol)
+}
+
+// policyNodeTypes checks the node types of a policy: only act policies
+// have them (and no workflows); sorted, without duplicates.
+func policyNodeTypes(action string, workflows []uuid.UUID, types []string) ([]string, error) {
+	if action != store.ApprovalAct {
+		if len(types) > 0 {
+			return nil, &badRequest{msg: "nodeTypes limit act policies only"}
+		}
+		return nil, nil
+	}
+	if len(workflows) > 0 {
+		return nil, &badRequest{msg: "act policies cover agent actions, not workflows; limit them with nodeTypes"}
+	}
+	if len(types) > 100 {
+		return nil, &badRequest{msg: "at most 100 nodeTypes"}
+	}
+	for _, t := range types {
+		if _, err := workflow.ParseTypeRef(t); err != nil {
+			return nil, &badRequest{msg: "nodeTypes: " + err.Error()}
+		}
+	}
+	return slices.Compact(slices.Sorted(slices.Values(types))), nil
 }
 
 func (h *handlers) deleteApprovalPolicy(w http.ResponseWriter, r *http.Request, p auth.Principal) {
@@ -413,7 +442,7 @@ func (h *handlers) policyTarget(r *http.Request, p auth.Principal) (uuid.UUID, s
 	}
 	action := r.PathValue("action")
 	if !validApprovalAction(action) {
-		return uuid.Nil, "", &badRequest{msg: "action must be publish, run or deploy"}
+		return uuid.Nil, "", &badRequest{msg: "action must be publish, run, deploy or act"}
 	}
 	return project, action, nil
 }
