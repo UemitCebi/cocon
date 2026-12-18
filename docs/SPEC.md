@@ -189,7 +189,7 @@ Agents build real incremental syncs that people can review and approve in a brow
 ### 4.6 Slice 5 — binary data, crystallization, review UI
 Slice 4 is done. Slice 5 starts with the gaps the 4d session found, then builds the differentiator before the UI ([ADR 0026](decisions/0026-positioning.md): agents come first, people review).
 - **5a Binary data in tests and transforms:** one change per PR, in this order: fixtures pin and assert binary data; Split Out keeps binary data; the Code node reads binary data. Afterwards an agent can cover attachment parsing (like the invoice-mail workflow) with fixtures.
-- **5b Crystallization** (§10.3): an ADR fixes the design first (trace format, how drafts are proposed, promotion on evidence, regression flags), then one PR per step.
+- **5b Crystallization** (§10.3, [ADR 0045](decisions/0045-crystallization.md), proposed): step 0 `nodes["<id>"]` in expressions; step 1 agents act through cocon (`act` capability, `call_node`, traces by task); step 2 `propose_workflow` (linear drafts with fixtures from traces); step 3 promotion through the publish approval with traces as evidence; step 4 regression flags and fallback to `call_node`.
 - **5c Review UI and OAuth2 authorization code:** the SvelteKit UI (D15) replaces the 4b view; then the authorization-code flow and Microsoft 365, which need it.
 - The OpenAPI-to-node generator is dropped from slice 5: in both agent sessions agents wrote HTTP Request nodes without trouble. It comes back only if a session shows that they need it.
 
@@ -464,7 +464,7 @@ Agents live outside cocon (Claude Code, Cursor, orchestrators) and work through 
 
 ### 10.3 Crystallization
 Repeated agent work becomes deterministic workflows. The pattern is shown by research such as Progressive Crystallization and TraceCompiler (see ADR 0026); no workflow product owns it yet.
-- Record an agent's actions through cocon (MCP tool calls and their results) as a trace.
+- Record an agent's actions through cocon (MCP tool calls and their results) as a trace. Agents must act through cocon for this (`call_node`, [ADR 0045](decisions/0045-crystallization.md)).
 - Propose a workflow draft from repeated traces, with fixtures taken from the observed data.
 - Promote it on evidence (successful runs, tests) after human review. Flag it, or fall back to the agent, when it regresses.
 - This comes after the MCP server, fixtures and the audit log, which provide its raw material.
