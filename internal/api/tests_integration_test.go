@@ -149,6 +149,16 @@ const testedImport = `{"schemaVersion":2,"name":"Import","nodes":[
   {"from":"t","fromPort":"main","to":"fetch","toPort":"main"},
   {"from":"fetch","fromPort":"main","to":"parse","toPort":"main"}]}`
 
+const testedMail = `{"schemaVersion":2,"name":"Mail","nodes":[
+ {"id":"t","name":"Start","type":"core.manualTrigger@1","settings":{}},
+ {"id":"read","name":"Read","type":"http.request@1","params":{"url":"https://example.invalid/mail"},"settings":{}},
+ {"id":"split","name":"Per attachment","type":"core.splitOut@1","params":{"field":"attachments","binaryFromField":"field"},"settings":{}},
+ {"id":"parse","name":"Parse","type":"util.extractFromFile@1","params":{"format":"csv"},"settings":{}}],
+ "connections":[
+  {"from":"t","fromPort":"main","to":"read","toPort":"main"},
+  {"from":"read","fromPort":"main","to":"split","toPort":"main"},
+  {"from":"split","fromPort":"main","to":"parse","toPort":"main"}]}`
+
 // TestFixtureBinary: fixtures pin binary data and assert on it (ADR 0042),
 // so a file-parsing workflow is covered without reaching the source.
 func TestFixtureBinary(t *testing.T) {
@@ -204,6 +214,26 @@ func TestFixtureBinary(t *testing.T) {
 	}
 	if got := jsonStr(t, results["missing-name"]["failures"]); !strings.Contains(got, `no binary data \"report\" (has data)`) {
 		t.Errorf("missing-name: %s", got)
+	}
+
+	// Split Out hands each attachment to its own item as "data" (ADR 0043).
+	mail := map[string]any{"key": "ops/mail", "name": "per-attachment", "fixture": map[string]any{
+		"pin": map[string]any{"read": map[string]any{"main": []any{map[string]any{
+			"attachments": []any{map[string]any{"field": "attachment0"}, map[string]any{"field": "attachment1"}},
+			"$binary": map[string]any{
+				"attachment0": map[string]any{"text": "no\nA-1\n", "fileName": "a.csv"},
+				"attachment1": map[string]any{"text": "no\nB-1\nB-2\n", "fileName": "b.csv"}}}}}},
+		"expect": map[string]any{"nodes": map[string]any{
+			"split": map[string]any{"main": map[string]any{"items": []any{
+				map[string]any{"field": "attachment0", "$binary": map[string]any{"data": map[string]any{"fileName": "a.csv"}}},
+				map[string]any{"field": "attachment1", "$binary": map[string]any{"data": map[string]any{"fileName": "b.csv"}}}}}},
+			"parse": map[string]any{"main": map[string]any{"items": []any{
+				map[string]any{"no": "A-1"}, map[string]any{"no": "B-1"}, map[string]any{"no": "B-2"}}}},
+		}}}}
+	r = c.want(c.do("POST", "/v1/projects/"+pid+"/tests", owner, map[string]any{"workflows": bundle(t, "ops/mail", testedMail),
+		"fixtures": []any{mail}}), 200, "split out")
+	if r.body["passed"] != true {
+		t.Errorf("split out: %s", jsonStr(t, r.body["results"]))
 	}
 
 	// Binary data in trigger input is refused: triggers cannot be pinned.

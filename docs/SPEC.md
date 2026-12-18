@@ -195,7 +195,7 @@ Slice 4 is done. Slice 5 starts with the gaps the 4d session found, then builds 
 
 #### Definition of Done (5a)
 - [x] A fixture pins items with binary data and asserts on binary data (names, file name, MIME type, size, content). *[ADR 0042](decisions/0042-binary-data-in-fixtures.md); `TestFixtureBinary` (`internal/api`), `TestCheckBinary`, `TestParseFixture` (`internal/testrun`).*
-- [ ] Split Out passes the binary data of the item it splits on to every item it emits.
+- [x] Split Out passes the binary data of the item it splits on to every item it emits. *With `binaryFromField`, each item gets only the file its element names, as `data` ([ADR 0043](decisions/0043-split-out-binary.md)); `TestSplitOutBinary` (`internal/nodes/core`), `TestFixtureBinary` (`internal/api`).*
 - [ ] The Code node reads an item's binary data.
 
 ---

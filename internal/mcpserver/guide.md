@@ -184,6 +184,8 @@ The fixture pins what the LLM would answer, so the test checks your filter, not 
 - `mark`: `core.setState@1` with `{"set": {"inbox": "{{ json.cursor }}"}}`, connected **directly** to `read`, so the cursor moves even when every message is a repeat.
 - `new`: `core.dedupe@1` with `{"key": "{{ json.messageId }}"}`, also connected to `read`, then your processing after `new`.
 
+To handle each attachment on its own, use `core.splitOut@1` with `{"field": "attachments", "binaryFromField": "field"}`: each item is one attachment's metadata with its file as `data`, so `util.extractFromFile` needs no `binaryField`. Without `binaryFromField`, Split Out items keep all of the message's files. In fixtures, pin `read` with the files in `$binary` (see Fixtures).
+
 Messages come oldest first, at most `maxMessages` (default 50) per run. Fixtures must pin `read`. Errors: `imap_auth`, `imap_no_mailbox`, `imap_tls` (permanent); connection errors are retried.
 
 ## Repository layout

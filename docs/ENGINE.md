@@ -391,7 +391,7 @@ return items.map(i => ({ json: { ...i.json, total: i.json.price * i.json.qty } }
 | `core.filter@1` | PerItem | AnyItems | ✓ | Keeps matching items; optional `discarded` output. |
 | `core.merge@1` | Batch | Always | ✓ | Modes: append, combine by field, combine by position, choose branch. |
 | `core.loop@1` | Batch | Always | ✓ | §4.5. |
-| `core.splitOut@1` | PerItem | AnyItems | ✓ | Array field → items. |
+| `core.splitOut@1` | PerItem | AnyItems | ✓ | Array field → items; binary data kept, or one file per item with `binaryFromField`. |
 | `core.aggregate@1` | Batch | Always | ✓ | Items → one item (collect fields / all data). |
 | `core.code@1` | Batch/PerItem | AnyItems | ✓ (pure) | §7.2. *Implemented* ([module](architecture/modules/nodes-codenode.md)). |
 | `core.wait@1` | Batch | AnyItems | ✓ | In-process up to 60 s in slice 1. Slice 2a: modes duration, until, resume; durable above 5 s (the run is `waiting`, no worker held). |

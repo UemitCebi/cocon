@@ -38,7 +38,7 @@ Package `cocon.xebi.io/internal/nodes/core`.
 | `core.noop@1` | — | Passes items through. |
 | `core.set@1` | `fields` (object, dot paths), `keepOtherFields` (default true) | Per item. A field that is a single expression keeps its type (arrays and objects too); both parameters carry descriptions for agents. |
 | `core.merge@1` | — | Ports `input1`, `input2`; appends. `RunAlways`. |
-| `core.splitOut@1` | `field` | Array field → one item per element. |
+| `core.splitOut@1` | `field`, `binaryFromField` | Array field → one item per element. Items keep the input item's binary data; with `binaryFromField` each gets only the file its element names (e.g. `field` of `imap.read` attachments), as `data`, and an unknown name is a permanent error ([ADR 0043](../../decisions/0043-split-out-binary.md)). |
 | `core.aggregate@1` | `field` (default `items`) | All items → one item `{field: [...]}`. `RunAlways`. |
 | `core.loop@1` | `batchSize` (1), `maxIterations` (10000) | Ports in `main`, `continue`; out `loop`, `done`. State `{pending, collected}` between iterations. `RunAlways`. |
 | `core.if@1` | `condition` (boolean) | Outputs `true`, `false`; `continue` errors go to `false`. |

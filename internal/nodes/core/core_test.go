@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -90,6 +91,39 @@ func TestSplitOutAndAggregate(t *testing.T) {
 	in.Ports["main"] = sdktest.Items(obj{"tags": "notarray"})
 	if _, err := sdktest.Run(context.Background(), core.SplitOut{}, in); err == nil || sdk.IsRetryable(err) {
 		t.Errorf("non-array must be a permanent error, got %v", err)
+	}
+}
+
+func TestSplitOutBinary(t *testing.T) {
+	csv := sdk.BlobRef{ID: "sha256:" + strings.Repeat("a", 64), Size: 3, FileName: "a.csv"}
+	pdf := sdk.BlobRef{ID: "sha256:" + strings.Repeat("b", 64), Size: 9, FileName: "b.pdf"}
+	mail := sdk.Item{JSON: obj{"attachments": []any{obj{"field": "attachment0"}, obj{"field": "attachment1"}}},
+		Binary: map[string]sdk.BlobRef{"attachment0": csv, "attachment1": pdf}}
+	in := &sdktest.Input{Ports: map[string][]sdk.Item{"main": {mail}}, Params: obj{"field": "attachments"}}
+	out, err := sdktest.Run(context.Background(), core.SplitOut{}, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range out.Ports["main"] {
+		if len(it.Binary) != 2 || it.Binary["attachment1"] != pdf {
+			t.Errorf("by default items keep all binary data: %v", it.Binary)
+		}
+	}
+
+	in.Params["binaryFromField"] = "field"
+	out, err = sdktest.Run(context.Background(), core.SplitOut{}, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := out.Ports["main"]
+	if len(got) != 2 || len(got[0].Binary) != 1 || got[0].Binary["data"] != csv || got[1].Binary["data"] != pdf {
+		t.Errorf("binaryFromField: %v", got)
+	}
+
+	in.Ports["main"] = []sdk.Item{{JSON: obj{"attachments": []any{obj{"field": "attachment7"}}}, Binary: mail.Binary}}
+	if _, err := sdktest.Run(context.Background(), core.SplitOut{}, in); err == nil || sdk.IsRetryable(err) ||
+		!strings.Contains(err.Error(), `attachments[0].field: the item has no binary data "attachment7"`) {
+		t.Errorf("unknown binary name: %v", err)
 	}
 }
 
