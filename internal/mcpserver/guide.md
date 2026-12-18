@@ -64,6 +64,7 @@ A fixture tests one workflow: it starts it with `input` and asserts on node outp
 
 - `expect.nodes.<node id>` holds `ran` (true/false), `error` (a substring of the node's error), and per output port `{"items": [...], "match": "exact" | "subset", "count": n}`. `subset` checks only the fields you list. Numbers compare by value.
 - `"pin": {"<node id>": {"main": [{...}]}}` replaces a node by fixed items per port; the node does not run.
+- Binary data (files, attachments): give a pinned item `"$binary": {"<name>": {"text": "id,amount\n1,9.50\n", "fileName": "a.csv", "mimeType": "text/csv"}}` (or `"base64"` instead of `"text"`; at most 1 MiB per fixture). Pin the node that reads the file (`imap.read`, `s3.object`, HTTP) and let the parsing nodes run. To check a node's files, put `$binary` in an expected item with any of `text`/`base64` (content), `fileName`, `mimeType`, `size`; without `$binary`, files are not compared. Trigger `input` cannot carry files.
 - `"live": ["<node id>"]` lets a node with side effects run for real.
 - Safe by default: nodes that reach other systems (HTTP, Postgres, Slack, sub-workflows, approvals) must be pinned or listed in `live`, or the fixture is refused.
 - `trigger` picks the trigger node when there are several; `timeout` (default 60s, at most 5m).

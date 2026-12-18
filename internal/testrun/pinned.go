@@ -1,10 +1,12 @@
 package testrun
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 
 	"cocon.xebi.io/internal/workflow"
@@ -43,7 +45,7 @@ func (Pinned) OutputPorts(params map[string]any) ([]sdk.Port, error) {
 	return ports, nil
 }
 
-func (Pinned) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
+func (Pinned) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
 	var ports []string
 	var data string
 	if err := in.NodeParamInto("ports", &ports); err != nil {
@@ -58,10 +60,41 @@ func (Pinned) Execute(_ context.Context, in sdk.Input, out sdk.Output) error {
 	}
 	for _, port := range ports {
 		for _, it := range items[port] {
-			out.Emit(port, sdk.Item{JSON: it})
+			item, err := pinnedItem(ctx, in, it)
+			if err != nil {
+				return err
+			}
+			out.Emit(port, item)
 		}
 	}
 	return nil
+}
+
+// pinnedItem turns a pinned item into an sdk.Item; its $binary entries are
+// stored in the blob store (ADR 0042).
+func pinnedItem(ctx context.Context, in sdk.Input, it map[string]any) (sdk.Item, error) {
+	rest, v, ok := splitBinary(it)
+	if !ok {
+		return sdk.Item{JSON: it}, nil
+	}
+	specs, err := parseBinary(v)
+	if err != nil {
+		return sdk.Item{}, sdk.Permanent(err)
+	}
+	item := sdk.Item{JSON: rest, Binary: map[string]sdk.BlobRef{}}
+	for _, name := range slices.Sorted(maps.Keys(specs)) {
+		s := specs[name]
+		c, err := s.content()
+		if err != nil {
+			return sdk.Item{}, sdk.Permanent(err)
+		}
+		ref, err := sdk.PutBlob(ctx, in, bytes.NewReader(c), sdk.BlobMeta{MimeType: s.MimeType, FileName: s.FileName})
+		if err != nil {
+			return sdk.Item{}, fmt.Errorf("pinned binary data %q: %w", name, err)
+		}
+		item.Binary[name] = ref
+	}
+	return item, nil
 }
 
 func encodePinned(items map[string][]map[string]any) (string, error) {

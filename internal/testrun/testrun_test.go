@@ -1,6 +1,8 @@
 package testrun_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -64,6 +66,14 @@ func TestParseFixture(t *testing.T) {
 		`{"expect":{"nodes":{"a":{"main":{}}}}}`,
 		`{"expect":{"nodes":{"a":{"main":{"count":1,"match":"fuzzy"}}}}}`,
 		`{"expect":{}} {}`,
+		`{"pin":{"f":{"main":[{"$binary":{"data":{"fileName":"a"}}}]}},"expect":{}}`,
+		`{"pin":{"f":{"main":[{"$binary":{"data":{"text":"a","base64":"YQ=="}}}]}},"expect":{}}`,
+		`{"pin":{"f":{"main":[{"$binary":{"data":{"base64":"!!"}}}]}},"expect":{}}`,
+		`{"pin":{"f":{"main":[{"$binary":{"data":{"text":"a","size":1}}}]}},"expect":{}}`,
+		`{"pin":{"f":{"main":[{"$binary":{"data":{"text":"a","extra":1}}}]}},"expect":{}}`,
+		`{"pin":{"f":{"main":[{"$binary":"x"}]}},"expect":{}}`,
+		`{"input":[{"$binary":{"data":{"text":"a"}}}],"expect":{}}`,
+		`{"expect":{"nodes":{"a":{"main":{"items":[{"$binary":{"data":{"size":"big"}}}]}}}}}`,
 	} {
 		if _, err := testrun.ParseFixture([]byte(bad)); err == nil {
 			t.Errorf("accepted %s", bad)
@@ -213,5 +223,41 @@ func TestRecordRuns(t *testing.T) {
 	}
 	if _, err := testrun.RecordRuns(def, reg, "succeeded", runs[1:]); err == nil {
 		t.Error("recorded without a trigger run")
+	}
+}
+
+func TestPinnedBinaryLimit(t *testing.T) {
+	big := strings.Repeat("x", testrun.MaxPinnedBinary/2+1)
+	f := `{"pin":{"f":{"main":[{"$binary":{"a":{"text":"` + big + `"},"b":{"text":"` + big + `"}}}]}},"expect":{}}`
+	if _, err := testrun.ParseFixture([]byte(f)); err == nil || !strings.Contains(err.Error(), "at most") {
+		t.Errorf("limit: %v", err)
+	}
+}
+
+func TestCheckBinary(t *testing.T) {
+	sum := sha256.Sum256([]byte("a,b\n"))
+	ref := map[string]any{"id": "sha256:" + hex.EncodeToString(sum[:]), "size": json.Number("4"), "fileName": "x.csv", "mimeType": "text/csv"}
+	obs := testrun.Observed{Status: "succeeded", Nodes: map[string]*testrun.ObservedNode{
+		"n": {Ran: true, Outputs: map[string][]map[string]any{"main": {{"k": json.Number("1"), "$binary": map[string]any{"data": ref}}}}},
+	}}
+	for _, c := range []struct{ expect, fail string }{
+		{`{"items":[{"k":1}]}`, ""},
+		{`{"items":[{"k":1,"$binary":{"data":{"text":"a,b\n","fileName":"x.csv","mimeType":"text/csv","size":4}}}]}`, ""},
+		{`{"items":[{"$binary":{"data":{"base64":"YSxiCg=="}}}],"match":"subset"}`, ""},
+		{`{"items":[{"k":1,"$binary":{}}]}`, "binary data data, want none"},
+		{`{"items":[{"k":1,"$binary":{"data":{"text":"a,c\n"}}}]}`, `binary data "data": content differs (size 4, want 4)`},
+		{`{"items":[{"k":1,"$binary":{"data":{"fileName":"y.csv"}}}]}`, `binary data "data": fileName x.csv, want "y.csv"`},
+		{`{"items":[{"k":1,"$binary":{"data":{"mimeType":"text/plain"}}}]}`, `binary data "data": mimeType text/csv, want "text/plain"`},
+		{`{"items":[{"k":1,"$binary":{"data":{"size":5}}}]}`, `binary data "data": size 4, want 5`},
+		{`{"items":[{"$binary":{"file":{}}}],"match":"subset"}`, `no binary data "file" (has data)`},
+	} {
+		f := fixture(t, `{"expect":{"nodes":{"n":{"main":`+c.expect+`}}}}`)
+		fails := testrun.Check(f.Expect, obs)
+		switch {
+		case c.fail == "" && len(fails) > 0:
+			t.Errorf("%s: unexpected %v", c.expect, fails)
+		case c.fail != "" && (len(fails) != 1 || fails[0].Message != "item 0: "+c.fail):
+			t.Errorf("%s: failures %v, want %q", c.expect, fails, c.fail)
+		}
 	}
 }

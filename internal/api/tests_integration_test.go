@@ -9,9 +9,11 @@ import (
 
 	"github.com/google/uuid"
 
+	"cocon.xebi.io/internal/blob"
 	"cocon.xebi.io/internal/engine/registry"
 	"cocon.xebi.io/internal/nodes/core"
 	"cocon.xebi.io/internal/nodes/httpnode"
+	"cocon.xebi.io/internal/nodes/util"
 	"cocon.xebi.io/internal/store/storetest"
 	"cocon.xebi.io/internal/testrun"
 )
@@ -137,4 +139,78 @@ func TestRunTests(t *testing.T) {
 	// The pinned type is rejected outside test runs.
 	hand := strings.Replace(testedLeads, `"type":"http.request@1"`, `"type":"test.pinned@1"`, 1)
 	c.want(c.do("POST", "/v1/projects/"+pid+"/deploy", owner, map[string]any{"workflows": bundle(t, "sales/leads", hand, "ops/alert", testedAlert)}), 422, "pinned in deploy")
+}
+
+const testedImport = `{"schemaVersion":2,"name":"Import","nodes":[
+ {"id":"t","name":"Start","type":"core.manualTrigger@1","settings":{}},
+ {"id":"fetch","name":"Fetch","type":"http.request@1","params":{"url":"https://example.invalid/export.csv","responseFormat":"file"},"settings":{}},
+ {"id":"parse","name":"Parse","type":"util.extractFromFile@1","params":{"format":"csv"},"settings":{}}],
+ "connections":[
+  {"from":"t","fromPort":"main","to":"fetch","toPort":"main"},
+  {"from":"fetch","fromPort":"main","to":"parse","toPort":"main"}]}`
+
+// TestFixtureBinary: fixtures pin binary data and assert on it (ADR 0042),
+// so a file-parsing workflow is covered without reaching the source.
+func TestFixtureBinary(t *testing.T) {
+	st, _ := storetest.SetupURL(t)
+	fs, err := blob.NewFS(t.TempDir(), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.SetBlobs(fs)
+	c, svc := newServerWith(t, st, registry.New().Register(core.All()...).Register(util.All()...).
+		Register(httpnode.New(http.DefaultClient), testrun.Pinned{}))
+	_, _, owner, err := svc.Bootstrap(context.Background(), "acme", "Acme", "owner@example.com", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pid := str(c.want(c.do("POST", "/v1/projects", owner, map[string]any{"name": "Ops"}), 201, "project"), "id")
+	wfs := bundle(t, "ops/import", testedImport)
+
+	csv := "id,amount\n1,9.50\n2,12\n"
+	pin := map[string]any{"fetch": map[string]any{"main": []any{map[string]any{"status": 200,
+		"$binary": map[string]any{"data": map[string]any{"text": csv, "fileName": "export.csv", "mimeType": "text/csv"}}}}}}
+	fixture := func(name string, fetchItem map[string]any, parsed []any) map[string]any {
+		return map[string]any{"key": "ops/import", "name": name, "fixture": map[string]any{"pin": pin,
+			"expect": map[string]any{"nodes": map[string]any{
+				"fetch": map[string]any{"main": map[string]any{"items": []any{fetchItem}, "match": "subset"}},
+				"parse": map[string]any{"main": map[string]any{"items": parsed}},
+			}}}}
+	}
+	good := fixture("parses", map[string]any{"status": 200, "$binary": map[string]any{"data": map[string]any{
+		"text": csv, "fileName": "export.csv", "mimeType": "text/csv", "size": len(csv)}}},
+		[]any{map[string]any{"id": "1", "amount": "9.50"}, map[string]any{"id": "2", "amount": "12"}})
+	// Without $binary in the expectation, binary data is not compared.
+	jsonOnly := fixture("json-only", map[string]any{"status": 200}, []any{map[string]any{"id": "1", "amount": "9.50"}, map[string]any{"id": "2", "amount": "12"}})
+	wrong := fixture("wrong-content", map[string]any{"$binary": map[string]any{"data": map[string]any{"text": "id\n"}}},
+		[]any{map[string]any{"id": "1", "amount": "9.50"}, map[string]any{"id": "2", "amount": "12"}})
+	missing := fixture("missing-name", map[string]any{"$binary": map[string]any{"report": map[string]any{"fileName": "r.pdf"}}},
+		[]any{map[string]any{"id": "1", "amount": "9.50"}, map[string]any{"id": "2", "amount": "12"}})
+
+	r := c.want(c.do("POST", "/v1/projects/"+pid+"/tests", owner, map[string]any{"workflows": wfs,
+		"fixtures": []any{good, jsonOnly, wrong, missing}}), 200, "tests")
+	results := map[string]map[string]any{}
+	for _, x := range r.body["results"].([]any) {
+		res := x.(map[string]any)
+		results[res["name"].(string)] = res
+	}
+	for _, name := range []string{"parses", "json-only"} {
+		if results[name]["passed"] != true {
+			t.Errorf("%s: %v", name, results[name])
+		}
+	}
+	if got := jsonStr(t, results["wrong-content"]["failures"]); !strings.Contains(got, `item 0: binary data \"data\": content differs (size 22, want 3)`) {
+		t.Errorf("wrong-content: %s", got)
+	}
+	if got := jsonStr(t, results["missing-name"]["failures"]); !strings.Contains(got, `no binary data \"report\" (has data)`) {
+		t.Errorf("missing-name: %s", got)
+	}
+
+	// Binary data in trigger input is refused: triggers cannot be pinned.
+	bad := map[string]any{"key": "ops/import", "name": "input", "fixture": map[string]any{"pin": pin,
+		"input": map[string]any{"$binary": map[string]any{"data": map[string]any{"text": "x"}}}, "expect": map[string]any{}}}
+	r = c.want(c.do("POST", "/v1/projects/"+pid+"/tests", owner, map[string]any{"workflows": wfs, "fixtures": []any{bad}}), 200, "input binary")
+	if got := jsonStr(t, r.body["results"]); !strings.Contains(got, "not supported in trigger input") {
+		t.Errorf("input binary: %s", got)
+	}
 }

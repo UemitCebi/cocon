@@ -104,15 +104,24 @@ func checkPort(pe PortExpect, got []map[string]any) string {
 	if len(got) != len(pe.Items) {
 		return fmt.Sprintf("%d items, want %d; got %s", len(got), len(pe.Items), compact(got))
 	}
+	exact := pe.Match != "subset"
 	for i, want := range pe.Items {
+		// Binary data is compared only where the expectation names it.
+		wantJSON, wantBin, hasBin := splitBinary(want)
+		gotJSON, gotBin, _ := splitBinary(got[i])
 		ok := false
-		if pe.Match == "subset" {
-			ok = subset(want, got[i])
+		if exact {
+			ok = equal(wantJSON, gotJSON)
 		} else {
-			ok = equal(want, got[i])
+			ok = subset(wantJSON, gotJSON)
 		}
 		if !ok {
 			return fmt.Sprintf("item %d is %s, want %s", i, compact(got[i]), compact(want))
+		}
+		if hasBin {
+			if msg := matchBinary(wantBin, gotBin, exact); msg != "" {
+				return fmt.Sprintf("item %d: %s", i, msg)
+			}
 		}
 	}
 	return ""

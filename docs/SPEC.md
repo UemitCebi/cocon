@@ -194,7 +194,7 @@ Slice 4 is done. Slice 5 starts with the gaps the 4d session found, then builds 
 - The OpenAPI-to-node generator is dropped from slice 5: in both agent sessions agents wrote HTTP Request nodes without trouble. It comes back only if a session shows that they need it.
 
 #### Definition of Done (5a)
-- [ ] A fixture pins items with binary data and asserts on binary data (names, file name, MIME type, size, content).
+- [x] A fixture pins items with binary data and asserts on binary data (names, file name, MIME type, size, content). *[ADR 0042](decisions/0042-binary-data-in-fixtures.md); `TestFixtureBinary` (`internal/api`), `TestCheckBinary`, `TestParseFixture` (`internal/testrun`).*
 - [ ] Split Out passes the binary data of the item it splits on to every item it emits.
 - [ ] The Code node reads an item's binary data.
 
