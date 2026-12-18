@@ -61,6 +61,10 @@ type Node struct {
 	Idempotent bool
 	// Params are the compiled parameters (expressions compiled once per version).
 	Params map[string]expression.Value
+	// Refs are the nodes its expressions read through nodes["<id>"]: always
+	// upstream, never Loop nodes, and in the same or an enclosing loop
+	// scope (ADR 0045 step 0).
+	Refs []*Node
 }
 
 // InBody reports whether n is inside the body of loop (at any nesting depth).
@@ -97,6 +101,9 @@ func Compile(def *workflow.Definition, types workflow.TypeResolver) (*Graph, err
 	if !c.issues.HasErrors() {
 		c.loops()
 		c.reachability()
+	}
+	if !c.issues.HasErrors() {
+		c.nodeRefs()
 	}
 	issues = append(issues, c.issues...)
 	if issues.HasErrors() {
@@ -329,6 +336,50 @@ func nested(outer, inner *Node, bodies map[*Node]map[*Node]bool) bool {
 		}
 	}
 	return true
+}
+
+// nodeRefs resolves and checks nodes["<id>"] references.
+func (c *compiler) nodeRefs() {
+	downstream := map[*Node]map[*Node]bool{}
+	for _, n := range c.nodes {
+		ids := map[string]bool{}
+		for _, v := range n.Params {
+			for _, id := range expression.NodeRefs(v) {
+				ids[id] = true
+			}
+		}
+		path := fmt.Sprintf("nodes[%d].params", n.DefIndex)
+		for _, id := range slices.Sorted(maps.Keys(ids)) {
+			t, ok := c.g.byID[id]
+			switch {
+			case !ok:
+				c.fail(workflow.CodeExpression, path, "nodes[%q]: no node with this id", id)
+				continue
+			case t == n:
+				c.fail(workflow.CodeExpression, path, "nodes[%q] is the node itself; use json", id)
+				continue
+			case t.Kind == workflow.KindLoop:
+				c.fail(workflow.CodeExpression, path, "nodes[%q] is a Loop node; reference the node before the loop instead", id)
+				continue
+			}
+			if t.Loop != nil && !n.InBody(t.Loop) {
+				c.fail(workflow.CodeExpression, path, "nodes[%q] is inside loop %q; reference it only from that loop's body", id, t.Loop.Name)
+				continue
+			}
+			if downstream[t] == nil {
+				var out []*Edge
+				for _, port := range sortedKeys(t.Out) {
+					out = append(out, t.Out[port]...)
+				}
+				downstream[t] = reach(out)
+			}
+			if !downstream[t][n] {
+				c.fail(workflow.CodeExpression, path, "nodes[%q] does not run before %q (it must be upstream)", id, n.Name)
+				continue
+			}
+			n.Refs = append(n.Refs, t)
+		}
+	}
 }
 
 func (c *compiler) reachability() {

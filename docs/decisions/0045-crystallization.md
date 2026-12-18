@@ -126,6 +126,14 @@ crystallization (agents ask for it), and generated drafts need it.
   version. Publishing a new version clears the flag.
 - cocon never unpublishes on its own. A person decides.
 
+### Implementation notes
+
+- Step 0 (2026-12-18): `.items` instead of `.all()`: method calls are
+  compile errors in expressions (ADR 0022). Node IDs must be literal
+  strings, so references are known and checked when a workflow is saved:
+  the node must be upstream, not a Loop node, and not inside a loop the
+  referencing node is outside of.
+
 ## Consequences
 
 - cocon becomes the path through which agents touch real systems, not only

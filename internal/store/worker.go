@@ -54,6 +54,26 @@ func (s *Store) LoadRunContext(ctx context.Context, c Claim) (RunContext, error)
 	return rc, err
 }
 
+// RunInputs returns the input references of a node run (nil if the run does
+// not exist); nodes["<id>"] follows them back through lineage (ADR 0045).
+func (s *Store) RunInputs(ctx context.Context, tenantID, executionID uuid.UUID, nodeID, scope string) ([]InputRef, error) {
+	var refs []InputRef
+	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
+		r, err := q.GetNodeRunByKey(ctx, sqlcgen.GetNodeRunByKeyParams{ExecutionID: executionID, NodeID: nodeID, Scope: scope})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("store: load run %s@%q: %w", nodeID, scope, err)
+		}
+		if err := json.Unmarshal(r.Inputs, &refs); err != nil {
+			return fmt.Errorf("store: decode inputs of %s@%q: %w", nodeID, scope, err)
+		}
+		return nil
+	})
+	return refs, err
+}
+
 // LoadOutputItems returns the items (JSON array) a run emitted on a port.
 // A missing output (the run emitted nothing there) yields an empty array.
 func (s *Store) LoadOutputItems(ctx context.Context, tenantID, executionID uuid.UUID, ref InputRef) (json.RawMessage, error) {

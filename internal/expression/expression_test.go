@@ -142,6 +142,7 @@ func TestConformance(t *testing.T) {
 			Param string          `json:"param"`
 			JSON  json.RawMessage `json:"json"`
 			Vars  json.RawMessage `json:"vars"`
+			Nodes json.RawMessage `json:"nodes"`
 			TZ    string          `json:"tz"`
 			Want  json.RawMessage `json:"want"`
 			Error string          `json:"error"`
@@ -171,7 +172,7 @@ func TestConformance(t *testing.T) {
 		v, err := Compile(c.Param, Options{Timezone: tz})
 		var got any
 		if err == nil {
-			got, err = v.Eval(Env{JSON: decode(c.JSON), Vars: decode(c.Vars)})
+			got, err = v.Eval(Env{JSON: decode(c.JSON), Vars: decode(c.Vars), Nodes: decode(c.Nodes)})
 		}
 		if c.Error != "" {
 			if err == nil || !strings.Contains(err.Error(), c.Error) {
