@@ -1,0 +1,41 @@
+{{- if .Values.migrations.enabled }}
+# Migrations run once per install/upgrade, before any pod with the new image
+# starts, with the schema owner's URL (which the long-running pods never see).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "cocon.fullname" . }}-migrate
+  labels:
+    {{- include "cocon.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-weight: "-5"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migrations.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "cocon.selectorLabels" (dict "root" . "component" "migrate") | nindent 8 }}
+    spec:
+      {{- include "cocon.podCommon" (dict "root" . "hook" true) | nindent 6 }}
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: {{ include "cocon.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["migrate", "up"]
+          env:
+            - name: COCON_DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: {{ include "cocon.secretName" . }}, key: database-url}
+            - name: COCON_MIGRATION_DATABASE_URL
+              valueFrom:
+                secretKeyRef: {name: {{ include "cocon.secretName" . }}, key: migration-database-url}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.migrations.resources | nindent 12 }}
+{{- end }}

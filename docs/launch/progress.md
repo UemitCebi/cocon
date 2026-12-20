@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-20: Milestone 2, step 7: Helm chart `deploy/helm/cocon` ([ADR 0049](../decisions/0049-helm-chart.md)): external Postgres, migration hook Job, one Secret (own or kept hook resource), S3 or RWX for blobs, HPA/PDB/Ingress/NetworkPolicy/ServiceMonitor; CI job `helm` (helm lint, ct lint, kubeconform, `test/helm/helm-test.sh` on kind: install, helm test, bootstrap, run, upgrade, master key rotation). First local run: 7 s to a tested install on kind, 27 s for everything.
 - 2026-12-20: Milestone 2, step 6: master key rotation ([ADR 0048](../decisions/0048-master-key-rotation.md)): `COCON_MASTER_KEY_PREVIOUS`, `cocon admin rotate-master-key` (per tenant, idempotent), `deploy/compose/rotate-master-key.sh` (no downtime, two rolling restarts), rotation round trip added to the install test.
 - 2026-12-20: Milestone 2, step 5: install test in CI (`install.yml`): bundle from scratch, bootstrap, CLI validate/test/deploy over HTTPS, a run, backup and restore, timings in the job summary. First local run: 20 s to a bootstrapped server, 46 s for everything; the CI job summary is the number to quote.
 - 2026-12-20: Milestone 2, step 4: `deploy/compose/` production bundle (Caddy TLS, api/worker×2/scheduler, internal network for Postgres, read-only non-root containers, backups and `restore.sh`, `init.sh`). Checked by hand with `localhost`: `up` to all healthy in 22 s, bootstrap, login over HTTPS, backup → restore round trip. The CI job (step 5) makes this repeatable and measured.
@@ -23,10 +24,11 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Milestone 2, step 7: Helm chart.
+- Milestone 2, step 8: systemd unit.
 
 ## Blocked on the maintainer
 - Nothing right now.
 
 ## Next
-- Milestone 2, steps 8–9: systemd unit, operations guide with dashboards and `SECURITY.md`.
+- Milestone 2, step 9: operations guide with dashboards and `SECURITY.md`.
+- Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.

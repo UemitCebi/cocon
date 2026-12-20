@@ -1,0 +1,6 @@
+# chart-testing / helm lint values: everything a minimal install needs.
+publicURL: https://cocon.example.com
+secrets:
+  databaseURL: postgres://cocon_app:cocon_app@postgres:5432/cocon?sslmode=disable
+  migrationDatabaseURL: postgres://cocon_owner:cocon_owner@postgres:5432/cocon?sslmode=disable
+  masterKey: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=

@@ -1,0 +1,14 @@
+apiVersion: v2
+name: cocon
+description: Workflow automation engine for engineers and their AI agents — api, workers and scheduler on an external Postgres.
+type: application
+version: 0.1.0
+# Image tag used when image.tag is empty. "edge" until releases exist.
+appVersion: edge
+kubeVersion: ">=1.27.0-0"
+home: https://github.com/UemitCebi/cocon
+sources:
+  - https://github.com/UemitCebi/cocon
+keywords: [workflow, automation, mcp, agents, postgres]
+annotations:
+  artifacthub.io/license: AGPL-3.0-only

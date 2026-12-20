@@ -5,6 +5,8 @@ summary: How to run and write tests, and what the CI expects to be green.
 related_code:
   - test/install
   - .github/workflows/install.yml
+  - test/helm
+  - .github/workflows/helm.yml
 ---
 
 # Testing guide
@@ -16,6 +18,7 @@ task test                 # all tests incl. integration (needs Docker), with -ra
 task test:unit            # unit tests only (-short)
 task test:chaos           # chaos tests: real processes killed/paused mid-run (needs Docker)
 task test:install         # install deploy/compose from scratch, deploy, run, restore, rotate the master key; prints timings (Docker, ports 80/443)
+task test:helm            # install deploy/helm/cocon on kind, deploy, run, upgrade, rotate; prints timings (Docker, kind, helm, kubectl)
 task test:golden:update   # regenerate golden workflow results, then review the diff
 task bench                # engine benchmarks; compare with docs/reference/benchmarks.md
 go test ./internal/store -run TestTenantIsolation -v   # a single test
@@ -35,7 +38,13 @@ Caddy publishes ports, validates, tests, deploys and runs
 `test/install/repo` with the CLI over HTTPS, then backs up, restores and
 checks the run survived, and finally rotates the master key with
 `rotate-master-key.sh` and checks a credential still opens. It writes the timings to the job summary; every
-install time cocon publishes comes from there. `.github/workflows/maat.yml`
+install time cocon publishes comes from there. `.github/workflows/helm.yml`
+lints the chart (`helm lint --strict`, `ct lint`, kubeconform for every
+`ci/*-values.yaml`) and runs `test/helm/helm-test.sh`: a fresh kind cluster,
+Postgres prepared with `deploy/postgres/roles.psql`, `helm install --wait`,
+`helm test`, bootstrap, `cocon deploy` and a run, `helm upgrade` (migration
+hook again, more workers) and a master key rotation through the chart's
+values. The script uses its own kubeconfig. `.github/workflows/maat.yml`
 runs `maat check`.
 
 ## Writing tests

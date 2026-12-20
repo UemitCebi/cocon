@@ -43,6 +43,10 @@ tasks:
     desc: Install deploy/compose from scratch, deploy and run a workflow, restore a backup, print timings (needs Docker, ports 80/443)
     cmds: [test/install/install-test.sh]
 
+  test:helm:
+    desc: Install deploy/helm/cocon on a fresh kind cluster, deploy and run a workflow, upgrade, rotate the master key (needs Docker, kind, helm, kubectl)
+    cmds: [test/helm/helm-test.sh]
+
   bench:
     desc: Engine benchmarks against Postgres in Docker (compare with docs/reference/benchmarks.md)
     cmds: [go test -run '^$' -bench . -benchtime 300x -count 3 ./internal/engine/runner/]

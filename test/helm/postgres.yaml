@@ -1,0 +1,46 @@
+# Throwaway Postgres for the Helm test (test/helm/helm-test.sh). The roles
+# come from deploy/postgres (ConfigMap pg-init), like a managed Postgres
+# where an admin runs roles.psql. Not for production: no persistence.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: postgres}
+  template:
+    metadata:
+      labels: {app: postgres}
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:18-alpine
+          env:
+            - {name: POSTGRES_DB, value: cocon}
+            - {name: POSTGRES_USER, value: postgres}
+            - {name: POSTGRES_PASSWORD, value: postgres}
+            - {name: COCON_OWNER_PASSWORD, value: cocon_owner}
+            - {name: COCON_APP_PASSWORD, value: cocon_app}
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "postgres", "-d", "cocon"]
+            periodSeconds: 2
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/postgresql}
+            - {name: init, mountPath: /docker-entrypoint-initdb.d/01-roles.sh, subPath: 01-roles.sh}
+            - {name: init, mountPath: /cocon/roles.psql, subPath: roles.psql}
+      volumes:
+        - {name: data, emptyDir: {}}
+        - {name: init, configMap: {name: pg-init}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+spec:
+  selector: {app: postgres}
+  ports:
+    - port: 5432
