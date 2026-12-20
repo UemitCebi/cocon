@@ -85,42 +85,70 @@ node.
 | Workflow state, pagination, deduplication; SMTP, IMAP, S3, SFTP, LLM nodes; OAuth2 client credentials | ✅ |
 | Agents act through cocon (`call_node`) with traces and approval policies | ✅ |
 | Production deployment: signed multi-arch image, Compose with TLS and backups, Helm chart, systemd; master key rotation; Grafana dashboard and alerts ([deployment](docs/guides/deployment.md), [operations](docs/guides/operations.md)) | ✅ |
-| Release binaries and `cocon login`, full UI, plugins | 🗺️ [roadmap](#roadmap) |
+| Client tooling: signed release binaries, Homebrew, `install.sh`, `cocon login`/`init`/`agent-token`, GitHub Action ([install](docs/guides/install-cli.md)) | ✅ |
+| Full UI, plugins | 🗺️ [roadmap](#roadmap) |
 
 ## Quick start
 
-You need Docker with Compose v2 and [Task](https://taskfile.dev)
-(`brew install go-task`).
+### 1. Run a server
 
-```bash
-git clone https://github.com/UemitCebi/cocon.git
-cd cocon
-task up                         # Postgres 18 + migrations + cocon on :8080
-curl localhost:8080/readyz
+Docker Compose v2 on a machine with a DNS name, or `localhost` to try it.
+The image is pulled, signed and multi-arch; nothing is built.
+
+```sh
+git clone --depth 1 https://github.com/UemitCebi/cocon.git && cd cocon/deploy/compose
+./init.sh localhost                  # or cocon.example.com; writes .env with generated secrets
+docker compose up -d --wait          # Caddy (TLS), api, workers, scheduler, Postgres, backups
+docker compose run --rm api admin bootstrap --tenant acme --email you@example.com
 ```
 
-`task` with no arguments lists every task. `task down` stops the stack and
-`task reset` deletes its data as well.
+Bootstrap asks for a password and prints the UI (`/ui/`), the MCP
+endpoint (`/mcp`) and the next commands. Kubernetes (Helm chart) and
+single VMs (systemd) are in the [operations guide](docs/guides/operations.md).
+With `localhost`, Caddy signs with its own CA; let the CLI trust it with
+`docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt . && export SSL_CERT_FILE=$PWD/root.crt`.
 
-For a faster edit loop, run cocon on the host and keep Postgres in Docker:
+### 2. Install the CLI and deploy a workflow
 
-```bash
-cp .env.example .env
-docker compose up -d postgres
-task migrate
-task run                        # cocon serve --role=all
+```sh
+brew install uemitcebi/tap/cocon     # or: curl -fsSL https://raw.githubusercontent.com/UemitCebi/cocon/main/install.sh | sh
+cocon login https://localhost
+cocon init my-automations && cd my-automations
+cocon test && cocon deploy           # the fixture runs on the server; deploy saves a draft
 ```
 
-Run a workflow file directly (an in-process worker executes it in a `local`
-tenant and prints every node's output):
+> Until the first release (v0.1.0) is tagged, `go build ./cmd/cocon` in
+> the clone gives you the same binary.
+
+Binaries for Linux, macOS and Windows (amd64, arm64) are checksummed and
+signed ([installing the CLI](docs/guides/install-cli.md)). In CI, use the
+[GitHub Action](docs/guides/github-action.md).
+
+### 3. Connect an agent
+
+```sh
+cocon agent-token create --capability author   # prints MCP configs for Claude Code, Cursor, VS Code, Windsurf, Codex
+```
+
+The agent gets exactly the scoped tools of its token; publishing stays
+with a person, and every call lands in the audit log
+([agents and MCP](docs/guides/agents-mcp.md)).
+
+### Developing cocon
+
+You need Go 1.27, Docker and [Task](https://taskfile.dev). `task up`
+starts Postgres, migrations and a locally built server on `:8080`;
+`task test` runs everything, `task` lists the rest
+([development guide](docs/guides/development.md)). Run a workflow file
+directly against the dev database:
 
 ```bash
 go run ./cmd/cocon run examples/vat.json -i '[{"net":100},{"net":50}]' -o text
 ```
 
 [`examples/github-sync`](examples/github-sync/README.md) is the reference
-incremental sync (GitHub issues → Postgres) with its fixture, as a repository
-the `cocon` CLI can validate, test and deploy.
+incremental sync (GitHub issues → Postgres) with its fixture, as a
+repository the CLI and the GitHub Action validate, test and deploy.
 
 ## Architecture
 
@@ -243,7 +271,7 @@ in the same change as the code. The
 | **3: Agent-ready** ✅ | Workflows as code (files, CLI, CI), test fixtures and dry runs, MCP server with capability-scoped tokens, audit log, approval policies |
 | **4: Glue work** ✅ | Workflow state and pagination for incremental syncs, deduplication, a review view; OAuth2 client credentials, SMTP, IMAP, S3, SFTP, LLM node (bring your own key) |
 | **5: Binary data & crystallization** (in progress) | Binary data in fixtures, Split Out and the Code node ✅; agents act through cocon with traces ✅; then workflows proposed from traces, promotion on evidence, regression flags |
-| **Launch readiness** (in progress) | Production deployment ✅ (signed image, Compose with TLS and backups, Helm, systemd, operations guide); next release binaries and `cocon login`, a reproducible agent demo ([plan](docs/reference/launch-readiness.md)) |
+| **Launch readiness** (in progress) | Production deployment ✅ (signed image, Compose with TLS and backups, Helm, systemd, operations guide); client tooling ✅ (signed binaries, Homebrew, `cocon login`, GitHub Action, MCP configs); next a reproducible agent demo ([plan](docs/reference/launch-readiness.md)) |
 | **5c: Review UI** | SvelteKit review and observability UI (diffs, executions, approvals, credentials, audit), then the OAuth2 authorization-code flow and Microsoft 365 |
 | **6: Teams & ecosystem** | Groups, SSO (OIDC), fork/reference, WASM plugins, the cocon Agent, NATS |
 
