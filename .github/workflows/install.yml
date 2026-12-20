@@ -4,7 +4,8 @@ name: install
 # from scratch on a clean runner as an operator would, deploys and runs a
 # workflow with the CLI as an engineer would, restores a backup, and writes
 # the timings to the job summary. Every install-time number cocon publishes
-# comes from this job.
+# comes from this job. The systemd job installs deploy/systemd on a Debian 12
+# machine (test/systemd/systemd-test.sh).
 on:
   pull_request:
   push:
@@ -27,3 +28,14 @@ jobs:
         run: docker build -q -t ghcr.io/uemitcebi/cocon:install-test --build-arg VERSION=install-test --build-arg COMMIT=$(git rev-parse --short HEAD) .
       - name: Install test
         run: test/install/install-test.sh ghcr.io/uemitcebi/cocon:install-test
+
+  systemd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: systemd test
+        run: test/systemd/systemd-test.sh

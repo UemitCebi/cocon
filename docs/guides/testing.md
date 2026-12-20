@@ -6,6 +6,7 @@ related_code:
   - test/install
   - .github/workflows/install.yml
   - test/helm
+  - test/systemd
   - .github/workflows/helm.yml
 ---
 
@@ -19,6 +20,7 @@ task test:unit            # unit tests only (-short)
 task test:chaos           # chaos tests: real processes killed/paused mid-run (needs Docker)
 task test:install         # install deploy/compose from scratch, deploy, run, restore, rotate the master key; prints timings (Docker, ports 80/443)
 task test:helm            # install deploy/helm/cocon on kind, deploy, run, upgrade, rotate; prints timings (Docker, kind, helm, kubectl)
+task test:systemd         # install deploy/systemd on Debian 12 (container with systemd), deploy, run, restart, rotate (Docker)
 task test:golden:update   # regenerate golden workflow results, then review the diff
 task bench                # engine benchmarks; compare with docs/reference/benchmarks.md
 go test ./internal/store -run TestTenantIsolation -v   # a single test
@@ -44,7 +46,12 @@ lints the chart (`helm lint --strict`, `ct lint`, kubeconform for every
 Postgres prepared with `deploy/postgres/roles.psql`, `helm install --wait`,
 `helm test`, bootstrap, `cocon deploy` and a run, `helm upgrade` (migration
 hook again, more workers) and a master key rotation through the chart's
-values. The script uses its own kubeconfig. `.github/workflows/maat.yml`
+values. The script uses its own kubeconfig. The `systemd` job in
+`install.yml` runs `test/systemd/systemd-test.sh`: the units from
+`deploy/systemd` on a Debian 12 container booting systemd, installed as the
+README says, then bootstrap, a run (with the code node under the unit's
+sandboxing), a restart that migrates again, a master key rotation, and the
+`systemd-analyze security` score in the summary. `.github/workflows/maat.yml`
 runs `maat check`.
 
 ## Writing tests

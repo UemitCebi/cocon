@@ -306,7 +306,7 @@ One PR each, in this order:
 5. ✅ **CI job "from scratch"** (`.github/workflows/install.yml`, `test/install/install-test.sh`): brings the bundle up on a clean runner (Caddy internal CA), bootstraps, deploys and runs a workflow over the API, restores a backup into a fresh database and checks the run is there, and records the elapsed time as a job summary. This is the source of every published install-time number.
 6. ✅ **`cocon admin rotate-master-key`** (finding 3; [ADR 0048](../decisions/0048-master-key-rotation.md)): re-wraps tenant keys while every process reads both keys, `deploy/compose/rotate-master-key.sh`, covered by the install test.
 7. ✅ **`deploy/helm/`** ([ADR 0049](../decisions/0049-helm-chart.md); kind test `test/helm/helm-test.sh`, CI job `helm`): api/worker/scheduler Deployments, HPA for workers, external Postgres, secrets, ingress, migration Job; `helm lint` and chart-testing on kind in CI.
-8. **systemd unit** for single-VM installs (optional, small).
+8. ✅ **systemd unit** for single-VM installs (`deploy/systemd`: sandboxed `cocon.service` + `cocon-migrate.service`; tested on Debian 12 by `test/systemd/systemd-test.sh`).
 9. **Operations guide:** rewrite `docs/guides/deployment.md` (install, bootstrap, TLS/proxy, key management and rotation, tested backup and restore, upgrades and migrations, scaling workers, monitoring with Grafana dashboards and Prometheus alerts shipped as JSON/YAML, hardening checklist, troubleshooting). Plus `SECURITY.md` (finding 4).
 
 **Exit:** the CI job is green and under 10 minutes; a person who has
