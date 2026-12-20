@@ -1,6 +1,10 @@
 ---
 title: 0047 Cross-tenant function owners use role policies instead of BYPASSRLS
 status: current
+related_code:
+  - deploy/postgres/roles.psql
+  - internal/store/migrations/00028_role_policies.sql
+  - internal/store/rolepolicies_test.go
 summary: The NOLOGIN roles that own cross-tenant SECURITY DEFINER functions (cocon_queue, cocon_auth) lose BYPASSRLS and instead get explicit permissive RLS policies on exactly the tables their functions touch, FORCE RLS stays on, so installing cocon needs CREATEROLE instead of a superuser and works on managed Postgres (RDS, Aurora, Cloud SQL, AlloyDB, Azure, Neon, Aiven); supersedes the BYPASSRLS parts of ADR 0014 and ADR 0019.
 ---
 
@@ -109,6 +113,32 @@ separation between the application and the cross-tenant functions.
 - Planning: queries in these functions now go through RLS with a constant
   `true` qualifier; the claim benchmark (`task bench`) must show no
   regression before this is merged.
+
+## Implementation notes (2026-12-20)
+
+Three details changed while implementing; the decision stands.
+
+- **Policies are bound to `current_user`, not `true`:** `USING (current_user
+  = 'cocon_queue')` (and `WITH CHECK` for updates). Migrations replace
+  functions the definer roles own, which needs `cocon_owner` to *inherit*
+  them (`SET` alone is not enough for "must be owner"), so point 4's
+  `WITH INHERIT FALSE` is not possible. With the `current_user` condition a
+  member that inherits the role gains nothing; the policy holds only inside
+  the role's own `SECURITY DEFINER` functions, where `current_user` is the
+  role. This also protects against an accidental membership of
+  `cocon_app`. `roles.psql` grants plain membership.
+- **No schema move:** point 5's `cocon` schema was not needed. The admin
+  grants `USAGE, CREATE ON SCHEMA public` to `cocon_owner`, `cocon_queue`
+  and `cocon_auth` instead of transferring ownership of `public`, which
+  works whenever the admin owns the database (true on the services above).
+- **Startup check:** `cocon serve` refuses to run when its own role is a
+  superuser or has `BYPASSRLS` (it never should be), besides warning about
+  legacy `BYPASSRLS` on the function owners.
+
+Every integration test now runs against a database set up by a
+`CREATEROLE`-only admin (`storetest`). `task bench` medians before and
+after on the same machine (node runs/s, claim throughput with 1/2/4/8
+workers): 652/911/1230/1533 before, 651/905/1223/1544 after, within noise.
 
 ## Alternatives considered
 

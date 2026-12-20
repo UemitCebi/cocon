@@ -4,6 +4,7 @@ status: current
 summary: How the project is built and released to its environments.
 related_code:
   - Dockerfile
+  - deploy/postgres
   - .github/workflows/image.yml
 ---
 
@@ -39,11 +40,27 @@ docker buildx build --platform linux/amd64,linux/arm64 -t cocon .
 
 ## Run order
 
-1. Postgres 18+ with the roles `cocon_owner`, `cocon_app`, `cocon_queue` and `cocon_auth` and `public` owned by `cocon_owner` (`deploy/postgres/init/01-roles.sql`, run once as a superuser; set real passwords). Databases initialized before `cocon_auth` existed need it once before migration 00005, as a superuser:
-   `CREATE ROLE cocon_auth NOLOGIN NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE; GRANT cocon_auth TO cocon_owner;` (the migration fails with this hint otherwise).
+1. Postgres 18+ and a database owned by an admin role with `CREATEROLE` (the admin user of RDS, Aurora, Cloud SQL, AlloyDB, Azure, Neon, Supabase, DigitalOcean, Aiven and similar services qualifies; a superuser works too). Create cocon's four roles once, as that admin, with real passwords:
+
+   ```bash
+   psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 \
+     -v owner_password="$COCON_OWNER_PASSWORD" -v app_password="$COCON_APP_PASSWORD" \
+     -f deploy/postgres/roles.psql
+   ```
+
+   No role needs `BYPASSRLS` ([ADR 0047](../decisions/0047-rls-role-policies.md)). Services that cannot create roles in SQL (Heroku Postgres, Fly Managed Postgres) are not supported. The Compose Postgres runs the same script on first start (`deploy/postgres/init/01-roles.sh`, passwords from `COCON_OWNER_PASSWORD` and `COCON_APP_PASSWORD`).
 2. `cocon migrate up` with `COCON_MIGRATION_DATABASE_URL` pointing at `cocon_owner`.
 3. `cocon serve --role=...` with `COCON_DATABASE_URL` pointing at `cocon_app`.
 4. Once per tenant: `cocon admin bootstrap --tenant <slug> --email <owner email>` prints a personal API token; set the owner's password with `PUT /v1/me/password` and create further users through `/v1/users`.
+
+`cocon serve` refuses to start when `COCON_DATABASE_URL` connects as a
+superuser or a role with `BYPASSRLS`, since that would switch off tenant
+isolation.
+
+**Installations created before ADR 0047** keep working: migration 00028
+adds the role policies, and `cocon serve` warns while `cocon_queue` or
+`cocon_auth` still have `BYPASSRLS`. Remove it once, as a superuser:
+`ALTER ROLE cocon_queue NOBYPASSRLS; ALTER ROLE cocon_auth NOBYPASSRLS;`.
 
 `compose.yaml` wires exactly this order for local use. Probes: `/healthz`
 (liveness), `/readyz` (readiness). Kubernetes/Helm comes later.

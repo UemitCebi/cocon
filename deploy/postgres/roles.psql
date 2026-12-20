@@ -1,0 +1,47 @@
+-- cocon database roles (ADR 0004, ADR 0014, ADR 0019, ADR 0047).
+--
+-- Run once per database, as a role that has CREATEROLE and owns the database
+-- (the admin user of a managed Postgres service such as RDS, Cloud SQL or
+-- Azure; a superuser works too). No superuser and no BYPASSRLS are needed:
+--
+--   psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 \
+--     -v owner_password="$COCON_OWNER_PASSWORD" \
+--     -v app_password="$COCON_APP_PASSWORD" \
+--     -f deploy/postgres/roles.psql
+--
+--   cocon_owner  owns the schema objects and runs migrations. Not a superuser,
+--                so FORCE ROW LEVEL SECURITY binds it like everyone else.
+--   cocon_app    the application. Subject to RLS.
+--   cocon_queue  NOLOGIN. Owns only the SECURITY DEFINER functions that work
+--                across tenants (claim, sweep, schedules, waits, retention).
+--   cocon_auth   NOLOGIN. Owns only the SECURITY DEFINER function that
+--                resolves an API token before a tenant context exists.
+--
+-- cocon_queue and cocon_auth do not bypass RLS: migrations give them
+-- permissive policies on exactly the tables and commands their functions use
+-- (ADR 0047), effective only while one of their functions runs.
+-- cocon_app must never become a member of either.
+
+\if :{?owner_password}
+\else
+DO $$ BEGIN RAISE EXCEPTION 'set the psql variable owner_password (-v owner_password=…)'; END $$;
+\endif
+\if :{?app_password}
+\else
+DO $$ BEGIN RAISE EXCEPTION 'set the psql variable app_password (-v app_password=…)'; END $$;
+\endif
+
+CREATE ROLE cocon_owner LOGIN PASSWORD :'owner_password';
+CREATE ROLE cocon_app   LOGIN PASSWORD :'app_password';
+CREATE ROLE cocon_queue NOLOGIN;
+CREATE ROLE cocon_auth  NOLOGIN;
+
+-- The owner creates and replaces the functions the definer roles own. Their
+-- policies require current_user to be the role itself, so membership gives
+-- the owner no cross-tenant access.
+GRANT cocon_queue, cocon_auth TO cocon_owner;
+
+-- Objects live in the schema public. The owner creates them there; the
+-- definer roles need CREATE to own functions in it.
+GRANT USAGE, CREATE ON SCHEMA public TO cocon_owner, cocon_queue, cocon_auth;
+GRANT USAGE ON SCHEMA public TO cocon_app;

@@ -11,13 +11,13 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-20: [ADR 0047](../decisions/0047-rls-role-policies.md) implemented: no cocon role needs `BYPASSRLS`; roles created by a `CREATEROLE` admin from `deploy/postgres/roles.psql` with passwords from the environment; `cocon serve` refuses a role that bypasses RLS. Unblocks managed Postgres for Helm and one-click templates.
 - 2026-12-20: Milestone 2, step 1: managed Postgres spike; today's `BYPASSRLS` roles fail on RDS, Aurora, Cloud SQL, AlloyDB, Aiven; proposed [ADR 0047](../decisions/0047-rls-role-policies.md).
 - 2026-12-20: Milestone 2, step 2: multi-arch (amd64, arm64) image with SBOM, provenance and keyless cosign signing; CI builds and smoke-tests it on every change, pushes only for a tag or a manual run ([ADR 0046](../decisions/0046-release-artifacts.md)).
 - 2026-12-20: Milestone 1: audit accepted with all five decisions (§7); D36 recorded in SPEC §14/§15; README status, feature table and roadmap brought up to date; [repository metadata](repo-metadata.md) drafted.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Implement [ADR 0047](../decisions/0047-rls-role-policies.md) (accepted 2026-12-20): role policies instead of `BYPASSRLS`.
 - Milestone 2, step 3: first-run UX (bootstrap with password and first project; role init script from the environment).
 
 ## Blocked on the maintainer

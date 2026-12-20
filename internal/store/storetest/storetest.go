@@ -1,6 +1,8 @@
 // Package storetest starts a real Postgres for integration tests, prepared
-// exactly like production: roles from deploy/postgres/init, migrations applied
-// as the non-superuser cocon_owner, application connected as cocon_app.
+// like a managed Postgres service in production (ADR 0047): an admin role
+// with CREATEROLE but no superuser or BYPASSRLS owns the database and creates
+// the roles with deploy/postgres/roles.psql, migrations are applied as the
+// non-superuser cocon_owner, and the application connects as cocon_app.
 package storetest
 
 import (
@@ -39,12 +41,17 @@ func SetupURL(t testing.TB, opts ...store.Option) (*store.Store, string) {
 	ctx := context.Background()
 
 	_, file, _, _ := runtime.Caller(0)
-	initScript := filepath.Join(filepath.Dir(file), "..", "..", "..", "deploy", "postgres", "init", "01-roles.sql")
+	dir := filepath.Dir(file)
 	ctr, err := postgres.Run(ctx, "postgres:18-alpine",
 		postgres.WithDatabase("cocon"),
 		postgres.WithUsername("cocon"),
 		postgres.WithPassword("cocon"),
-		postgres.WithInitScripts(initScript),
+		testcontainers.WithFiles(testcontainers.ContainerFile{
+			HostFilePath:      filepath.Join(dir, "..", "..", "..", "deploy", "postgres", "roles.psql"),
+			ContainerFilePath: "/cocon/roles.psql",
+			FileMode:          0o644,
+		}),
+		postgres.WithInitScripts(filepath.Join(dir, "testdata", "managed-admin.sh")),
 		postgres.BasicWaitStrategies(),
 	)
 	testcontainers.CleanupContainer(t, ctr)

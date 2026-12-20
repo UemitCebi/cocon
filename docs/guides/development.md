@@ -36,7 +36,7 @@ task migrate
 task run
 ```
 
-`task` without arguments lists all tasks. After changes to `deploy/postgres/init/` (e.g. new roles), recreate the local database with `task reset && task up`.
+`task` without arguments lists all tasks. After changes to `deploy/postgres/` (e.g. new roles), recreate the local database with `task reset && task up`.
 
 ## Everyday workflow
 
