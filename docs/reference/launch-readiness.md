@@ -319,6 +319,26 @@ never seen cocon follows the guide on a fresh VPS without asking.
 - ✅ GitHub Action (`validate`, `test`, `deploy`; [guide](../guides/github-action.md)) in this repository, used by `examples/github-sync` in CI.
 - ✅ `docs/guides/agents-mcp.md`: copy-paste configs for Claude Code, Cursor, VS Code, Windsurf, Codex and generic Streamable HTTP clients.
 
+**Exit check (2026-12-20).** *Would a senior engineer star it after 60
+seconds?* **Not yet, but the reasons left are packaging, not engineering.**
+What 60 seconds now shows: install without a toolchain (Homebrew,
+`install.sh`, archives for six platforms, checksummed and cosign-signed),
+four commands from install to a deployed, tested workflow, MCP configs
+for six client types printed by the CLI, a GitHub Action, and CI that
+proves every install path (Compose, Helm, systemd, `install.sh`, the
+Action). What still costs the star:
+1. **No release yet.** Until the maintainer pushes the first tag, the
+   Quick start's `brew install` and `install.sh` fail; the README carries a
+   one-line fallback. Fixed by the first tag ([releasing](../guides/releasing.md)).
+2. **Nothing to see in 10 seconds.** The README opens with prose and a long
+   feature table; the differentiator (agents act only within scoped,
+   approved, audited limits, and never see credentials) is not shown.
+   Milestone 4 (demo and GIF) and 5 (README rewrite) address it.
+3. **No comparison with sources** in the README yet (milestone 5).
+
+The engineer story itself now meets its target: 4 steps, no toolchain
+(once released), versus about 8 with Go before.
+
 ### Milestone 4: the 5-minute wow
 - `examples/agent-demo/`: the Compose bundle plus a seeded fake API, a scripted agent session over MCP (build, test, deploy a workflow), a person approving in `/ui/`, and a worker killed mid-run while the execution completes.
 - A VHS tape that records it reproducibly; the README hero GIF is generated from it, never hand-edited.

@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-20: Milestone 3 closed: README Quick start is now server (pulled image) → CLI (brew or `install.sh`) → `login`/`init`/`test`/`deploy` → agent token; nothing is built from source. Milestone question answered in [launch-readiness §5, milestone 3](../reference/launch-readiness.md#milestone-3-client-tooling): **not yet** for the 60-second star — the first tag is missing (the install commands 404 until then) and the README has no demo; milestones 4–5 and the first release close that.
 - 2026-12-20: Milestone 3, step 4: [agents guide](../guides/agents-mcp.md) section 2 rewritten: copy-paste MCP configurations for Claude Code (CLI and committed `.mcp.json`), Cursor, VS Code, Windsurf, Codex, generic Streamable HTTP clients and `mcp-remote` for stdio-only clients, token always from `COCON_AGENT_TOKEN` where the client can read the environment; a `curl` check of a token. Formats checked against each vendor's current docs on 2026-12-20.
 - 2026-12-20: Milestone 3, step 3: GitHub Action (`action.yml` at the root, logic in `action/run.sh`): installs a release with `install.sh` and runs validate, test, plan (output `changes`) or deploy, with the output in the job summary; CI workflow `github-action` runs `examples/github-sync` through it (`uses: ./`) against a throwaway server (`test/action/start-server.sh`); [guide](../guides/github-action.md).
 - 2026-12-20: Milestone 3, step 2: `cocon login <url>` / `logout` ([ADR 0051](../decisions/0051-cli-login.md): personal token named after the machine, session revoked at once, `cocon/config.json` mode 0600, env still wins, stored token only sent to its own server), `cocon init` (starter workflow + pinned fixture), `cocon agent-token create|list|revoke` printing MCP configs for Claude Code, Cursor, VS Code, Windsurf, Codex and generic clients; `admin bootstrap` now points at these commands instead of `curl`. Integration test covers login → init → test → deploy → agent token → MCP `initialize`.
@@ -31,11 +32,11 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Milestone 3 wrap-up: milestone question, README Quick start without building from source.
+- Nothing; milestone 4 (the 5-minute demo and GIF) is next.
 
 ## Blocked on the maintainer
 - First CLI release: create `UemitCebi/homebrew-tap`, set the `HOMEBREW_TAP_TOKEN` secret, push the first tag ([releasing](../guides/releasing.md)).
 
 ## Next
-- Milestone 3: GitHub Action, MCP config guide; then the milestone question and README Quick start without building from source.
+- Milestone 4: `examples/agent-demo/` (Compose bundle, seeded fake API, scripted agent session over MCP, approval in `/ui/`, a worker killed mid-run) and a VHS tape that generates the README GIF.
 - Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.
