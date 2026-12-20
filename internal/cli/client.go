@@ -17,7 +17,8 @@ import (
 )
 
 // apiClient talks to a cocon server's HTTP API. URL and token come from
-// COCON_URL and COCON_TOKEN (never from repository files).
+// --url, COCON_URL and COCON_TOKEN, then from the login stored by
+// `cocon login` (never from repository files).
 type apiClient struct {
 	base  string
 	token string
@@ -29,11 +30,29 @@ func newAPIClient(base string) (*apiClient, error) {
 		base = os.Getenv("COCON_URL")
 	}
 	token := os.Getenv("COCON_TOKEN")
+	if base == "" || token == "" {
+		stored, path, err := loadClientConfig()
+		if err != nil {
+			return nil, err
+		}
+		if stored != nil {
+			if base == "" {
+				base = stored.URL
+			}
+			// The stored token belongs to the stored server only.
+			if token == "" && sameServer(base, stored.URL) {
+				token = stored.Token
+			}
+			if token == "" {
+				return nil, fmt.Errorf("no token for %s: the login in %s is for %s; run cocon login %s or set COCON_TOKEN", base, path, stored.URL, base)
+			}
+		}
+	}
 	if base == "" {
-		return nil, errors.New("no server: set COCON_URL or --url")
+		return nil, errors.New("no server: run cocon login <url>, or set COCON_URL (or --url) and COCON_TOKEN")
 	}
 	if token == "" {
-		return nil, errors.New("no token: set COCON_TOKEN (a personal API token)")
+		return nil, errors.New("no token: run cocon login <url>, or set COCON_TOKEN (a personal API token)")
 	}
 	u, err := url.Parse(base)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {

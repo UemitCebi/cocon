@@ -44,7 +44,15 @@ The server resolves these to IDs when it deploys. `cocon pull` turns IDs back in
 
 ## Commands
 
-Install the CLI first ([installing the CLI](install-cli.md)). The remote commands read the server from `COCON_URL` (or `--url`) and a personal API token from `COCON_TOKEN`. Use `-o json` for machine-readable output.
+Install the CLI first ([installing the CLI](install-cli.md)), then log in and start a repository:
+
+```sh
+cocon login https://cocon.example.com     # asks for tenant, email, password; stores a personal token
+cocon init my-automations && cd my-automations
+cocon validate && cocon test && cocon deploy
+```
+
+`cocon login` stores a personal API token named after your machine in the user config directory (`cocon/config.json`, mode 0600; [ADR 0051](../decisions/0051-cli-login.md)); `cocon logout` revokes it. `--url`/`COCON_URL` and `COCON_TOKEN` take precedence, which is what CI uses; the stored token is only sent to the server it belongs to. `cocon init` writes `cocon.json` (project `default`, the one `admin bootstrap` creates; change it with `--project`), a starter workflow and a fixture that pins its HTTP request. Use `-o json` for machine-readable output.
 
 | Command | What it does |
 |---|---|
