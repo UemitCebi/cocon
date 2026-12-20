@@ -94,7 +94,7 @@ jobs:
             type=gha,scope=image-arm64
 
       - if: steps.mode.outputs.push == 'true'
-        uses: sigstore/cosign-installer@v4
+        uses: sigstore/cosign-installer@v4.1.4
 
       - if: steps.mode.outputs.push == 'true'
         name: Sign the image (keyless)
