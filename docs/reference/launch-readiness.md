@@ -249,7 +249,8 @@ These came up in the audit and are not in the original plan, or change it.
    *Added to milestone 2.* Done 2026-12-20 ([ADR 0048](../decisions/0048-master-key-rotation.md)).
 4. **SECURITY.md before the operations guide.** An operator guide
    without a way to report vulnerabilities is not credible, and it costs
-   minutes. *Pulled forward from milestone 9 into milestone 2.*
+   minutes. *Pulled forward from milestone 9 into milestone 2.* Done
+   2026-12-20 (GitHub private vulnerability reporting).
 5. **The roadmap order changes.** SPEC D35 puts crystallization (5b) and
    the SvelteKit UI (5c) next; this plan puts deployment, client tooling,
    the demo and the README first. That is a product decision, recorded as
@@ -307,7 +308,7 @@ One PR each, in this order:
 6. ✅ **`cocon admin rotate-master-key`** (finding 3; [ADR 0048](../decisions/0048-master-key-rotation.md)): re-wraps tenant keys while every process reads both keys, `deploy/compose/rotate-master-key.sh`, covered by the install test.
 7. ✅ **`deploy/helm/`** ([ADR 0049](../decisions/0049-helm-chart.md); kind test `test/helm/helm-test.sh`, CI job `helm`): api/worker/scheduler Deployments, HPA for workers, external Postgres, secrets, ingress, migration Job; `helm lint` and chart-testing on kind in CI.
 8. ✅ **systemd unit** for single-VM installs (`deploy/systemd`: sandboxed `cocon.service` + `cocon-migrate.service`; tested on Debian 12 by `test/systemd/systemd-test.sh`).
-9. **Operations guide:** rewrite `docs/guides/deployment.md` (install, bootstrap, TLS/proxy, key management and rotation, tested backup and restore, upgrades and migrations, scaling workers, monitoring with Grafana dashboards and Prometheus alerts shipped as JSON/YAML, hardening checklist, troubleshooting). Plus `SECURITY.md` (finding 4).
+9. ✅ **Operations guide** (`docs/guides/operations.md`, troubleshooting guide, `deploy/monitoring` dashboard and alerts with promtool tests, chart `metrics.prometheusRule`, `SECURITY.md`): rewrite `docs/guides/deployment.md` (install, bootstrap, TLS/proxy, key management and rotation, tested backup and restore, upgrades and migrations, scaling workers, monitoring with Grafana dashboards and Prometheus alerts shipped as JSON/YAML, hardening checklist, troubleshooting). Plus `SECURITY.md` (finding 4).
 
 **Exit:** the CI job is green and under 10 minutes; a person who has
 never seen cocon follows the guide on a fresh VPS without asking.

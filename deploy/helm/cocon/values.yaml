@@ -130,6 +130,11 @@ metrics:
     enabled: false
     interval: 30s
     labels: {}
+  # Prometheus Operator PrometheusRule with cocon's alerts
+  # (deploy/monitoring/cocon-rules.yaml). Dashboard: deploy/monitoring/grafana.
+  prometheusRule:
+    enabled: false
+    labels: {}
 
 serviceAccount:
   create: true

@@ -1,0 +1,14 @@
+{{- if .Values.metrics.prometheusRule.enabled }}
+# The alerts of deploy/monitoring/cocon-rules.yaml (copied to files/; CI checks they match).
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ include "cocon.fullname" . }}
+  labels:
+    {{- include "cocon.labels" . | nindent 4 }}
+    {{- with .Values.metrics.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- .Files.Get "files/cocon-rules.yaml" | fromYaml | toYaml | nindent 2 }}
+{{- end }}

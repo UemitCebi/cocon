@@ -7,6 +7,7 @@ related_code:
   - .github/workflows/install.yml
   - test/helm
   - test/systemd
+  - test/monitoring
   - .github/workflows/helm.yml
 ---
 
@@ -21,6 +22,7 @@ task test:chaos           # chaos tests: real processes killed/paused mid-run (n
 task test:install         # install deploy/compose from scratch, deploy, run, restore, rotate the master key; prints timings (Docker, ports 80/443)
 task test:helm            # install deploy/helm/cocon on kind, deploy, run, upgrade, rotate; prints timings (Docker, kind, helm, kubectl)
 task test:systemd         # install deploy/systemd on Debian 12 (container with systemd), deploy, run, restart, rotate (Docker)
+task test:monitoring      # promtool rule tests, dashboard queries parse, Grafana loads the dashboard (Docker, jq)
 task test:golden:update   # regenerate golden workflow results, then review the diff
 task bench                # engine benchmarks; compare with docs/reference/benchmarks.md
 go test ./internal/store -run TestTenantIsolation -v   # a single test
@@ -51,7 +53,14 @@ values. The script uses its own kubeconfig. The `systemd` job in
 `deploy/systemd` on a Debian 12 container booting systemd, installed as the
 README says, then bootstrap, a run (with the code node under the unit's
 sandboxing), a restart that migrates again, a master key rotation, and the
-`systemd-analyze security` score in the summary. `.github/workflows/maat.yml`
+`systemd-analyze security` score in the summary.
+`.github/workflows/monitoring.yml` runs `test/monitoring/check.sh`:
+`promtool check rules` and the rule unit tests in
+`test/monitoring/cocon-rules.test.yaml` (add a case with every new alert),
+every PromQL query of the Grafana dashboard parsed by promtool, the
+dashboard loaded into a throwaway Grafana, and the Helm chart's copy of the
+rules compared with `deploy/monitoring/cocon-rules.yaml`.
+`.github/workflows/maat.yml`
 runs `maat check`.
 
 ## Writing tests

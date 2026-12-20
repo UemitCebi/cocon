@@ -51,6 +51,10 @@ tasks:
     desc: Install deploy/systemd on a Debian 12 machine (container with systemd), deploy and run a workflow, rotate the master key (needs Docker, port 18081)
     cmds: [test/systemd/systemd-test.sh]
 
+  test:monitoring:
+    desc: Check the Prometheus rules (promtool tests), the Grafana dashboard's queries, that Grafana loads it, and the chart's rules copy (needs Docker, jq)
+    cmds: [test/monitoring/check.sh]
+
   bench:
     desc: Engine benchmarks against Postgres in Docker (compare with docs/reference/benchmarks.md)
     cmds: [go test -run '^$' -bench . -benchtime 300x -count 3 ./internal/engine/runner/]

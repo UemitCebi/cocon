@@ -1,0 +1,23 @@
+name: monitoring
+
+# Monitoring files (deploy/monitoring): promtool checks and unit-tests the
+# alert rules, every dashboard query must parse, Grafana must load the
+# dashboard, and the Helm chart's copy of the rules must match
+# (test/monitoring/check.sh).
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  monitoring:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check rules and dashboard
+        run: test/monitoring/check.sh

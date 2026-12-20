@@ -34,6 +34,7 @@ helm install cocon deploy/helm/cocon -n cocon \
 | `ingress.*` | off | Ingress for the API. |
 | `networkPolicy.enabled` | false | Ingress limits: API port open, metrics only from the monitoring namespace. |
 | `metrics.serviceMonitor.enabled` | false | Prometheus Operator ServiceMonitor. |
+| `metrics.prometheusRule.enabled` | false | PrometheusRule with cocon's alerts ([`deploy/monitoring`](../../monitoring/cocon-rules.yaml)); dashboard in `deploy/monitoring/grafana`. |
 | `extraEnv` | [] | Any [environment variable](../../../docs/reference/environment.md). |
 
 Every value is documented in [`values.yaml`](values.yaml). Tested on kind in

@@ -16,7 +16,11 @@ related_code:
 There is no hosted environment yet. The deployable artifact is the container
 image built from the root `Dockerfile`: a static binary on distroless,
 non-root (uid 65532), for `linux/amd64` and `linux/arm64`
-([ADR 0046](../decisions/0046-release-artifacts.md)).
+([ADR 0046](../decisions/0046-release-artifacts.md)). Three tested ways to
+run it: [Docker Compose](#single-server-docker-compose) on one server,
+[Helm](#kubernetes-helm) on Kubernetes, [systemd](#single-vm-systemd) on a
+VM. Which one fits, and how to run it day to day: the
+[operations guide](operations.md).
 
 ## Single server (Docker Compose)
 
@@ -120,7 +124,8 @@ kubectl -n cocon exec -it deploy/cocon-api -- \
 - **Hardening:** pods run as uid 65532, read-only, without capabilities or
   a service account token; `networkPolicy.enabled` limits ingress to the
   API port and metrics to the monitoring namespace;
-  `metrics.serviceMonitor.enabled` for the Prometheus Operator. Pin
+  `metrics.serviceMonitor.enabled` and `metrics.prometheusRule.enabled`
+  (cocon's alerts) for the Prometheus Operator. Pin
   `image.digest` and verify it with cosign ([Image](#image)).
 - **Master key rotation:** with `existingSecret`, add the new key as
   `master-key` and the old one as `master-key-previous`, `kubectl rollout
@@ -215,23 +220,12 @@ adds the role policies, and `cocon serve` warns while `cocon_queue` or
 `cocon_auth` still have `BYPASSRLS`. Remove it once, as a superuser:
 `ALTER ROLE cocon_queue NOBYPASSRLS; ALTER ROLE cocon_auth NOBYPASSRLS;`.
 
-`compose.yaml` wires exactly this order for local use. Probes: `/healthz`
-(liveness), `/readyz` (readiness). Kubernetes/Helm comes later.
+The root `compose.yaml` wires exactly this order for local development;
+the bundles in `deploy/` do the same for production. Probes: `/healthz`
+(liveness), `/readyz` (readiness) on the API port; `/healthz` on the
+metrics port for workers and schedulers.
 
-## Monitoring
+## Operating it
 
-Every `cocon serve` process serves Prometheus metrics at `GET /metrics` on
-`COCON_METRICS_ADDR` (default `127.0.0.1:9464`; Compose publishes it on
-`127.0.0.1:9464`). The endpoint is unauthenticated and its queue gauges name
-tenant IDs: keep it on an internal network. Useful signals
-([metrics module](../architecture/modules/metrics.md)):
-
-- `cocon_queue_oldest_ready_age_seconds` rising: workers cannot keep up (or a tenant hits its cap).
-- `cocon_lease_expiries_total`: workers crashed or were killed mid-run.
-- `rate(cocon_node_run_duration_seconds_count{outcome="failed"}[5m])` by `node_type`: failing integrations.
-- `cocon_queue_stats_up == 0`: the queue statistics query fails.
-
-Traces: set `OTEL_EXPORTER_OTLP_ENDPOINT` to an OTLP/HTTP collector (port
-4318). One execution is one trace (API request → `execution.start` → a span
-per node attempt), even when its nodes run on different workers; access and
-worker logs carry the `trace_id`.
+Hardening checklist, TLS, keys, backups, upgrades, scaling, the Grafana
+dashboard and Prometheus alerts: [operations guide](operations.md).
