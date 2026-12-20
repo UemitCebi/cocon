@@ -1,0 +1,57 @@
+name: release
+
+# CLI release (ADR 0050): runs only for a tag v* that the maintainer creates
+# and pushes. GoReleaser builds the binaries (linux, macOS, Windows × amd64,
+# arm64), archives, checksums and SBOMs, signs checksums.txt with cosign
+# (keyless, GitHub OIDC), creates the GitHub release and pushes the Homebrew
+# cask to UemitCebi/homebrew-tap (not for pre-releases). The server image for
+# the same tag is built by image.yml.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the GitHub release and upload its files
+      id-token: write   # cosign keyless signing
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the changelog needs the history and tags
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: go test -short ./...   # unit tests on the tagged commit
+      - uses: sigstore/cosign-installer@v4.1.4
+      - uses: anchore/sbom-action/download-syft@v0.24.4
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      - name: Verify the signature like a user would
+        run: |
+          cosign verify-blob --bundle dist/checksums.txt.sigstore.json \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            dist/checksums.txt
+      - name: Summary
+        run: |
+          {
+            echo "### Release ${GITHUB_REF_NAME}"
+            echo '```'
+            cat dist/checksums.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

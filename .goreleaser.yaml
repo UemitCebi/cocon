@@ -1,0 +1,114 @@
+# CLI release artifacts (ADR 0050): binaries for linux, macOS and Windows on
+# amd64 and arm64, archives with checksums and SBOMs, a keyless cosign
+# signature over the checksum file, and a Homebrew cask in
+# UemitCebi/homebrew-tap. Runs in .github/workflows/release.yml for a
+# maintainer-created tag v*; CI and `task release:snapshot` build the same
+# artifacts as a snapshot and publish nothing.
+version: 2
+
+project_name: cocon
+
+before:
+  hooks:
+    - go mod download
+
+builds:
+  - id: cocon
+    main: ./cmd/cocon
+    binary: cocon
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X cocon.xebi.io/internal/version.Version=v{{ .Version }}
+      - -X cocon.xebi.io/internal/version.Commit={{ .ShortCommit }}
+    # Reproducible: file times come from the commit, not the build machine.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: cocon
+    ids: [cocon]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+sboms:
+  - artifacts: archive   # one SPDX SBOM per archive (needs syft)
+
+# Keyless (GitHub OIDC, Sigstore transparency log): no key exists to leak.
+# Signing the checksum file covers every archive listed in it.
+signs:
+  - cmd: cosign
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - --bundle=${signature}
+      - ${artifact}
+      - --yes
+    artifacts: checksum
+    output: true
+
+homebrew_casks:
+  - name: cocon
+    ids: [cocon]
+    binaries: [cocon]
+    repository:
+      owner: UemitCebi
+      name: homebrew-tap
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    directory: Casks
+    homepage: https://github.com/UemitCebi/cocon
+    description: Self-hosted workflow automation server and CLI for engineers and their AI agents
+    license: AGPL-3.0-only
+    commit_author:
+      name: cocon release bot
+      email: cocon-release@users.noreply.github.com
+    commit_msg_template: "cocon {{ .Tag }}"
+    # Pre-releases (v0.2.0-rc.1) are not pushed to the tap.
+    skip_upload: auto
+    # The binaries are signed with cosign, not notarized by Apple: without
+    # this, Gatekeeper blocks the first start on macOS.
+    hooks:
+      post:
+        install: |
+          if OS.mac?
+            system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/cocon"]
+          end
+
+release:
+  github:
+    owner: UemitCebi
+    name: cocon
+  prerelease: auto
+  # A re-run of the workflow (e.g. after fixing the tap token) replaces the
+  # files with identical rebuilds instead of failing.
+  replace_existing_artifacts: true
+  extra_files:
+    - glob: ./install.sh
+  footer: |
+    **Install:** `brew install uemitcebi/tap/cocon`, or `curl -fsSL https://raw.githubusercontent.com/UemitCebi/cocon/main/install.sh | sh`.
+    Server image: `ghcr.io/uemitcebi/cocon:{{ .Version }}`.
+    Verify the checksums: see [Verifying a release](https://github.com/UemitCebi/cocon/blob/main/docs/guides/install-cli.md#verifying-a-release).
+
+changelog:
+  use: github
+  sort: asc
+  filters:
+    exclude:
+      - "^Merge branch"
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot"

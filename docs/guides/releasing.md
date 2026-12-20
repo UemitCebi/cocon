@@ -1,0 +1,73 @@
+---
+title: Releasing
+status: current
+summary: Maintainer procedure for a release — one-time setup (Homebrew tap repository, tap token secret), checking a snapshot locally, creating the tag that triggers the CLI release and the image push, and what to check afterwards.
+related_code:
+  - .goreleaser.yaml
+  - .github/workflows/release.yml
+  - .github/workflows/image.yml
+---
+
+# Releasing
+
+A release is one git tag `vX.Y.Z` (or `vX.Y.Z-rc.N` for a pre-release),
+created by the maintainer. The tag triggers two workflows:
+
+- `release.yml` (CLI, [ADR 0050](../decisions/0050-cli-release.md)):
+  binaries, archives, checksums, SBOMs, cosign signature, the GitHub
+  release, the Homebrew cask.
+- `image.yml` (server, [ADR 0046](../decisions/0046-release-artifacts.md)):
+  `ghcr.io/uemitcebi/cocon:X.Y.Z` and `:X.Y`, signed.
+
+Nothing else publishes: pull requests and `main` build both as
+snapshots only.
+
+## One-time setup
+
+1. **Tap repository:** create the public repository
+   `UemitCebi/homebrew-tap` with a README (it must not be empty; the
+   release commits `Casks/cocon.rb` into it).
+2. **Tap token:** create a fine-grained personal access token with
+   *Repository access: only UemitCebi/homebrew-tap* and *Contents: read
+   and write* (nothing else). Store it in this repository as the Actions
+   secret `HOMEBREW_TAP_TOKEN`:
+
+   ```sh
+   gh secret set HOMEBREW_TAP_TOKEN --repo UemitCebi/cocon
+   ```
+
+   Set an expiry reminder; an expired token fails only the cask step.
+3. Nothing else: the GitHub release uses the workflow's `GITHUB_TOKEN`,
+   signing is keyless (OIDC).
+
+## Before a tag
+
+```sh
+task release:snapshot   # all six archives, checksums and the cask in dist/
+task test:release       # install.sh installs from dist/, a wrong checksum is refused
+```
+
+CI's `release-snapshot` job runs the same on every change, with SBOMs.
+Check that `main` is green and that the changelog (pull request titles
+since the last tag) reads well.
+
+## Create the release
+
+```sh
+git switch main && git pull
+git tag -a v0.1.0 -m "cocon v0.1.0"
+git push origin v0.1.0
+```
+
+Pre-releases (`v0.1.0-rc.1`) are marked as such on GitHub and are not
+pushed to the tap.
+
+## Afterwards
+
+- `release` and `image` workflows green; the release job verifies its
+  own signature with the command users run.
+- `brew install uemitcebi/tap/cocon && cocon version` on a Mac.
+- `curl -fsSL https://raw.githubusercontent.com/UemitCebi/cocon/main/install.sh | sh` on Linux.
+- If the cask step failed (token), fix the secret and re-run the
+  workflow: it rebuilds the same archives (reproducible builds) and
+  replaces the release files.

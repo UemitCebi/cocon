@@ -19,6 +19,26 @@ jobs:
         working-directory: pkg/sdk
       - run: go build ./cmd/cocon
 
+  release-snapshot:
+    # The CLI release (ADR 0050) built as a snapshot on every change: all
+    # platforms, archives, checksums, SBOMs and the Homebrew cask, published
+    # nowhere; then install.sh installs from it.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: anchore/sbom-action/download-syft@v0.24.4
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          distribution: goreleaser
+          version: "~> v2"
+          args: release --snapshot --clean --skip=sign,publish
+      - run: test/release/install-test.sh
+
   chaos:
     runs-on: ubuntu-latest
     steps:

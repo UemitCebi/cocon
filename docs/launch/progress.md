@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-20: Milestone 3, step 1: CLI release ([ADR 0050](../decisions/0050-cli-release.md)): `.goreleaser.yaml` (linux/macOS/Windows × amd64/arm64, checksums, SBOMs, cosign keyless signature of `checksums.txt`, Homebrew cask for `UemitCebi/homebrew-tap`), `install.sh` (checksum always, signature when cosign is present), `release.yml` (tag `v*` only), CI job `release-snapshot` (full snapshot + `test/release/install-test.sh`), guides [installing the CLI](../guides/install-cli.md) and [releasing](../guides/releasing.md). Local snapshot: 53 s for all six archives. Maintainer approved the `SECURITY.md` response times (7 / 30 / 90 days).
 - 2026-12-20: Milestone 2 closed: README status "experimental" → "pre-1.0", deployment in the feature table and roadmap, SECURITY.md linked. CI numbers on main: Compose install 27 s to a bootstrapped server (79 s with restore and key rotation), Helm on kind 16 s to a tested install (36 s total), systemd 1 s to ready (6 s total).
 - 2026-12-20: Milestone 2, step 9: [operations guide](../guides/operations.md) (install comparison, hardening checklist, TLS, keys, backup/restore, upgrades, scaling, monitoring with a runbook per alert), troubleshooting guide, `deploy/monitoring` (Grafana dashboard, 9 Prometheus alerts with promtool unit tests; chart `metrics.prometheusRule`), CI job `monitoring`, `SECURITY.md` (private vulnerability reporting was already enabled). **Milestone 2 complete.**
 - 2026-12-20: Milestone 2, step 8: `deploy/systemd` (sandboxed `cocon.service` as user `cocon`, `cocon-migrate.service` before every start; `systemd-analyze security` 1.2), CI job `systemd` (Debian 12 container booting systemd: install as the README says, run with the code node, restart, master key rotation).
@@ -27,11 +28,11 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Nothing; milestone 3 is next.
+- Milestone 3, step 2: `cocon login`, `cocon init`, `cocon agent-token create`.
 
 ## Blocked on the maintainer
-- Confirm the response times promised in `SECURITY.md` (acknowledge within 7 days, assessment within 30, 90-day disclosure) or change them.
+- First CLI release: create `UemitCebi/homebrew-tap`, set the `HOMEBREW_TAP_TOKEN` secret, push the first tag ([releasing](../guides/releasing.md)).
 
 ## Next
-- Milestone 3: client tooling (GoReleaser, Homebrew tap, `cocon login`, GitHub Action, MCP snippets).
+- Milestone 3: GitHub Action, MCP config guide; then the milestone question and README Quick start without building from source.
 - Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.
