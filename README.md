@@ -17,17 +17,19 @@ as its only stateful dependency. Every node run is checkpointed, so if a
 worker dies partway through, another worker picks up from the last completed
 node.
 
-> **Status: experimental, early work in progress.** `cocon` is a working name.
-> This is a solo project. Slices 1 to 4 are complete: the durable engine,
-> triggers, waits and approvals, workflows as code with test fixtures, agent
-> tokens, an MCP server, an audit log, approval policies, a review view at
-> `/ui/`, and connectors for HTTP (with pagination and OAuth2 client
-> credentials), Postgres, SMTP, IMAP, S3, SFTP, Slack and LLMs (bring your own
-> key). Slice 5 has started: binary data in fixtures and the Code node, and
-> agents acting through cocon with traces (the first step of
-> crystallization). Next is making cocon easy to deploy as a team server
-> ([plan](docs/reference/launch-readiness.md)).
-> Nothing here is ready for production yet, and APIs and formats will change.
+> **Status: pre-1.0.** `cocon` is a working name. This is a solo project.
+> Slices 1 to 4 are complete: the durable engine, triggers, waits and
+> approvals, workflows as code with test fixtures, agent tokens, an MCP
+> server, an audit log, approval policies, a review view at `/ui/`, and
+> connectors for HTTP (with pagination and OAuth2 client credentials),
+> Postgres, SMTP, IMAP, S3, SFTP, Slack and LLMs (bring your own key). It
+> deploys as a team server: a signed multi-arch image, Docker Compose with
+> TLS and backups, a Helm chart, systemd units, each installed from scratch
+> in CI ([deployment](docs/guides/deployment.md),
+> [operations](docs/guides/operations.md)). Slice 5 has started: binary data
+> in fixtures and the Code node, and agents acting through cocon with traces
+> (the first step of crystallization). APIs and file formats may still
+> change before 1.0; pin versions and read the release notes.
 
 ---
 
@@ -82,7 +84,8 @@ node.
 | Review view at `/ui/`: approvals with diffs, workflows, executions, audit | ✅ |
 | Workflow state, pagination, deduplication; SMTP, IMAP, S3, SFTP, LLM nodes; OAuth2 client credentials | ✅ |
 | Agents act through cocon (`call_node`) with traces and approval policies | ✅ |
-| Production deployment bundle, release binaries, full UI, plugins | 🗺️ [roadmap](#roadmap) |
+| Production deployment: signed multi-arch image, Compose with TLS and backups, Helm chart, systemd; master key rotation; Grafana dashboard and alerts ([deployment](docs/guides/deployment.md), [operations](docs/guides/operations.md)) | ✅ |
+| Release binaries and `cocon login`, full UI, plugins | 🗺️ [roadmap](#roadmap) |
 
 ## Quick start
 
@@ -210,7 +213,7 @@ with the source and checked in CI with [Ma'at](docs/meta/maintenance.md).
 - [Engine design](docs/ENGINE.md): persistence, graph semantics, worker runtime, durability
 - [Architecture overview](docs/architecture/overview.md) and module pages
 - [Architecture Decision Records](docs/decisions/README.md): the record of why things are built this way
-- [Development](docs/guides/development.md) · [Testing](docs/guides/testing.md) · [Configuration](docs/reference/configuration.md) · [Environment](docs/reference/environment.md)
+- [Deployment](docs/guides/deployment.md) · [Operations](docs/guides/operations.md) · [Development](docs/guides/development.md) · [Testing](docs/guides/testing.md) · [Configuration](docs/reference/configuration.md) · [Environment](docs/reference/environment.md)
 
 AI coding agents should start from [`AGENTS.md`](AGENTS.md) and [`docs/llms.txt`](docs/llms.txt).
 
@@ -240,15 +243,18 @@ in the same change as the code. The
 | **3: Agent-ready** ✅ | Workflows as code (files, CLI, CI), test fixtures and dry runs, MCP server with capability-scoped tokens, audit log, approval policies |
 | **4: Glue work** ✅ | Workflow state and pagination for incremental syncs, deduplication, a review view; OAuth2 client credentials, SMTP, IMAP, S3, SFTP, LLM node (bring your own key) |
 | **5: Binary data & crystallization** (in progress) | Binary data in fixtures, Split Out and the Code node ✅; agents act through cocon with traces ✅; then workflows proposed from traces, promotion on evidence, regression flags |
-| **Launch readiness** (next) | Production deployment (signed image, Compose with TLS and backups, Helm, operations guide), release binaries and `cocon login`, a reproducible agent demo ([plan](docs/reference/launch-readiness.md)) |
+| **Launch readiness** (in progress) | Production deployment ✅ (signed image, Compose with TLS and backups, Helm, systemd, operations guide); next release binaries and `cocon login`, a reproducible agent demo ([plan](docs/reference/launch-readiness.md)) |
 | **5c: Review UI** | SvelteKit review and observability UI (diffs, executions, approvals, credentials, audit), then the OAuth2 authorization-code flow and Microsoft 365 |
 | **6: Teams & ecosystem** | Groups, SSO (OIDC), fork/reference, WASM plugins, the cocon Agent, NATS |
 
 ## Contributing
 
-This is currently a solo, experimental project, and the design moves quickly.
+This is currently a solo, pre-1.0 project, and the design moves quickly.
 Issues with feedback, questions and ideas are very welcome. Before you open a
 larger pull request, please open an issue first so we can discuss it.
+
+Found a security issue? Please report it privately as described in
+[SECURITY.md](SECURITY.md), not in a public issue.
 
 ## License
 
