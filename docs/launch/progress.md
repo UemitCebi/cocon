@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-20: Milestone 2, step 2: multi-arch (amd64, arm64) image with SBOM, provenance and keyless cosign signing; CI builds and smoke-tests it on every change, pushes only for a tag or a manual run ([ADR 0046](../decisions/0046-release-artifacts.md)).
 - 2026-12-20: Milestone 1: audit accepted with all five decisions (§7); D36 recorded in SPEC §14/§15; README status, feature table and roadmap brought up to date; [repository metadata](repo-metadata.md) drafted.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
@@ -18,8 +19,8 @@ what happened against it. Newest first within each section.
 - Milestone 2, step 1: spike on managed Postgres and `BYPASSRLS` roles.
 
 ## Blocked on the maintainer
+- First push of the image to `ghcr.io/uemitcebi/cocon`: run the `image` workflow manually with `push` enabled (or push a `v*` tag). Afterwards set the package visibility to public in the package settings.
 - Apply the [repository metadata](repo-metadata.md) (description, topics; optionally Discussions and private vulnerability reporting).
 
 ## Next
-- Milestone 2, step 2: multi-arch signed image pipeline (builds in CI, pushes nowhere until the first push is approved).
 - Milestone 2, step 3: first-run UX (`cocon admin bootstrap` with password and first project; role init script from the environment).

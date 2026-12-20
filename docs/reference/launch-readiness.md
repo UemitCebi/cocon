@@ -293,7 +293,7 @@ Ordered by impact over effort, respecting dependencies. Effort: S (one PR,
 ### Milestone 2: server deployment
 One PR each, in this order:
 1. **Spike: managed Postgres roles** (finding 2), result as a short note in this document.
-2. **Image pipeline:** multi-arch (amd64, arm64) build with buildx on the existing distroless static non-root image, SBOM (Syft or BuildKit attestation), cosign keyless signing, provenance; CI builds on every PR, pushes nowhere until you approve the first push.
+2. ✅ **Image pipeline** ([ADR 0046](../decisions/0046-release-artifacts.md)): multi-arch (amd64, arm64) build with buildx on the existing distroless static non-root image, SBOM (Syft or BuildKit attestation), cosign keyless signing, provenance; CI builds on every PR, pushes nowhere until you approve the first push.
 3. **First-run UX:** `cocon admin bootstrap` sets the password (prompt or `--password-stdin`), creates a first project, prints UI and MCP URLs; idempotent role/DB init script that reads passwords from the environment.
 4. **`deploy/compose/`:** Caddy with automatic TLS, Postgres 18 with a persistent volume, separate `api`, `worker` and `scheduler` services, health checks, env-file secrets, a backup service (scheduled `pg_dump` with retention), `.env.example` with every key explained, `init.sh` that generates secrets; only 80/443 published, metrics on the internal network.
 5. **CI job "from scratch":** brings the bundle up on a clean runner (Caddy internal CA), bootstraps, deploys and runs a workflow over the API, restores a backup into a fresh database and checks the run is there, and records the elapsed time as a job summary. This is the source of every published install-time number.
