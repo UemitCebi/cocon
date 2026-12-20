@@ -19,12 +19,12 @@ for _ in $(seq 60); do curl -fs "$url/healthz" >/dev/null 2>&1 && break; sleep 1
   "${compose[@]}" exec -T postgres createdb -U cocon erp
 "${compose[@]}" exec -T postgres psql -q -U cocon -d erp < "$dir/schema.sql"
 
-# Tenant, owner token and password (for /ui/).
-out=$("${compose[@]}" exec -T cocon cocon admin bootstrap --tenant demo4d --name "Demo 4d" --email owner@demo4d.example)
-owner=$(printf '%s\n' "$out" | tail -1)
+# Tenant, owner (with password, for /ui/), project Finance and an owner token.
+out=$(printf '%s\n' "$password" | "${compose[@]}" exec -T cocon cocon admin bootstrap --tenant demo4d --name "Demo 4d" \
+  --email owner@demo4d.example --project Finance --password-stdin)
+owner=$(printf '%s\n' "$out" | grep -E '^cct_')
+pid=$(printf '%s\n' "$out" | sed -nE 's/^Project +Finance \(([^)]+)\)$/\1/p')
 api() { curl -fsS -H "Authorization: Bearer $owner" -H 'Content-Type: application/json' "$@"; }
-api -X PUT "$url/v1/me/password" -d "{\"currentPassword\":\"\",\"newPassword\":\"$password\"}" >/dev/null
-pid=$(api -X POST "$url/v1/projects" -d '{"name":"Finance"}' | sed -E 's/.*"id":"([^"]+)".*/\1/')
 # Publishing needs a person's approval, so the agent can ask for it (request_publish).
 api -X PUT "$url/v1/projects/$pid/approval-policies/publish" -d '{}' >/dev/null
 

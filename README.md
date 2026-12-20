@@ -139,7 +139,7 @@ A single binary runs every role, chosen at start:
 cocon serve --role=api|worker|scheduler|all
 cocon migrate up|down|status
 cocon run workflow.json [-i input.json] [-o json|text]
-cocon admin bootstrap --tenant <slug> --email <email>
+cocon admin bootstrap --tenant <slug> --email <email> [--project <name>] [--password-stdin]
 cocon version
 ```
 

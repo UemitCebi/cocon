@@ -265,38 +265,89 @@ func (s *Service) issue(ctx context.Context, tenantID, userID uuid.UUID, kind To
 
 // --- bootstrap ---------------------------------------------------------------
 
-// Bootstrap creates a tenant with its owner (without password) and returns a
-// personal token valid for ttl. It fails if the tenant exists.
+// BootstrapInput describes a new tenant and its owner (cocon admin bootstrap).
+type BootstrapInput struct {
+	Slug, Name, Email string
+	// Password, if set, becomes the owner's password (else the owner logs in
+	// only after setting one with the printed token).
+	Password string
+	// Project, if set, names a first project with the owner as its admin.
+	Project string
+	// TokenTTL is the lifetime of the printed personal API token.
+	TokenTTL time.Duration
+}
+
+// BootstrapResult is what BootstrapWith created.
+type BootstrapResult struct {
+	TenantID, UserID uuid.UUID
+	ProjectID        uuid.UUID // uuid.Nil without BootstrapInput.Project
+	Token            string
+}
+
+// Bootstrap creates a tenant and its owner without a password and returns a
+// personal API token valid for ttl.
 func (s *Service) Bootstrap(ctx context.Context, slug, name, email string, ttl time.Duration) (tenantID, userID uuid.UUID, secret string, err error) {
-	email, err = NormalizeEmail(email)
+	r, err := s.BootstrapWith(ctx, BootstrapInput{Slug: slug, Name: name, Email: email, TokenTTL: ttl})
+	return r.TenantID, r.UserID, r.Token, err
+}
+
+// BootstrapWith creates a tenant, its owner (optionally with a password) and
+// optionally a first project, and returns a personal API token. Inputs are
+// validated before anything is created; it fails if the tenant exists.
+func (s *Service) BootstrapWith(ctx context.Context, in BootstrapInput) (BootstrapResult, error) {
+	var r BootstrapResult
+	email, err := NormalizeEmail(in.Email)
 	if err != nil {
-		return uuid.Nil, uuid.Nil, "", err
+		return r, err
+	}
+	var hash pgtype.Text
+	if in.Password != "" {
+		if err := ValidatePassword(in.Password); err != nil {
+			return r, invalid("%s", err.Error())
+		}
+		h, err := s.hash(ctx, in.Password)
+		if err != nil {
+			return r, err
+		}
+		hash = pgtype.Text{String: h, Valid: true}
+	}
+	project := strings.TrimSpace(in.Project)
+	if in.Project != "" && (project == "" || len(project) > 100) {
+		return r, invalid("project name is required (at most 100 characters)")
 	}
 	err = s.store.Admin(ctx, func(q *sqlcgen.Queries) error {
-		if _, err := q.GetTenantBySlug(ctx, slug); err == nil {
-			return fmt.Errorf("tenant %q %w", slug, ErrConflict)
+		if _, err := q.GetTenantBySlug(ctx, in.Slug); err == nil {
+			return fmt.Errorf("tenant %q %w", in.Slug, ErrConflict)
 		} else if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		t, err := q.CreateTenant(ctx, sqlcgen.CreateTenantParams{ID: uuid.Must(uuid.NewV7()), Slug: slug, Name: name})
-		tenantID = t.ID
+		t, err := q.CreateTenant(ctx, sqlcgen.CreateTenantParams{ID: uuid.Must(uuid.NewV7()), Slug: in.Slug, Name: in.Name})
+		r.TenantID = t.ID
 		return err
 	})
 	if err != nil {
-		return uuid.Nil, uuid.Nil, "", mapErr(err)
+		return BootstrapResult{}, mapErr(err)
 	}
-	err = s.store.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
-		u, err := q.CreateUser(ctx, sqlcgen.CreateUserParams{ID: uuid.Must(uuid.NewV7()), TenantID: tenantID, Email: email,
-			TenantRole: string(TenantOwner)})
-		userID = u.ID
+	err = s.store.InTenant(ctx, r.TenantID, func(q *sqlcgen.Queries) error {
+		u, err := q.CreateUser(ctx, sqlcgen.CreateUserParams{ID: uuid.Must(uuid.NewV7()), TenantID: r.TenantID, Email: email,
+			PasswordHash: hash, TenantRole: string(TenantOwner)})
+		r.UserID = u.ID
 		return err
 	})
 	if err != nil {
-		return uuid.Nil, uuid.Nil, "", mapErr(err)
+		return BootstrapResult{}, mapErr(err)
 	}
-	expires := time.Now().Add(ttl)
-	secret, _, err = s.issue(ctx, tenantID, userID, KindPersonal, "bootstrap", &expires)
-	return tenantID, userID, secret, err
+	if project != "" {
+		owner := Principal{TenantID: r.TenantID, UserID: r.UserID, TokenKind: KindPersonal, TenantRole: TenantOwner}
+		pr, err := s.CreateProject(ctx, owner, project)
+		if err != nil {
+			return BootstrapResult{}, err
+		}
+		r.ProjectID = pr.ID
+	}
+	expires := time.Now().Add(in.TokenTTL)
+	r.Token, _, err = s.issue(ctx, r.TenantID, r.UserID, KindPersonal, "bootstrap", &expires)
+	return r, err
 }
 
 // --- the caller --------------------------------------------------------------

@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+
 	"cocon.xebi.io/internal/api"
 	"cocon.xebi.io/internal/auth"
 	"cocon.xebi.io/internal/credential"
@@ -312,4 +314,39 @@ func (c client) raw(method, path, token string) string {
 	defer func() { _ = res.Body.Close() }()
 	b, _ := io.ReadAll(res.Body)
 	return string(b)
+}
+
+// TestBootstrapWith covers the first-run path of cocon admin bootstrap: owner
+// password and a first project in one step, and nothing created when the
+// input is invalid.
+func TestBootstrapWith(t *testing.T) {
+	st := storetest.Setup(t)
+	c, svc := newServer(t, st)
+	ctx := context.Background()
+
+	if _, err := svc.BootstrapWith(ctx, auth.BootstrapInput{Slug: "weak", Name: "Weak", Email: "o@weak.example",
+		Password: "short", Project: "default", TokenTTL: time.Hour}); err == nil {
+		t.Fatal("weak password accepted")
+	}
+	// The failed attempt created nothing: the slug is still free.
+	r, err := svc.BootstrapWith(ctx, auth.BootstrapInput{Slug: "weak", Name: "Weak", Email: "o@weak.example",
+		Password: "owner-password-1", Project: "  Platform  ", TokenTTL: time.Hour})
+	if err != nil {
+		t.Fatalf("bootstrap after a rejected attempt: %v", err)
+	}
+	if r.ProjectID == uuid.Nil || r.Token == "" {
+		t.Fatalf("result %+v", r)
+	}
+
+	session := str(c.want(c.do("POST", "/v1/auth/login", "", map[string]any{
+		"tenant": "weak", "email": "o@weak.example", "password": "owner-password-1"}), 200, "login with the bootstrap password"), "token")
+	projects := c.want(c.do("GET", "/v1/projects", session, nil), 200, "projects")
+	items, _ := projects.body["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("projects %v", projects.body)
+	}
+	p := items[0].(map[string]any)
+	if p["id"] != r.ProjectID.String() || p["name"] != "Platform" || p["role"] != "admin" {
+		t.Fatalf("project %v, want Platform with the owner as admin", p)
+	}
 }

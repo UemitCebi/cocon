@@ -51,7 +51,7 @@ docker buildx build --platform linux/amd64,linux/arm64 -t cocon .
    No role needs `BYPASSRLS` ([ADR 0047](../decisions/0047-rls-role-policies.md)). Services that cannot create roles in SQL (Heroku Postgres, Fly Managed Postgres) are not supported. The Compose Postgres runs the same script on first start (`deploy/postgres/init/01-roles.sh`, passwords from `COCON_OWNER_PASSWORD` and `COCON_APP_PASSWORD`).
 2. `cocon migrate up` with `COCON_MIGRATION_DATABASE_URL` pointing at `cocon_owner`.
 3. `cocon serve --role=...` with `COCON_DATABASE_URL` pointing at `cocon_app`.
-4. Once per tenant: `cocon admin bootstrap --tenant <slug> --email <owner email>` prints a personal API token; set the owner's password with `PUT /v1/me/password` and create further users through `/v1/users`.
+4. Once per tenant: `cocon admin bootstrap --tenant <slug> --email <owner email>` asks for the owner's password (or reads it with `--password-stdin`), creates a first project (`--project`, default `default`), and prints the URLs of the UI and the MCP endpoint and a personal API token. With Compose: `docker compose run --rm cocon admin bootstrap …`. Create further users through `/v1/users`.
 
 `cocon serve` refuses to start when `COCON_DATABASE_URL` connects as a
 superuser or a role with `BYPASSRLS`, since that would switch off tenant
