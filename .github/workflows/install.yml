@@ -1,0 +1,29 @@
+name: install
+
+# The install test (test/install/install-test.sh): installs deploy/compose
+# from scratch on a clean runner as an operator would, deploys and runs a
+# workflow with the CLI as an engineer would, restores a backup, and writes
+# the timings to the job summary. Every install-time number cocon publishes
+# comes from this job.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build the image from this commit
+        run: docker build -q -t ghcr.io/uemitcebi/cocon:install-test --build-arg VERSION=install-test --build-arg COMMIT=$(git rev-parse --short HEAD) .
+      - name: Install test
+        run: test/install/install-test.sh ghcr.io/uemitcebi/cocon:install-test

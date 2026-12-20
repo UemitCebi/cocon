@@ -1,0 +1,10 @@
+{
+  "input": [{"net": 100}, {"net": 50}],
+  "expect": {
+    "status": "succeeded",
+    "nodes": {"label": {"main": {"items": [
+      {"net": 100, "gross": 119, "label": "big"},
+      {"net": 50, "gross": 59.5, "label": "small"}
+    ]}}}
+  }
+}
