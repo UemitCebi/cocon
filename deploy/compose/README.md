@@ -30,6 +30,7 @@ local CA (`curl -k`, or trust it with `docker compose exec caddy caddy trust`).
 | `Caddyfile` | TLS and security headers in front of the API. |
 | `backup.sh` | Runs in the `backup` service: database dump and binary data every 24 h into `backups/`, kept 14 days. |
 | `restore.sh` | Restores a backup into this setup. |
+| `rotate-master-key.sh` | Rotates the credential master key without downtime; keeps the old key as `secrets/master_key.<time>.old` for older backups. |
 
 **Back up `.env` and `secrets/` separately from the server.** Without the
 master key, stored credentials cannot be decrypted, even from a good

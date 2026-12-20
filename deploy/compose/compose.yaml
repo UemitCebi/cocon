@@ -17,7 +17,7 @@ x-cocon: &cocon
   tmpfs: [/tmp]
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
-  secrets: [master_key]
+  secrets: [master_key, master_key_previous]
   volumes:
     - blobs:/data/blobs
   networks: [backend]
@@ -28,6 +28,8 @@ x-cocon: &cocon
 x-cocon-env: &cocon-env
   COCON_DATABASE_URL: postgres://cocon_app:${COCON_APP_PASSWORD:?run ./init.sh first}@postgres:5432/cocon?sslmode=disable
   COCON_MASTER_KEY_FILE: /run/secrets/master_key
+  # Empty except while rotate-master-key.sh runs (ADR 0048).
+  COCON_MASTER_KEY_PREVIOUS_FILE: /run/secrets/master_key_previous
   COCON_PUBLIC_URL: https://${COCON_DOMAIN:?run ./init.sh first}
   COCON_BLOB_DIR: /data/blobs
   COCON_METRICS_ADDR: 0.0.0.0:9464          # backend network only, never published
@@ -160,6 +162,8 @@ services:
 secrets:
   master_key:
     file: ./secrets/master_key
+  master_key_previous:
+    file: ./secrets/master_key_previous
 
 volumes:
   pgdata:

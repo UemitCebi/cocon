@@ -40,3 +40,11 @@ WHERE c.id = $1 AND w.id = $2;
 
 -- name: GetCredentialMeta :one
 SELECT id, tenant_id, project_id, name, type, created_at, updated_at FROM credentials WHERE id = $1;
+
+-- name: GetTenantKeyForUpdate :one
+-- Master key rotation: locks the key so a concurrent rotation waits.
+SELECT * FROM tenant_keys WHERE tenant_id = $1 FOR UPDATE;
+
+-- name: RewrapTenantKey :execrows
+-- Master key rotation: the tenant key itself (and so every credential) is unchanged.
+UPDATE tenant_keys SET wrapped_key = $2, master_key_id = $3 WHERE id = $1;

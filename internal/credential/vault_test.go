@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -165,6 +166,83 @@ func TestVault(t *testing.T) {
 			if _, err := v.ForWorkflow(ctx, tenantC, wfC, ids[i]); err != nil {
 				t.Errorf("resolve %d: %v", i, err)
 			}
+		}
+	})
+}
+
+func TestRotateMasterKey(t *testing.T) {
+	ctx := context.Background()
+	st := storetest.Setup(t)
+	reg := registry.New().RegisterCredentialTypes(httpnode.CredentialTypes()...)
+	oldKey, newKey := masterKey(t, 1), masterKey(t, 2)
+	before := credential.NewVault(st, oldKey, reg)
+
+	type cred struct{ tenant, wf, id uuid.UUID }
+	create := func(v *credential.Vault, slug string) cred {
+		t.Helper()
+		tenant := storetest.Tenant(t, st, slug)
+		proj := storetest.Project(t, st, tenant, "p")
+		m, err := v.Create(ctx, tenant, proj, "token", "httpBearer", map[string]any{"token": "secret-" + slug})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cred{tenant, workflow(t, st, tenant, proj), m.ID}
+	}
+	readable := func(v *credential.Vault, c cred) error {
+		_, err := v.ForWorkflow(ctx, c.tenant, c.wf, c.id)
+		return err
+	}
+	a, b := create(before, "rot-a"), create(before, "rot-b")
+	storetest.Tenant(t, st, "rot-empty") // no credentials, so no tenant key
+
+	if err := readable(credential.NewVault(st, newKey, reg), a); !errors.Is(err, credential.ErrWrongMasterKey) {
+		t.Fatalf("new key alone before rotation: %v", err)
+	}
+
+	// During the switch: the new key is current, the old one previous.
+	during := credential.NewVault(st, newKey, reg).WithPreviousMasterKey(oldKey)
+	for _, c := range []cred{a, b} {
+		if err := readable(during, c); err != nil {
+			t.Fatalf("during the switch: %v", err)
+		}
+	}
+	c := create(during, "rot-c") // a new tenant key gets the new master key
+
+	res, err := during.RotateMasterKey(ctx)
+	if err != nil || res != (credential.RotationResult{Rewrapped: 2, Current: 1, Tenants: 4}) {
+		t.Fatalf("rotate: %+v %v", res, err)
+	}
+	res, err = during.RotateMasterKey(ctx)
+	if err != nil || res != (credential.RotationResult{Rewrapped: 0, Current: 3, Tenants: 4}) {
+		t.Fatalf("second rotate is a no-op: %+v %v", res, err)
+	}
+
+	after := credential.NewVault(st, newKey, reg)
+	for _, x := range []cred{a, b, c} {
+		res, err := after.ForWorkflow(ctx, x.tenant, x.wf, x.id)
+		if err != nil || !strings.HasPrefix(res.Credential.String("token"), "secret-rot-") {
+			t.Fatalf("after rotation: %v %v", res.Credential, err)
+		}
+		if err := readable(before, x); !errors.Is(err, credential.ErrWrongMasterKey) {
+			t.Errorf("old key still opens a rotated tenant key: %v", err)
+		}
+	}
+
+	t.Run("a key wrapped by an unknown master key is reported, the rest rotated", func(t *testing.T) {
+		stranger := create(credential.NewVault(st, masterKey(t, 3), reg), "rot-stranger")
+		next := credential.NewVault(st, masterKey(t, 4), reg).WithPreviousMasterKey(newKey)
+		res, err := next.RotateMasterKey(ctx)
+		if !errors.Is(err, credential.ErrWrongMasterKey) || !strings.Contains(err.Error(), stranger.tenant.String()) {
+			t.Fatalf("error %v", err)
+		}
+		if res.Rewrapped != 3 {
+			t.Errorf("rewrapped %d, want 3", res.Rewrapped)
+		}
+	})
+
+	t.Run("no master key", func(t *testing.T) {
+		if _, err := credential.NewVault(st, nil, reg).RotateMasterKey(ctx); !errors.Is(err, credential.ErrNoMasterKey) {
+			t.Errorf("got %v", err)
 		}
 	})
 }

@@ -122,6 +122,24 @@ func (q *Queries) GetTenantKey(ctx context.Context, tenantID uuid.UUID) (TenantK
 	return i, err
 }
 
+const getTenantKeyForUpdate = `-- name: GetTenantKeyForUpdate :one
+SELECT id, tenant_id, wrapped_key, master_key_id, created_at FROM tenant_keys WHERE tenant_id = $1 FOR UPDATE
+`
+
+// Master key rotation: locks the key so a concurrent rotation waits.
+func (q *Queries) GetTenantKeyForUpdate(ctx context.Context, tenantID uuid.UUID) (TenantKey, error) {
+	row := q.db.QueryRow(ctx, getTenantKeyForUpdate, tenantID)
+	var i TenantKey
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.WrappedKey,
+		&i.MasterKeyID,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const insertCredential = `-- name: InsertCredential :one
 INSERT INTO credentials (id, tenant_id, project_id, name, type, tenant_key_id, ciphertext, wrapped_key)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -261,6 +279,25 @@ type RenameCredentialParams struct {
 
 func (q *Queries) RenameCredential(ctx context.Context, arg RenameCredentialParams) (int64, error) {
 	result, err := q.db.Exec(ctx, renameCredential, arg.ID, arg.Name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const rewrapTenantKey = `-- name: RewrapTenantKey :execrows
+UPDATE tenant_keys SET wrapped_key = $2, master_key_id = $3 WHERE id = $1
+`
+
+type RewrapTenantKeyParams struct {
+	ID          uuid.UUID `json:"id"`
+	WrappedKey  []byte    `json:"wrapped_key"`
+	MasterKeyID string    `json:"master_key_id"`
+}
+
+// Master key rotation: the tenant key itself (and so every credential) is unchanged.
+func (q *Queries) RewrapTenantKey(ctx context.Context, arg RewrapTenantKeyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, rewrapTenantKey, arg.ID, arg.WrappedKey, arg.MasterKeyID)
 	if err != nil {
 		return 0, err
 	}
