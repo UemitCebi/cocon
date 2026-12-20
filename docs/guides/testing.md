@@ -23,6 +23,8 @@ task test:install         # install deploy/compose from scratch, deploy, run, re
 task test:helm            # install deploy/helm/cocon on kind, deploy, run, upgrade, rotate; prints timings (Docker, kind, helm, kubectl)
 task test:systemd         # install deploy/systemd on Debian 12 (container with systemd), deploy, run, restart, rotate (Docker)
 task test:monitoring      # promtool rule tests, dashboard queries parse, Grafana loads the dashboard (Docker, jq)
+task release:snapshot     # build the CLI release into dist/ (all platforms, checksums, cask; goreleaser)
+task test:release         # install.sh installs from dist/ and refuses a wrong checksum
 task test:golden:update   # regenerate golden workflow results, then review the diff
 task bench                # engine benchmarks; compare with docs/reference/benchmarks.md
 go test ./internal/store -run TestTenantIsolation -v   # a single test
@@ -32,7 +34,7 @@ go test ./internal/store -run TestTenantIsolation -v   # a single test
 ## What CI enforces
 
 `.github/workflows/ci.yml` on every PR: `go vet`, `go test -race` (incl.
-integration tests), `go build`, the chaos tests (separate job), golangci-lint, `sqlc diff` (generated code is
+integration tests), `go build`, the CLI release as a snapshot with an `install.sh` test (job `release-snapshot`, [ADR 0050](../decisions/0050-cli-release.md)), the chaos tests (separate job), golangci-lint, `sqlc diff` (generated code is
 current). `.github/workflows/image.yml` builds and smoke-tests the image for
 amd64 and arm64. `.github/workflows/install.yml` runs the install test
 (`test/install/install-test.sh`): on a clean runner it installs

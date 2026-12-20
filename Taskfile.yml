@@ -51,6 +51,14 @@ tasks:
     desc: Install deploy/systemd on a Debian 12 machine (container with systemd), deploy and run a workflow, rotate the master key (needs Docker, port 18081)
     cmds: [test/systemd/systemd-test.sh]
 
+  release:snapshot:
+    desc: Build the CLI release as a snapshot into dist/ (all platforms, archives, checksums, cask; nothing signed or published; needs goreleaser)
+    cmds: [goreleaser release --snapshot --clean --skip=sign,sbom,publish]
+
+  test:release:
+    desc: Install the snapshot in dist/ with install.sh and check that a wrong checksum is refused (run release:snapshot first)
+    cmds: [test/release/install-test.sh]
+
   test:monitoring:
     desc: Check the Prometheus rules (promtool tests), the Grafana dashboard's queries, that Grafana loads it, and the chart's rules copy (needs Docker, jq)
     cmds: [test/monitoring/check.sh]

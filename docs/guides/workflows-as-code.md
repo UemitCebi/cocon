@@ -44,7 +44,7 @@ The server resolves these to IDs when it deploys. `cocon pull` turns IDs back in
 
 ## Commands
 
-The remote commands read the server from `COCON_URL` (or `--url`) and a personal API token from `COCON_TOKEN`. Use `-o json` for machine-readable output.
+Install the CLI first ([installing the CLI](install-cli.md)). The remote commands read the server from `COCON_URL` (or `--url`) and a personal API token from `COCON_TOKEN`. Use `-o json` for machine-readable output.
 
 | Command | What it does |
 |---|---|
