@@ -120,6 +120,7 @@ humans can use the map below.
 - [Connecting an agent (MCP)](guides/agents-mcp.md) — How to give a coding agent (Claude Code, Cursor, any MCP client) scoped access to a cocon project — issue an agent token with the right capabilities, connect it to the /mcp endpoint, and what the agent can and cannot do.
 - [Deployment guide](guides/deployment.md) — How the project is built and released to its environments.
 - [Development guide](guides/development.md) — How to set up, run, and contribute to the project locally.
+- [GitHub Action](guides/github-action.md) — How to validate, test, plan and deploy a repository of cocon workflows from GitHub Actions with the action in this repository — inputs, outputs, a copy-paste pull request and main workflow, and how it is tested in CI.
 - [Installing the CLI](guides/install-cli.md) — How engineers and CI get the cocon binary — Homebrew, install.sh, release archives (incl. Windows), go install — and how to verify a release's checksums and cosign signature.
 - [Operations guide](guides/operations.md) — Running cocon in production — choosing an install, hardening checklist, TLS, keys, backup and restore, upgrades, scaling, monitoring (dashboard, alerts with runbooks), troubleshooting.
 - [Releasing](guides/releasing.md) — Maintainer procedure for a release — one-time setup (Homebrew tap repository, tap token secret), checking a snapshot locally, creating the tag that triggers the CLI release and the image push, and what to check afterwards.

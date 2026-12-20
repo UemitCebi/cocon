@@ -36,7 +36,7 @@ go test ./internal/store -run TestTenantIsolation -v   # a single test
 `.github/workflows/ci.yml` on every PR: `go vet`, `go test -race` (incl.
 integration tests), `go build`, the CLI release as a snapshot with an `install.sh` test (job `release-snapshot`, [ADR 0050](../decisions/0050-cli-release.md)), the chaos tests (separate job), golangci-lint, `sqlc diff` (generated code is
 current). `.github/workflows/image.yml` builds and smoke-tests the image for
-amd64 and arm64. `.github/workflows/install.yml` runs the install test
+amd64 and arm64. `.github/workflows/github-action.yml` runs the [GitHub Action](github-action.md) (`uses: ./`) on `examples/github-sync` against a throwaway server (`test/action/start-server.sh`). `.github/workflows/install.yml` runs the install test
 (`test/install/install-test.sh`): on a clean runner it installs
 `deploy/compose` as an operator would (`init.sh`, `docker compose up`,
 `admin bootstrap`), checks HTTPS, login, the MCP endpoint and that only

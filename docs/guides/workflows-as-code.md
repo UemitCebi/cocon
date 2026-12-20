@@ -134,6 +134,8 @@ cocon deploy . --publish -m "$GIT_SHA"       # on main
 
 Deploys are idempotent. Redeploying the same files changes nothing, because versions are content-addressed.
 
+On GitHub, the [cocon GitHub Action](github-action.md) does the same in four steps without installing anything by hand.
+
 ## Gotchas
 
 - Edits made on the server to a deployed workflow's draft are overwritten by the next deploy of its key. `plan` shows such workflows as `update`.

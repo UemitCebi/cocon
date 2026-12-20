@@ -1,0 +1,87 @@
+name: github-action
+
+# Tests the GitHub Action in action.yml the way users run it (uses: ./):
+# examples/github-sync is validated offline, tested and deployed against a
+# throwaway server, and a second plan must report no changes. The binary is
+# built from this commit (cocon-binary); installing a release is covered by
+# install.sh's own test (ci.yml, release-snapshot).
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  github-sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Start a cocon server
+        run: test/action/start-server.sh "$RUNNER_TEMP/cocon" >> "$GITHUB_ENV"
+
+      - name: Validate
+        uses: ./
+        with:
+          command: validate
+          working-directory: examples/github-sync
+          cocon-binary: ${{ env.COCON_BIN }}
+
+      - name: Test
+        uses: ./
+        with:
+          command: test
+          working-directory: examples/github-sync
+          url: ${{ env.COCON_URL }}
+          token: ${{ env.COCON_TOKEN }}
+          cocon-binary: ${{ env.COCON_BIN }}
+
+      - name: Plan
+        id: plan
+        uses: ./
+        with:
+          command: plan
+          working-directory: examples/github-sync
+          url: ${{ env.COCON_URL }}
+          token: ${{ env.COCON_TOKEN }}
+          publish: "true"
+          cocon-binary: ${{ env.COCON_BIN }}
+
+      - name: Deploy
+        if: steps.plan.outputs.changes == 'true'
+        uses: ./
+        with:
+          command: deploy
+          working-directory: examples/github-sync
+          url: ${{ env.COCON_URL }}
+          token: ${{ env.COCON_TOKEN }}
+          publish: "true"
+          cocon-binary: ${{ env.COCON_BIN }}
+
+      - name: Plan again
+        id: replan
+        uses: ./
+        with:
+          command: plan
+          working-directory: examples/github-sync
+          url: ${{ env.COCON_URL }}
+          token: ${{ env.COCON_TOKEN }}
+          publish: "true"
+          cocon-binary: ${{ env.COCON_BIN }}
+
+      - name: Check the outputs
+        env:
+          FIRST: ${{ steps.plan.outputs.changes }}
+          SECOND: ${{ steps.replan.outputs.changes }}
+        run: |
+          [ "$FIRST" = true ] || { echo "::error::the first plan should have changes"; exit 1; }
+          [ "$SECOND" = false ] || { echo "::error::the plan after deploy should have no changes"; exit 1; }
+
+      - name: Server log
+        if: failure()
+        run: cat "$RUNNER_TEMP/cocon/serve.log"
