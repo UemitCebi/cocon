@@ -18,15 +18,15 @@ worker dies partway through, another worker picks up from the last completed
 node.
 
 > **Status: experimental, early work in progress.** `cocon` is a working name.
-> This is a solo project. **Slice 1 (engine MVP) is complete**: a workflow
-> with HTTP, branching, Code and Postgres nodes can be created, published and
-> run through the HTTP API, durably and per tenant. **Slice 2 (production
-> use) is complete**: webhooks, schedules, durable waits and approvals, error
-> workflows, sub-workflows, retention, binary data, utility nodes and
-> declarative nodes (Slack). **Slice 3 (agent-ready) is complete**: workflows as code,
-> test fixtures, agent tokens, an MCP server, an audit log and approval
-> policies; a coding agent builds, tests and operates workflows within the
-> scopes an engineer sets. Slice 4 (glue work) has reached its MVP: an agent built an incremental GitHub → Postgres sync with workflow state and HTTP pagination, a person approved it in the review view at `/ui/`, and it runs on its schedule. Connectors (OAuth2, SMTP, S3, LLM, SFTP, IMAP) come next.
+> This is a solo project. Slices 1 to 4 are complete: the durable engine,
+> triggers, waits and approvals, workflows as code with test fixtures, agent
+> tokens, an MCP server, an audit log, approval policies, a review view at
+> `/ui/`, and connectors for HTTP (with pagination and OAuth2 client
+> credentials), Postgres, SMTP, IMAP, S3, SFTP, Slack and LLMs (bring your own
+> key). Slice 5 has started: binary data in fixtures and the Code node, and
+> agents acting through cocon with traces (the first step of
+> crystallization). Next is making cocon easy to deploy as a team server
+> ([plan](docs/reference/launch-readiness.md)).
 > Nothing here is ready for production yet, and APIs and formats will change.
 
 ---
@@ -79,7 +79,10 @@ node.
 | Agent tokens (invoke, diagnose, author) and an MCP server for agents ([guide](docs/guides/agents-mcp.md)) | ✅ |
 | Audit log of agent actions and changes (`/v1/projects/{id}/audit`, `/v1/audit`) | ✅ |
 | Approval policies for agent publishes, runs and deploys (`/v1/projects/{id}/approval-policies`, `/v1/approvals`) | ✅ |
-| UI, plugins | 🗺️ [roadmap](#roadmap) |
+| Review view at `/ui/`: approvals with diffs, workflows, executions, audit | ✅ |
+| Workflow state, pagination, deduplication; SMTP, IMAP, S3, SFTP, LLM nodes; OAuth2 client credentials | ✅ |
+| Agents act through cocon (`call_node`) with traces and approval policies | ✅ |
+| Production deployment bundle, release binaries, full UI, plugins | 🗺️ [roadmap](#roadmap) |
 
 ## Quick start
 
@@ -234,9 +237,11 @@ in the same change as the code. The
 | **0: Foundations** ✅ | Repo, CI, Compose, migrations, RLS skeleton, CLI, queue and sandbox spikes |
 | **1: Pilot** ✅ | Engine, typed items, expressions, Code node, ~15 nodes, versions with draft/publish/rollback, tenants/projects/RBAC basics, credentials |
 | **2: Production use** ✅ | Webhooks, schedules, durable waits and approvals, error workflows, sub-workflows, retention, binary data, utility nodes, declarative nodes (Slack) |
-| **3: Agent-ready** | Workflows as code (files, CLI, CI), test fixtures and dry runs, MCP server with capability-scoped tokens, audit log, approval policies |
-| **4: Glue work** | Incremental sync state, polling triggers, deduplication; SMTP, S3, SFTP, IMAP; OAuth2 client credentials; LLM node (bring your own key); OpenAPI-generated nodes |
-| **5: Review UI & crystallization** | Review and observability UI (diffs, executions, approvals); turning repeated agent work into reviewed deterministic workflows |
+| **3: Agent-ready** ✅ | Workflows as code (files, CLI, CI), test fixtures and dry runs, MCP server with capability-scoped tokens, audit log, approval policies |
+| **4: Glue work** ✅ | Workflow state and pagination for incremental syncs, deduplication, a review view; OAuth2 client credentials, SMTP, IMAP, S3, SFTP, LLM node (bring your own key) |
+| **5: Binary data & crystallization** (in progress) | Binary data in fixtures, Split Out and the Code node ✅; agents act through cocon with traces ✅; then workflows proposed from traces, promotion on evidence, regression flags |
+| **Launch readiness** (next) | Production deployment (signed image, Compose with TLS and backups, Helm, operations guide), release binaries and `cocon login`, a reproducible agent demo ([plan](docs/reference/launch-readiness.md)) |
+| **5c: Review UI** | SvelteKit review and observability UI (diffs, executions, approvals, credentials, audit), then the OAuth2 authorization-code flow and Microsoft 365 |
 | **6: Teams & ecosystem** | Groups, SSO (OIDC), fork/reference, WASM plugins, the cocon Agent, NATS |
 
 ## Contributing

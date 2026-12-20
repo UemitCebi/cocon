@@ -1,0 +1,379 @@
+---
+title: Launch readiness audit and roadmap
+status: current
+summary: Where cocon stands against self-hosted automation peers and agent-tool layers, scored separately for the operator install story and the engineer install story, and the ordered roadmap (impact/effort) that closes the gap to a launchable server product.
+related_code:
+  - Dockerfile
+  - compose.yaml
+  - deploy/postgres/init/01-roles.sql
+  - internal/cli/admin.go
+  - internal/cli/client.go
+  - .github/workflows/ci.yml
+---
+
+# Launch readiness audit and roadmap
+
+**Date:** 2026-12-19, decisions taken 2026-12-20 (§7) · Progress: [launch progress log](../launch/progress.md).
+
+cocon is a **server product**: an operator deploys it once, and people,
+teams and agents use it over the HTTP API, the review UI and `/mcp`. The
+same `cocon` binary is also the **client** engineers and CI use
+(`validate`, `test`, `plan`, `deploy`, `pull`). This audit scores both
+install stories separately and orders the work that makes cocon
+launchable.
+
+Every milestone ends with two questions:
+
+1. **Operator:** would an operator deploy this for their team after
+   10 minutes?
+2. **Engineer:** would a senior engineer star it after 60 seconds?
+
+## 1. Summary
+
+The engineering is ahead of the packaging. The engine, governance
+(scoped agent tokens, approval policies, audit log, credentials agents
+never see, netguard, RLS) and the MCP server are built and tested,
+including chaos tests that kill workers mid-run. What an outsider sees
+is none of that:
+
+| Area | Today | Verdict |
+|---|---|---|
+| Reach | 0 stars, no repo description, topics or homepage, no releases, community profile 28 % (README and LICENSE only) | 🔴 invisible |
+| Server install | Dev-only `compose.yaml` (fixed passwords, public master key, no TLS, single `all` process); no published image; deployment guide is 46 lines | 🔴 no production path |
+| Client install | No binaries; needs Go 1.27 (`go install cocon.xebi.io/cmd/cocon@latest` resolves, untagged) or a clone | 🟠 engineers only |
+| First-run UX | Bootstrap prints a 24 h token; owner password, projects, members and agent tokens only via `curl` | 🟠 friction |
+| Agent story | `/mcp` with scoped tokens, approvals, audit; guide exists; `claude mcp add` one-liner | 🟢 strong, but undemoed |
+| Differentiator | Governance done; crystallization step 1 of 4 done (ADR 0045) | 🟡 half-shown |
+| UI | Minimal review view at `/ui/` (ADR 0033), stopgap | 🟠 not screenshot-worthy |
+| Connectors | HTTP (+pagination, OAuth2 CC), Postgres, Code, Slack, SMTP, IMAP, S3, SFTP, LLM, utilities | 🟡 glue-work core; no SaaS OAuth apps |
+| Trust signals | CI, chaos/golden tests, engine benchmarks with a script; no SECURITY.md, threat model, CONTRIBUTING, templates, Scorecard, coverage | 🟠 strong substance, no signals |
+| Story | README status block is stale (says connectors "come next"; roadmap table lags SPEC §14), "experimental" banner, "working name" | 🟠 undersells |
+
+**Biggest single lever:** a production Compose bundle plus a first-run
+command that ends with a login URL and an MCP endpoint, measured in CI.
+Everything after it (demo, GIF, README, launch posts) depends on it.
+
+## 2. Peer benchmark
+
+Facts below are from the peers' public docs, re-checked in December 2026
+(see also the landscape in [ADR 0026](../decisions/0026-positioning.md)).
+No star counts or other volatile numbers are used.
+
+Markers: *(u)* = could not be confirmed from a primary source; *(k)* = from
+earlier reading of official docs, not re-read for this audit. Sources are
+listed at the end of this section.
+
+| | License (self-hosted) | Paywalled in self-host | Operator artifacts and dependencies | TLS in official Compose | Engineer story | Agent/MCP story | Worker killed mid-run |
+|---|---|---|---|---|---|---|---|
+| **cocon** | AGPL-3.0 engine, Apache-2.0 SDK | nothing | dev Compose only today; one binary + Postgres | no (today) | CLI validate/test/plan/deploy/pull, workflows as code | `/mcp`, capability-scoped agent tokens, server-side approval policies, audit of every agent call, credentials never exposed | resumes from the last completed node (checkpoint per node, chaos-tested) |
+| **n8n** | Sustainable Use License (fair-code); `.ee.` files under Enterprise License | SSO, team projects, sharing, Git, environments, external secrets, log streaming, audit log | official Compose (Traefik + n8n), SQLite default; Postgres + Redis for queue mode; install script | **yes** (Traefik, ACME) | export/import CLI; Git source control is paid | instance MCP server, per-workflow opt-in, OAuth or API key; agents build workflows since 2.13; no per-call approval or tool-call audit documented | not documented; execution marked crashed *(u)* |
+| **Windmill** | AGPL-3.0 core, EE by license key | SAML/OIDC/SCIM, audit logs, external secrets; SSO ≤ 10 users, Git sync ≤ 2 users | official Compose + Caddyfile + `.env`, official Helm; Postgres only | Caddy included, docs recommend TLS outside it | `wmill` CLI, Git sync, `wmill init` writes AGENTS.md, VS Code | instance and workspace MCP endpoints, OAuth/token scopes; approval left to the client; tool-call audit only on the EE login path | zombie job restarted from the start, up to 3 times |
+| **Kestra** | Apache-2.0 | SSO, RBAC, multi-tenancy, audit logs, secrets manager, worker groups | official Compose (Postgres), Helm, AWS launch button | no | `kestractl`, Terraform provider | default MCP server per tenant (2.0); OSS has basic auth only, tokens/OAuth are EE; no approvals documented | tasks resubmitted (at least once, duplicates possible) |
+| **Temporal** | MIT *(k)* | none, but auth is DIY (default authorizer allows everything) | Helm; sample Compose; Cassandra/MySQL/Postgres + Elasticsearch by default | no | code-first SDKs, `temporal` CLI, dev server | official MCP server is read-only investigation; starting workflows via third-party servers | event-history replay, continues where it stopped |
+| **Trigger.dev** | Apache-2.0 | — (self-host lacks checkpoints; auth by magic link + allowlist) | two Compose files (webapp, worker), Helm; Postgres, Redis, ClickHouse, MinIO, a registry; docs warn it is unlikely to be production-ready as is | no | code-first TS, `npx trigger.dev dev/deploy` | remote MCP (cloud) with OAuth scopes and **write tools confirmed in the dashboard by default**; audit not documented | retried from the top of `run()` |
+| **Inngest** | SSPL with delayed Apache-2.0 publication | no users or roles in self-host docs | single binary; SQLite default; Postgres + Redis to scale; Helm | no | code-first SDKs, local dev server | MCP on the dev server (no auth); self-hosted production MCP not documented *(u)* | completed steps memoized, failed step retried *(k)* |
+
+**Agent-tool layers** (not workflow servers, but where agents get tools today):
+
+| | Where credentials live | Scoping | Approvals | Audit |
+|---|---|---|---|---|
+| Standalone MCP servers | in the MCP process's env/config, often on the developer's laptop | whatever the key allows | the client's confirm prompt | none or local logs |
+| Docker MCP Gateway | injected by the gateway at call time | profiles choose servers | not documented | logging and call tracing |
+| Composio | held by Composio (or BYOC); model gets results, not tokens | per-action allow/deny | not documented | not on the auth docs |
+| Arcade | per-user OAuth, just in time | per-tool scopes, per-action authorization | runtime authorization | OpenTelemetry audit logs |
+| LangGraph | the app process's environment (tools are functions) | your code | graph interrupts you write | your code; self-hosted Agent Server needs an Enterprise license |
+
+Sources (checked 2026-12-19): n8n [Compose](https://docs.n8n.io/hosting/installation/server-setups/docker-compose/), [community features](https://docs.n8n.io/hosting/community-edition-features/), [MCP](https://docs.n8n.io/advanced-ai/accessing-n8n-mcp-server/);
+Windmill [self-host](https://www.windmill.dev/docs/advanced/self_host), [pricing](https://www.windmill.dev/pricing), [MCP](https://www.windmill.dev/docs/core_concepts/mcp);
+Kestra [Compose](https://kestra.io/docs/installation/docker-compose), [pricing](https://kestra.io/pricing), [MCP](https://kestra.io/docs/ai-orchestration/mcp-server), [server lifecycle](https://kestra.io/docs/administrator-guide/server-lifecycle);
+Temporal [deployment](https://docs.temporal.io/self-hosted-guide/deployment), [security](https://docs.temporal.io/self-hosted-guide/security), [temporal-mcp](https://github.com/temporalio/temporal-mcp);
+Trigger.dev [Docker](https://trigger.dev/docs/self-hosting/docker), [remote MCP](https://trigger.dev/docs/mcp-remote);
+Inngest [self-hosting](https://www.inngest.com/docs/self-hosting), [MCP](https://www.inngest.com/docs/ai-dev-tools/mcp);
+[Docker MCP Gateway](https://docs.docker.com/ai/mcp-catalog-and-toolkit/mcp-gateway/), [Composio auth](https://docs.composio.dev/docs/authentication), [Arcade](https://docs.arcade.dev/en/home/auth/how-arcade-helps), [LangSmith self-hosted](https://docs.langchain.com/langsmith/deploy-to-self-hosted-overview).
+
+### What the peers teach us
+
+- **The governance combination is unclaimed.** Scoped tokens, server-side
+  approval, a full audit trail of agent calls and credentials the agent
+  never sees: no peer documents all four in its free self-hosted tier, and
+  none states that agents never see credentials. This is the headline.
+- **Trigger.dev's remote MCP approval is the design to beat:** confirmation
+  bound to user, connection, tool and arguments, a short-lived link, and
+  an admin page that lists which tools may run without asking. cocon's
+  approval policies match this in substance; the UI (milestone 7) should
+  match it in polish, and the demo should show it.
+- **Multi-user is the common paywall.** SSO, RBAC, multi-tenancy and audit
+  are paid in n8n, Windmill and Kestra. cocon ships projects, roles,
+  tenants and audit for free; say so in the comparison table.
+- **TLS out of the box is rare.** Only n8n's Compose ships it ready
+  (Traefik). A Compose bundle with Caddy and automatic TLS, with no edits
+  beyond the domain, is a visible edge.
+- **Durability claims need a demo.** Windmill and Trigger.dev restart from
+  the top, Kestra resubmits (duplicates possible), n8n does not document
+  it. Only Temporal and Inngest resume like cocon. "Kill the worker, the
+  run continues at the next node" belongs in the GIF.
+- **README patterns that work:** a demo video or GIF above the fold
+  (Windmill, Kestra), a deploy button (Kestra), and a reproducible
+  benchmark chart (Windmill). Comparison prose lives on separate pages
+  (Trigger.dev).
+
+## 3. Install stories, scored
+
+### Rubric
+
+Each story is scored on what an outsider must do, counted from the
+documentation, so anyone can recount it. Wall-clock time is only
+published once a script in this repository measures it (the CI job of
+milestone 2).
+
+| Criterion | Good | Bad |
+|---|---|---|
+| Commands to a working result | ≤ 5 | > 10 |
+| Files written by hand | 0 (only `.env` values) | own Compose/SQL/proxy config |
+| Secrets generated by hand | 0 (a command generates them) | several, with copy-paste |
+| Secure by default | TLS, unique secrets, no public ports but 443 | dev keys, open ports |
+| Ends with | a URL, an admin login, an MCP endpoint | a token in a terminal |
+| Day-2 covered | backup, restore, upgrade, scale, monitor documented and tested | none |
+
+### Operator: empty VPS to a working multi-user instance
+
+**cocon today: about 14 steps, 3 hand-written files, 4 hand-made secrets.**
+
+1. Install Docker.
+2. Clone the repository (no published image).
+3. Build the image.
+4. Write a production Compose file and a reverse proxy config for TLS (none provided).
+5. Edit the passwords in `deploy/postgres/init/01-roles.sql` and keep them in step with the two database URLs.
+6. Generate a master key (`openssl rand -base64 32`) and put it into the environment.
+7. Set `COCON_PUBLIC_URL`, the blob directory and the metrics address.
+8. `docker compose up` (migrations run as a one-shot service).
+9. `cocon admin bootstrap --tenant … --email …` inside the container: prints a token valid for 24 h.
+10. `curl PUT /v1/me/password` with that token.
+11. `curl POST /v1/projects`.
+12. `curl POST /v1/users` and memberships for each teammate.
+13. Set up backups (nothing provided).
+14. Set up monitoring (metrics exist, no dashboards or alerts).
+
+**Target (milestone 2): 4 commands, 0 hand-written files, 0 hand-made secrets, ≤ 10 minutes measured in CI.**
+
+```sh
+curl -fsSL https://…/deploy/compose.tar.gz | tar xz && cd cocon   # or git clone + cd deploy/compose
+./init.sh cocon.example.com                                         # writes .env with generated secrets
+docker compose up -d                                                # Caddy (TLS), api, worker, scheduler, Postgres, backups
+docker compose run --rm cocon admin bootstrap --tenant acme --email you@example.com
+#   → asks for a password, creates the first project, prints:
+#     UI   https://cocon.example.com/ui/
+#     MCP  https://cocon.example.com/mcp   (issue an agent token: cocon agent-token create …)
+```
+
+Kubernetes operators get the same through the Helm chart with external
+Postgres (milestone 2), single-VM operators optionally through a systemd
+unit.
+
+### Engineer: install to first deployed workflow
+
+**cocon today: about 8 steps, Go toolchain required.**
+
+1. Install Go 1.27.
+2. `go install cocon.xebi.io/cmd/cocon@latest` (or clone and `task build`).
+3. Log in with `curl POST /v1/auth/login` (24 h session) or ask an admin for a personal token via `curl POST /v1/me/tokens`.
+4. Export `COCON_URL` and `COCON_TOKEN`.
+5. Lay out `cocon.json` and `workflows/` by hand (or `cocon pull`).
+6. Write the workflow and a fixture.
+7. `cocon validate && cocon test && cocon deploy`.
+8. Publish in `/ui/` or with `curl`.
+
+**Target (milestone 3): 4 steps, no toolchain.**
+
+```sh
+brew install <tap>/cocon            # or install.sh, or a release binary
+cocon login https://cocon.example.com
+cocon init my-automations && cd my-automations
+cocon test && cocon deploy          # publish is approved in the UI
+```
+
+Agents need no install: `cocon agent-token create --project … --capability author`
+prints a ready-to-paste MCP config for Claude Code, Cursor and others.
+
+### Peer comparison of both stories
+
+Counted from each peer's install docs (§2 sources); "multi-user" means
+several people with their own logins and roles, without a paid license.
+
+| | Operator: path to multi-user | Operator effort | Engineer: install to first deploy | Engineer effort |
+|---|---|---|---|---|
+| **cocon today** | ~14 steps, 3 hand-written files, no TLS | 🔴 high | ~8 steps, Go toolchain | 🟠 medium |
+| **cocon target** | 4 commands, TLS, backups, measured in CI | 🟢 low | 4 steps, no toolchain | 🟢 low |
+| n8n | 8 documented steps (~11 commands + DNS), TLS included; multi-user projects paid | 🟢 low (single user) | export/import CLI, Git paid | 🟠 medium |
+| Windmill | 3 downloads + `compose up` + 3–5 edits; free up to 50 users / 10 SSO | 🟢 low | `wmill` CLI + Git sync | 🟢 low |
+| Kestra | 2 commands; single-user basic auth, multi-user paid | 🟢 low (single user) | `kestractl`, Terraform | 🟢 low |
+| Temporal | several services + Elasticsearch; auth written in Go | 🔴 high | SDK + dev server (code, not deploy files) | 🟢 low (for developers) |
+| Trigger.dev | ~12 steps on two hosts, 6 dependencies, "unlikely production-ready" | 🔴 high | `npx trigger.dev deploy` | 🟢 low |
+| Inngest | 1 command; no users or roles | 🟢 low (single user) | SDK + dev server | 🟢 low |
+
+The gap is the operator side: cocon is the only one that is multi-user
+and multi-tenant for free, and the hardest to install today. Closing that
+gap (milestone 2) puts cocon in a quadrant no peer holds: low operator
+effort **and** free multi-user governance.
+
+## 4. Findings that change the plan
+
+These came up in the audit and are not in the original plan, or change it.
+
+1. **First-run UX is code, not docs.** The 10-minute operator path needs
+   `cocon admin bootstrap` to set the owner password (prompt or stdin),
+   create the first project and print the UI and MCP URLs, and the CLI
+   needs `agent-token create` and `login`. Without it every guide ends in
+   `curl`. *Pulled into milestone 2 (bootstrap) and 3 (login, agent-token).*
+2. **Database roles need a superuser.** `01-roles.sql` creates
+   `cocon_queue` and `cocon_auth` with `BYPASSRLS` and hard-codes
+   passwords. The production bundle needs an init script that takes the
+   passwords from the environment. Whether managed Postgres (RDS, Cloud
+   SQL, Azure, Neon, Supabase, Render, Railway) lets a non-superuser
+   create `BYPASSRLS` roles is **unverified**; it decides the Helm
+   "external Postgres" story and every one-click template. *A spike at the
+   start of milestone 2; if a provider cannot, document it as unsupported
+   rather than weaken the role model.*
+3. **Master key rotation is not implemented.** Tenant keys record the
+   master key ID (`internal/credential/vault.go`), but there is no command
+   that re-wraps them. The operations guide cannot document rotation
+   until `cocon admin rotate-master-key` exists (small, within
+   [ADR 0018](../decisions/0018-credentials-and-outbound-http.md)).
+   *Added to milestone 2.*
+4. **SECURITY.md before the operations guide.** An operator guide
+   without a way to report vulnerabilities is not credible, and it costs
+   minutes. *Pulled forward from milestone 9 into milestone 2.*
+5. **The roadmap order changes.** SPEC D35 puts crystallization (5b) and
+   the SvelteKit UI (5c) next; this plan puts deployment, client tooling,
+   the demo and the README first. That is a product decision, recorded as
+   **D36** in SPEC §15 and §14 in the first PR (no ADR is contradicted).
+6. **Community nodes need a decision first.** A "template repo for
+   community nodes" (step 8) conflicts with
+   [ADR 0025](../decisions/0025-declarative-nodes.md) (declarative
+   definitions are built into the binary in v1) and
+   [ADR 0010](../decisions/0010-node-tiers-wasm-plugins.md) (WASM plugins
+   are slice 6). Options: a contribution template for declarative
+   definitions merged into the repo (no ADR change), or loading
+   declarative definitions from a directory at startup (new ADR).
+   *Decision needed, see §7.*
+7. **The README undersells and is stale.** Its status block says
+   connectors "come next" (they shipped) and its roadmap table lags
+   SPEC §14. A two-line fix ships with milestone 1's first PR; the full
+   rewrite stays in milestone 5, after the GIF exists.
+8. **Repo metadata is the cheapest reach.** Description, topics and
+   homepage cost minutes and decide whether GitHub search and topic pages
+   ever show cocon. *Drafts move forward from step 10 to milestone 1; you
+   apply them.*
+
+## 5. Roadmap
+
+Ordered by impact over effort, respecting dependencies. Effort: S (one PR,
+≤ 1 day), M (2–4 PRs), L (multi-week). Every PR passes `task lint`,
+`task test` and `task docs` and updates its docs.
+
+| # | Milestone | Impact | Effort | Depends on | Blocked on you |
+|---|---|---|---|---|---|
+| 1 | Audit, progress log, repo metadata drafts, README status fix | M | S | — | apply description/topics |
+| 2 | Server deployment | **H** | L | 1 | first image push to ghcr.io |
+| 3 | Client tooling | H | M | 2 (server to log in to) | first tag, tap repo |
+| 4 | 5-minute wow: demo + GIF | **H** | M | 2, 3 | — |
+| 5 | README + docs site | **H** | M | 4 (GIF) | Pages settings |
+| 6 | Crystallization steps 2–4 | H (differentiator) | L | — (can interleave) | — |
+| 7 | Review UI (SvelteKit), then OAuth2 auth code | H | L | 6 for its views | — |
+| 8 | Connectors (M365, Google, Stripe, Notion, Linear, GitHub) | M | L | 7 (auth code) | community node decision |
+| 9 | Trust signals | M | M | 2 (benchmarks on deployed stack) | Scorecard, repo settings |
+| 10 | Launch kit (drafts) | H at launch | M | all | name, domain, date, posting |
+
+### Milestone 1: audit and groundwork (this PR and one more)
+- This document and `docs/launch/progress.md`.
+- SPEC: D36 roadmap order, §14 updated.
+- README: correct the status block and roadmap table (no rewrite yet).
+- `docs/launch/repo-metadata.md`: description, topics, homepage proposal.
+
+### Milestone 2: server deployment
+One PR each, in this order:
+1. **Spike: managed Postgres roles** (finding 2), result as a short note in this document.
+2. **Image pipeline:** multi-arch (amd64, arm64) build with buildx on the existing distroless static non-root image, SBOM (Syft or BuildKit attestation), cosign keyless signing, provenance; CI builds on every PR, pushes nowhere until you approve the first push.
+3. **First-run UX:** `cocon admin bootstrap` sets the password (prompt or `--password-stdin`), creates a first project, prints UI and MCP URLs; idempotent role/DB init script that reads passwords from the environment.
+4. **`deploy/compose/`:** Caddy with automatic TLS, Postgres 18 with a persistent volume, separate `api`, `worker` and `scheduler` services, health checks, env-file secrets, a backup service (scheduled `pg_dump` with retention), `.env.example` with every key explained, `init.sh` that generates secrets; only 80/443 published, metrics on the internal network.
+5. **CI job "from scratch":** brings the bundle up on a clean runner (Caddy internal CA), bootstraps, deploys and runs a workflow over the API, restores a backup into a fresh database and checks the run is there, and records the elapsed time as a job summary. This is the source of every published install-time number.
+6. **`cocon admin rotate-master-key`** (finding 3).
+7. **`deploy/helm/`:** api/worker/scheduler Deployments, HPA for workers, external Postgres, secrets, ingress, migration Job; `helm lint` and chart-testing on kind in CI.
+8. **systemd unit** for single-VM installs (optional, small).
+9. **Operations guide:** rewrite `docs/guides/deployment.md` (install, bootstrap, TLS/proxy, key management and rotation, tested backup and restore, upgrades and migrations, scaling workers, monitoring with Grafana dashboards and Prometheus alerts shipped as JSON/YAML, hardening checklist, troubleshooting). Plus `SECURITY.md` (finding 4).
+
+**Exit:** the CI job is green and under 10 minutes; a person who has
+never seen cocon follows the guide on a fresh VPS without asking.
+
+### Milestone 3: client tooling
+- GoReleaser: binaries for linux/macOS/windows × amd64/arm64, checksums, signed; Homebrew formula into a tap; `install.sh`; release workflow triggered by your tag.
+- `cocon login <url>` (prompts, stores a personal token in the user config directory with mode 0600, `COCON_URL`/`COCON_TOKEN` still win), `cocon init`, `cocon agent-token create` printing MCP configs.
+- GitHub Action (`validate`, `test`, `deploy`) in this repository, used by `examples/github-sync` in CI.
+- `docs/guides/agents-mcp.md`: copy-paste configs for Claude Code, Cursor, VS Code, Windsurf, Codex and generic Streamable HTTP clients.
+
+### Milestone 4: the 5-minute wow
+- `examples/agent-demo/`: the Compose bundle plus a seeded fake API, a scripted agent session over MCP (build, test, deploy a workflow), a person approving in `/ui/`, and a worker killed mid-run while the execution completes.
+- A VHS tape that records it reproducibly; the README hero GIF is generated from it, never hand-edited.
+
+### Milestone 5: README and docs site
+- README for a 10-second skim: one-line pitch, GIF, three differentiators, "Deploy the server" and "Connect your team and agents", a comparison table with sources, an honest status line.
+- GitHub Pages site from `docs/` with three paths: operators, engineers, agent builders.
+
+### Milestone 6: crystallization steps 2–4
+Per [ADR 0045](../decisions/0045-crystallization.md): `propose_workflow`,
+promotion with traces as evidence, regression flags and fallback, each
+with fixtures, docs and a demo scenario on the deployed bundle. Can
+interleave with milestones 3–5 when they wait on you.
+
+### Milestone 7: review UI, then OAuth2 authorization code
+SvelteKit UI per D15 replacing the 4b view (executions, diffs, approvals,
+credentials, audit, tenant- and team-aware), embedded and served by the
+binary, dark mode; then the authorization-code flow.
+
+### Milestone 8: connectors
+Microsoft 365 then Google (D17), Stripe, Notion, Linear, GitHub, each
+with a fixture and an example; the LLM node already exists (BYOK). The
+community node approach follows the decision in §7.
+
+### Milestone 9: trust signals
+Reproducible benchmarks (throughput, latency, crash recovery,
+multi-tenant isolation) with scripts; threat model; CONTRIBUTING,
+CODE_OF_CONDUCT, issue and PR templates, "good first issue" drafts;
+OpenSSF Scorecard; coverage badge.
+
+### Milestone 10: launch kit (drafts in `docs/launch/`)
+Show HN, r/selfhosted, r/golang, the blog post "Why agents shouldn't hold
+your credentials", list PRs to target (awesome-selfhosted needs a release
+and a working demo), one-click templates (Railway, Render, Fly,
+DigitalOcean; gated by finding 2), naming shortlist with domain, image
+and package availability.
+
+## 6. Positioning for the 60-second test
+
+The one line has to say what it is, who it is for and why it is
+different. Candidates (you choose, milestone 5 uses it):
+
+- "The self-hosted automation server your AI agents can't misuse."
+- "Agents decide, cocon executes: durable workflows with scoped tokens, approvals and an audit log; your agents never see a credential."
+- "Self-hosted workflows for engineers and their agents, with credentials the agents never see."
+
+"cocon for X" in a stack: **cocon for agent actions** (what agents may
+do in your systems, and the record of what they did).
+
+## 7. Decisions (taken 2026-12-20)
+
+All five recommendations were accepted.
+
+1. **Roadmap order (D36):** deployment, client, demo and README come before crystallization steps 2–4 and the UI; crystallization interleaves while milestones wait on the maintainer. Recorded in SPEC §14 and §15.
+2. **Community nodes:** a contribution template for declarative definitions merged into this repository; no ADR change. Loading definitions from a directory (new ADR) only after launch, if contributors ask.
+3. **Registry and tap names:** `ghcr.io/uemitcebi/cocon` and a `UemitCebi/homebrew-tap` repository; renamed with the project if the name changes.
+4. **Status wording:** "experimental" becomes "pre-1.0: formats may change between minor versions" once milestone 2 is green.
+5. **Name:** `cocon` stays through milestones 2–9; the naming shortlist comes with milestone 10, before the first public release.
+
+Still reserved to the maintainer: the final name, domain, launch date, public posts, tags and releases, the first push to a public registry, and repository settings.
+
+## 8. Scope this audit did not cover
+
+Pricing, hosted SaaS, and the AGPL choice
+([ADR 0017](../decisions/0017-licensing.md)) are out of scope; none of
+the milestones depends on them.

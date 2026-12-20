@@ -6,8 +6,8 @@ summary: Vision, scope, data model, node system, access control, AI features, st
 
 # cocon — Workflow Automation Engine
 
-**Status:** Draft v0.6: slices 1 to 4 are built, slice 5 is next (§4.6); positioning revised in [ADR 0026](decisions/0026-positioning.md). Engine design: [ENGINE.md](ENGINE.md)
-**Date:** 2026-12-18
+**Status:** Draft v0.7: slices 1 to 4 are built, slice 5a and 5b step 1 are done; launch readiness (deployment, client tooling, demo, README) comes before the rest of slice 5 (D36, [launch-readiness](reference/launch-readiness.md)); positioning revised in [ADR 0026](decisions/0026-positioning.md). Engine design: [ENGINE.md](ENGINE.md)
+**Date:** 2026-12-20
 **Working name:** `cocon` (work in progress)
 **Team:** solo, experimental, no target date
 
@@ -577,6 +577,7 @@ Re-cut after slice 2b by [ADR 0026](decisions/0026-positioning.md). The remainin
 | **3 — Agent-ready** ✅ | Workflows as code (files, `cocon` CLI validate/plan/deploy, CI-friendly). Test fixtures and dry runs. MCP server with capability-scoped tokens (invoke, author, diagnose). Audit log (API). Approval policies. **Milestone:** a coding agent builds, tests and operates workflows within scopes set by an engineer. |
 | **4 — Glue work** (§4.5) ✅ | **MVP ✅:** sync primitives (workflow state, pagination; ADR 0032), a minimal review view (approvals, executions, audit), a reference incremental sync built by an agent. **Then:** OAuth2 client credentials, SMTP, S3 (also as a blob backend), LLM node (BYOK), SFTP, IMAP trigger with deduplication. |
 | **5 — Binary data, crystallization, review UI** (§4.6) | **5a:** binary data in fixtures, Split Out and the Code node (gaps from 4d). **5b:** crystallization: traces to drafts, promotion on evidence, regression flags (§10.3). **5c:** review and observability UI (SvelteKit, replacing the 4b view): diffs, executions, approvals, credentials, audit; then the OAuth2 authorization-code flow (Microsoft 365). The OpenAPI-to-node generator only if agents need it. |
+| **Launch readiness** (D36) | Ahead of the rest of slice 5: production deployment (multi-arch signed image, Compose with Caddy TLS and backups, Helm chart, operations guide, a CI job that installs from scratch), client tooling (release binaries, Homebrew, `cocon login`, GitHub Action, MCP configs), a reproducible agent demo, README and docs site, trust signals. Plan and order: [launch-readiness](reference/launch-readiness.md). |
 | **6 — Teams & ecosystem** | Groups, personal projects, fork/reference, SSO (OIDC), WASM plugins + registry, cocon Agent (maintain, report, RAG), NATS, chunked streaming; canvas editor and n8n importer if still wanted. |
 
 ---
@@ -620,6 +621,7 @@ Significant decisions are recorded as ADRs in [`decisions/`](decisions/README.md
 | D33 | Declarative nodes: JSON definitions with `{{ }}` templates, fixed auth schemes, cursor pagination; built in first, Slack as proof | [ADR 0025](decisions/0025-declarative-nodes.md) |
 | D34 | Positioning: agents decide, cocon executes. Engineers' glue work is the main workload; agent governance and crystallization are the differentiators; roadmap re-cut | [ADR 0026](decisions/0026-positioning.md) |
 | D35 | Slice 5 order: binary data gaps from 4d (5a), crystallization (5b), then the SvelteKit UI and OAuth2 authorization code (5c); OpenAPI-to-node generator dropped unless agents need it | §4.6 |
+| D36 | Launch readiness before the rest of slice 5: server deployment (image, Compose with TLS, Helm, operations guide), client tooling (release binaries, `cocon login`, GitHub Action), a reproducible demo and the README come before crystallization steps 2–4 and the SvelteKit UI; crystallization interleaves while those wait on the maintainer. Community nodes are contributed as declarative definitions into this repository (ADR 0025 unchanged) | [launch-readiness](reference/launch-readiness.md) |
 
 ---
 

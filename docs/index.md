@@ -123,6 +123,7 @@ humans can use the map below.
 - [Engine benchmarks](reference/benchmarks.md) — How to run the engine benchmarks (node overhead, claim throughput with N workers) and the recorded baseline with its bottlenecks.
 - [Configuration reference](reference/configuration.md) — Every configuration option, its default, and its effect.
 - [Environment variables](reference/environment.md) — Environment variables the project reads, and what they do.
+- [Launch readiness audit and roadmap](reference/launch-readiness.md) — Where cocon stands against self-hosted automation peers and agent-tool layers, scored separately for the operator install story and the engineer install story, and the ordered roadmap (impact/effort) that closes the gap to a launchable server product.
 - [One-way doors review (end of slice 1)](reference/one-way-doors-review.md) — Review of the four contracts that are expensive to change once users depend on them (definition format, expression language, item model, node SDK), with findings, decisions needed and fixes, before slice 2 starts.
 
 ### Meta — conventions and glossary
@@ -130,6 +131,11 @@ humans can use the map below.
 - [Documentation conventions](meta/conventions.md) — The rules this documentation set follows so it stays consistent.
 - [Glossary](meta/glossary.md) — Definitions of domain and project-specific terms.
 - [Maintaining the documentation](meta/maintenance.md) — How the docs stay in sync with the code — the lifecycle and tooling.
+
+### Launch
+
+- [Launch progress log](launch/progress.md) — Running log of the launch-readiness work — done, in flight, blocked on the maintainer, next — following the roadmap in reference/launch-readiness.md.
+- [Repository metadata (draft)](launch/repo-metadata.md) _(draft)_ — Proposed GitHub description, topics and homepage for the repository, ready for the maintainer to apply; nothing here is applied automatically.
 <!-- maat:end -->
 
 ## How this documentation works
