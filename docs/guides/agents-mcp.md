@@ -14,12 +14,16 @@ capabilities the agent needs. The design is in
 ## 1. Issue an agent token
 
 ```sh
-curl -X POST "$COCON_URL/v1/projects/$PROJECT/agent-tokens" \
-  -H "Authorization: Bearer $COCON_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"name": "claude-code on my laptop", "capabilities": ["author"], "expiresAt": "2027-01-31T00:00:00Z"}'
+cocon agent-token create --project default --capability author --expires 30d
 ```
 
-The answer contains the token (`cca_…`) once. Store it like a password.
+It prints the token (`cca_…`) once, the MCP endpoint and ready-to-paste
+configurations for Claude Code, Cursor, VS Code, Windsurf, Codex and
+generic clients (`--client` picks one). Store the token like a password.
+`cocon agent-token list` and `cocon agent-token revoke <id>` manage
+tokens. The same works over the API: `POST /v1/projects/{id}/agent-tokens`
+with `name`, `capabilities` and optional `workflows`, `actTypes`,
+`actCredentials` and `expiresAt`.
 
 | Capability | The agent can | Typical use |
 |---|---|---|

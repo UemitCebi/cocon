@@ -315,7 +315,7 @@ never seen cocon follows the guide on a fresh VPS without asking.
 
 ### Milestone 3: client tooling
 - ✅ GoReleaser ([ADR 0050](../decisions/0050-cli-release.md)): binaries for linux/macOS/windows × amd64/arm64, checksums, signed; Homebrew cask into a tap; `install.sh`; release workflow triggered by your tag; snapshot built and installed in CI.
-- `cocon login <url>` (prompts, stores a personal token in the user config directory with mode 0600, `COCON_URL`/`COCON_TOKEN` still win), `cocon init`, `cocon agent-token create` printing MCP configs.
+- ✅ `cocon login <url>` ([ADR 0051](../decisions/0051-cli-login.md); prompts, stores a personal token in the user config directory with mode 0600, `COCON_URL`/`COCON_TOKEN` still win), `cocon init`, `cocon agent-token create` printing MCP configs.
 - GitHub Action (`validate`, `test`, `deploy`) in this repository, used by `examples/github-sync` in CI.
 - `docs/guides/agents-mcp.md`: copy-paste configs for Claude Code, Cursor, VS Code, Windsurf, Codex and generic Streamable HTTP clients.
 

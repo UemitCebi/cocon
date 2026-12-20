@@ -39,7 +39,8 @@ func TestBootstrapCommand(t *testing.T) {
 		"Project  Platform (",
 		`UI       https://cocon.example.com/ui/   (log in with tenant "acme"`,
 		"MCP      https://cocon.example.com/mcp",
-		"/agent-tokens",
+		"cocon login https://cocon.example.com",
+		"cocon agent-token create --project Platform --capability author",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)

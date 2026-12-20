@@ -42,3 +42,15 @@ host runs, copy `.env.example` to `.env`; Taskfile loads it.
 | `COCON_WEBHOOK_MAX_BODY` | no | `1048576` | Largest webhook request body in bytes (1024 to 256 MiB); larger requests get 413. |
 | `COCON_WEBHOOK_RATE_LIMIT` | no | `600` | Default requests per minute per webhook and API process (a trigger's `rateLimitPerMinute` overrides it); excess gets 429. |
 | `COCON_WEBHOOK_RESPONSE_TIMEOUT` | no | `30s` | How long a webhook in response mode `lastNode` or `responseNode` waits for the answer before it gets 202 with the execution id (100ms–1h). |
+
+## CLI client
+
+Read by the remote commands (`validate` needs none of them; `test`,
+`plan`, `deploy`, `pull`, `agent-token`).
+
+| Variable | Default | Description |
+|---|---|---|
+| `COCON_URL` | the `cocon login` server | Server URL; `--url` wins over it. |
+| `COCON_TOKEN` | the `cocon login` token | Personal API token (`cct_…`); wins over the stored login. The stored token is never sent to a server other than its own ([ADR 0051](../decisions/0051-cli-login.md)). |
+| `COCON_CONFIG_DIR` | `cocon` in the OS user config directory | Where `cocon login` keeps `config.json` (mode 0600). |
+| `COCON_AGENT_TOKEN` | — | Not read by cocon: the MCP configurations printed by `cocon agent-token create` read the agent token from it. |

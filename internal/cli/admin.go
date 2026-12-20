@@ -148,12 +148,16 @@ func printBootstrap(w io.Writer, publicURL, tenant, email, project string, hasPa
 	fmt.Fprintf(w, "MCP      %s/mcp   (agents connect with an agent token)\n", base)
 	fmt.Fprintf(w, "\nAPI token (shown once, valid %s):\n%s\n", ttl, r.Token)
 	if r.ProjectID != uuid.Nil {
+		proj := strings.TrimSpace(project)
+		if strings.ContainsAny(proj, " \t'\"") {
+			proj = fmt.Sprintf("%q", proj)
+		}
 		fmt.Fprintf(w, `
-Give a coding agent access to the project (docs/guides/agents-mcp.md):
-  curl -X POST %s/v1/projects/%s/agent-tokens \
-    -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-    -d '{"name": "my agent", "capabilities": ["author"]}'
-`, base, r.ProjectID)
+From your machine (docs/guides/install-cli.md, docs/guides/agents-mcp.md):
+  cocon login %s
+  cocon init my-automations --project %s
+  cocon agent-token create --project %s --capability author   # prints MCP configs for coding agents
+`, base, proj, proj)
 	}
 }
 
