@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-20: Milestone 2 closed: README status "experimental" → "pre-1.0", deployment in the feature table and roadmap, SECURITY.md linked. CI numbers on main: Compose install 27 s to a bootstrapped server (79 s with restore and key rotation), Helm on kind 16 s to a tested install (36 s total), systemd 1 s to ready (6 s total).
 - 2026-12-20: Milestone 2, step 9: [operations guide](../guides/operations.md) (install comparison, hardening checklist, TLS, keys, backup/restore, upgrades, scaling, monitoring with a runbook per alert), troubleshooting guide, `deploy/monitoring` (Grafana dashboard, 9 Prometheus alerts with promtool unit tests; chart `metrics.prometheusRule`), CI job `monitoring`, `SECURITY.md` (private vulnerability reporting was already enabled). **Milestone 2 complete.**
 - 2026-12-20: Milestone 2, step 8: `deploy/systemd` (sandboxed `cocon.service` as user `cocon`, `cocon-migrate.service` before every start; `systemd-analyze security` 1.2), CI job `systemd` (Debian 12 container booting systemd: install as the README says, run with the code node, restart, master key rotation).
 - 2026-12-20: Milestone 2, step 7: Helm chart `deploy/helm/cocon` ([ADR 0049](../decisions/0049-helm-chart.md)): external Postgres, migration hook Job, one Secret (own or kept hook resource), S3 or RWX for blobs, HPA/PDB/Ingress/NetworkPolicy/ServiceMonitor; CI job `helm` (helm lint, ct lint, kubeconform, `test/helm/helm-test.sh` on kind: install, helm test, bootstrap, run, upgrade, master key rotation). First local run: 7 s to a tested install on kind, 27 s for everything.
@@ -26,7 +27,7 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Closing milestone 2: README status "experimental" → "pre-1.0" (decision of 2026-12-20).
+- Nothing; milestone 3 is next.
 
 ## Blocked on the maintainer
 - Confirm the response times promised in `SECURITY.md` (acknowledge within 7 days, assessment within 30, 90-day disclosure) or change them.
