@@ -13,5 +13,6 @@ ingress:
 networkPolicy: {enabled: true}
 metrics:
   serviceMonitor: {enabled: true}
+  prometheusRule: {enabled: true}
 extraEnv:
   - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-collector:4318"}

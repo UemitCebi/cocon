@@ -41,3 +41,4 @@ Plus the standard `go_*` and `process_*` collectors.
 
 - Failures by node type are `cocon_node_run_duration_seconds_count{outcome="failed"}`; there is no separate counter.
 - Labels must stay bounded: never add workflow, execution or user IDs, and never raw paths.
+- Renaming or removing a metric breaks the shipped dashboard and alerts (`deploy/monitoring`, the chart's copy in `deploy/helm/cocon/files/`); `test/monitoring/check.sh` parses them, but only a review catches a renamed series. Update both, and add a promtool test case for a new alert.

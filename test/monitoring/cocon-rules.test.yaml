@@ -1,0 +1,105 @@
+# promtool test rules test/monitoring/cocon-rules.test.yaml
+rule_files: [../../deploy/monitoring/cocon-rules.yaml]
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: cocon_build_info{instance="w1", version="v", commit="c"}
+        values: "1x20"
+      - series: up{job="cocon-metrics", instance="w1"}
+        values: "1x5 0x15"
+      - series: cocon_queue_oldest_ready_age_seconds{tenant_id="t1", instance="w1"}
+        values: "0+60x20"
+      - series: cocon_queue_stats_up{instance="w1"}
+        values: "1x20"
+      - series: cocon_claim_errors_total{instance="w1"}
+        values: "0x20"
+      - series: cocon_lease_expiries_total{status="queued", instance="w1"}
+        values: "0x10 1x10"
+    alert_rule_test:
+      - {eval_time: 20m, alertname: CoconAbsent, exp_alerts: []}
+      - eval_time: 15m
+        alertname: CoconTargetDown
+        exp_alerts:
+          - exp_labels: {severity: warning, job: cocon-metrics, instance: w1}
+            exp_annotations:
+              summary: cocon process w1 is down.
+              description: The metrics endpoint of w1 has not answered for 5 minutes.
+      # Age passes 300 s at minute 6; firing after 10 more minutes.
+      - {eval_time: 15m, alertname: CoconQueueBacklog, exp_alerts: []}
+      - eval_time: 17m
+        alertname: CoconQueueBacklog
+        exp_alerts:
+          - exp_labels: {severity: warning, tenant_id: t1}
+            exp_annotations:
+              summary: Node runs of tenant t1 wait over 5 minutes.
+              description: The oldest ready node run is 17m 0s old. Workers cannot keep up (add workers or concurrency), or the tenant has hit its concurrency cap.
+      - {eval_time: 20m, alertname: CoconQueueStatsFailing, exp_alerts: []}
+      - {eval_time: 20m, alertname: CoconClaimErrors, exp_alerts: []}
+      - eval_time: 12m
+        alertname: CoconLeaseExpiries
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: Node runs lost their worker.
+              description: "Leases expired in the last 15 minutes: 1. Workers crashed, were killed (OOM, eviction) or stalled mid-run. Runs were requeued or marked interrupted."
+
+  - interval: 1m
+    input_series:
+      - series: cocon_build_info{instance="w1", version="v", commit="c"}
+        values: "_x10"
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: CoconAbsent
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: No cocon process is being scraped.
+              description: Prometheus sees no cocon_build_info series. Either every cocon process is down or scraping is broken.
+
+  - interval: 1m
+    input_series:
+      # http: 60 failed of 600 node runs per 10 min; 1 in 10 requests is a 500.
+      - series: cocon_node_run_duration_seconds_count{node_type="http.request@1", outcome="failed"}
+        values: "0+30x40"
+      - series: cocon_node_run_duration_seconds_count{node_type="http.request@1", outcome="succeeded"}
+        values: "0+30x40"
+      - series: cocon_node_run_duration_seconds_count{node_type="core.set@1", outcome="succeeded"}
+        values: "0+30x40"
+      - series: cocon_http_request_duration_seconds_count{method="GET", route="GET /v1/workflows", code="200"}
+        values: "0+90x40"
+      - series: cocon_http_request_duration_seconds_count{method="GET", route="GET /v1/workflows", code="500"}
+        values: "0+10x40"
+      - series: cocon_queue_stats_up{instance="w1"}
+        values: "0x40"
+      - series: cocon_claim_errors_total{instance="w1"}
+        values: "0+1x40"
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: CoconNodeFailures
+        exp_alerts:
+          - exp_labels: {severity: warning, node_type: http.request@1}
+            exp_annotations:
+              summary: http.request@1 node runs fail often.
+              description: "50% of http.request@1 runs failed over 10 minutes: a failing integration or credentials."
+      - eval_time: 30m
+        alertname: CoconAPIErrors
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: Over 5% of API requests fail with 5xx.
+              description: 10% of requests returned a server error. Check the API logs (they carry trace_id).
+      - eval_time: 30m
+        alertname: CoconQueueStatsFailing
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: cocon cannot read queue statistics.
+              description: The queue_stats() query fails in every process. Check database connectivity and the logs.
+      - eval_time: 30m
+        alertname: CoconClaimErrors
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: Workers fail to claim node runs.
+              description: Claims have failed for 10 minutes; no workflow makes progress. Usually the database is unreachable or overloaded.

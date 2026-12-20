@@ -41,9 +41,11 @@ processes.
 - **Binary data in S3** (ADR 0038) **or a ReadWriteMany claim**; pods share
   no disk, so the Compose bundle's local directory has no equivalent.
 - **Secure by default:** uid 65532, read-only root, no capabilities,
-  `RuntimeDefault` seccomp, no service account token. NetworkPolicy and
-  ServiceMonitor are opt-in (they depend on the cluster's CNI and
-  Prometheus Operator).
+  `RuntimeDefault` seccomp, no service account token. NetworkPolicy,
+  ServiceMonitor and PrometheusRule (the alerts of `deploy/monitoring`,
+  copied into the chart's `files/` because Helm cannot read outside the
+  chart; CI compares the copies) are opt-in: they depend on the cluster's
+  CNI and the Prometheus Operator.
 - **Tested on kind in CI** (`test/helm/helm-test.sh`): install, `helm
   test`, bootstrap, deploy and run a workflow, upgrade, rotate the master
   key; plus `helm lint`, `ct lint` and kubeconform.

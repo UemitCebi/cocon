@@ -102,8 +102,9 @@ This file indexes the project's documentation for AI agents and tools. Each link
 - [Connecting an agent (MCP)](docs/guides/agents-mcp.md): How to give a coding agent (Claude Code, Cursor, any MCP client) scoped access to a cocon project — issue an agent token with the right capabilities, connect it to the /mcp endpoint, and what the agent can and cannot do.
 - [Deployment guide](docs/guides/deployment.md): How the project is built and released to its environments.
 - [Development guide](docs/guides/development.md): How to set up, run, and contribute to the project locally.
+- [Operations guide](docs/guides/operations.md): Running cocon in production — choosing an install, hardening checklist, TLS, keys, backup and restore, upgrades, scaling, monitoring (dashboard, alerts with runbooks), troubleshooting.
 - [Testing guide](docs/guides/testing.md): How to run and write tests, and what the CI expects to be green.
-- [Troubleshooting](docs/guides/troubleshooting.md): Common failures and how to resolve them.
+- [Troubleshooting](docs/guides/troubleshooting.md): Common failures of a cocon installation — symptom, cause, fix.
 - [Workflows as code](docs/guides/workflows-as-code.md): How to keep a project's workflows in a git repository and validate, plan, deploy and pull them with the cocon CLI, including CI usage.
 
 ## Reference — factual surface (config, env, API)

@@ -1,0 +1,92 @@
+# Prometheus alerting rules for cocon (docs/guides/operations.md "Monitoring").
+#
+#   Prometheus:           rule_files: [cocon-rules.yaml]
+#   Prometheus Operator:  the Helm chart's metrics.prometheusRule.enabled
+#                         (a copy of this file in deploy/helm/cocon/files/)
+#
+# Metrics: docs/architecture/modules/metrics.md. The scrape job's name must
+# contain "cocon" (the chart's ServiceMonitor: <release>-cocon-metrics).
+# Tested with promtool: test/monitoring/cocon-rules.test.yaml.
+groups:
+  - name: cocon
+    rules:
+      - alert: CoconAbsent
+        expr: absent(cocon_build_info)
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: No cocon process is being scraped.
+          description: Prometheus sees no cocon_build_info series. Either every cocon process is down or scraping is broken.
+
+      - alert: CoconTargetDown
+        expr: up{job=~".*cocon.*"} == 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: cocon process {{ $labels.instance }} is down.
+          description: The metrics endpoint of {{ $labels.instance }} has not answered for 5 minutes.
+
+      - alert: CoconQueueBacklog
+        expr: max by (tenant_id) (cocon_queue_oldest_ready_age_seconds) > 300
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: Node runs of tenant {{ $labels.tenant_id }} wait over 5 minutes.
+          description: The oldest ready node run is {{ $value | humanizeDuration }} old. Workers cannot keep up (add workers or concurrency), or the tenant has hit its concurrency cap.
+
+      - alert: CoconQueueStatsFailing
+        expr: max(cocon_queue_stats_up) == 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: cocon cannot read queue statistics.
+          description: The queue_stats() query fails in every process. Check database connectivity and the logs.
+
+      - alert: CoconClaimErrors
+        expr: sum(rate(cocon_claim_errors_total[5m])) > 0
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: Workers fail to claim node runs.
+          description: Claims have failed for 10 minutes; no workflow makes progress. Usually the database is unreachable or overloaded.
+
+      - alert: CoconLeaseExpiries
+        expr: sum(increase(cocon_lease_expiries_total[15m])) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: Node runs lost their worker.
+          description: "Leases expired in the last 15 minutes: {{ $value | humanize }}. Workers crashed, were killed (OOM, eviction) or stalled mid-run. Runs were requeued or marked interrupted."
+
+      - alert: CoconNodeFailures
+        expr: |
+          (
+            sum by (node_type) (rate(cocon_node_run_duration_seconds_count{outcome="failed"}[10m]))
+              / sum by (node_type) (rate(cocon_node_run_duration_seconds_count[10m]))
+          ) > 0.2
+          and sum by (node_type) (rate(cocon_node_run_duration_seconds_count[10m])) > 0.05
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.node_type }} node runs fail often."
+          description: "{{ $value | humanizePercentage }} of {{ $labels.node_type }} runs failed over 10 minutes: a failing integration or credentials."
+
+      - alert: CoconAPIErrors
+        expr: |
+          sum(rate(cocon_http_request_duration_seconds_count{code=~"5.."}[5m]))
+            / sum(rate(cocon_http_request_duration_seconds_count[5m])) > 0.05
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: Over 5% of API requests fail with 5xx.
+          description: "{{ $value | humanizePercentage }} of requests returned a server error. Check the API logs (they carry trace_id)."
+
+      - alert: CoconAPISlow
+        # Reads only: MCP, webhooks and test runs may wait for executions.
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(cocon_http_request_duration_seconds_bucket{method="GET"}[5m]))) > 1
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: API reads are slow (p95 over 1 s).
+          description: "p95 of GET requests is {{ $value | humanizeDuration }}. Usually database load; check slow queries."

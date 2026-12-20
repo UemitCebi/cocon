@@ -118,8 +118,9 @@ humans can use the map below.
 - [Connecting an agent (MCP)](guides/agents-mcp.md) — How to give a coding agent (Claude Code, Cursor, any MCP client) scoped access to a cocon project — issue an agent token with the right capabilities, connect it to the /mcp endpoint, and what the agent can and cannot do.
 - [Deployment guide](guides/deployment.md) — How the project is built and released to its environments.
 - [Development guide](guides/development.md) — How to set up, run, and contribute to the project locally.
+- [Operations guide](guides/operations.md) — Running cocon in production — choosing an install, hardening checklist, TLS, keys, backup and restore, upgrades, scaling, monitoring (dashboard, alerts with runbooks), troubleshooting.
 - [Testing guide](guides/testing.md) — How to run and write tests, and what the CI expects to be green.
-- [Troubleshooting](guides/troubleshooting.md) — Common failures and how to resolve them.
+- [Troubleshooting](guides/troubleshooting.md) — Common failures of a cocon installation — symptom, cause, fix.
 - [Workflows as code](guides/workflows-as-code.md) — How to keep a project's workflows in a git repository and validate, plan, deploy and pull them with the cocon CLI, including CI usage.
 
 ### Reference — factual surface (config, env, API)
