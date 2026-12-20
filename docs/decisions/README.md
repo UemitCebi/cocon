@@ -20,6 +20,7 @@ Newest first.
 
 - [0045 Crystallization](0045-crystallization.md) — accepted
 - [0046 Release artifacts — signed multi-arch image](0046-release-artifacts.md) — accepted
+- [0047 Cross-tenant function owners use role policies instead of BYPASSRLS](0047-rls-role-policies.md) — accepted
 - [0044 Binary data in the Code node](0044-code-node-binary.md) — accepted
 - [0043 Split Out keeps binary data](0043-split-out-binary.md) — accepted
 - [0042 Binary data in fixtures](0042-binary-data-in-fixtures.md) — accepted
