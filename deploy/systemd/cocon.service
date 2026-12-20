@@ -1,0 +1,67 @@
+# cocon on one machine: api, worker and scheduler in one process
+# (docs/guides/deployment.md "Single VM (systemd)", deploy/systemd/README.md).
+#
+#   /usr/local/bin/cocon      the binary
+#   /etc/cocon/cocon.env      settings (from cocon.env.example), root:root 600
+#   /etc/cocon/master_key     credential master key, root:cocon 640
+#   /etc/cocon/master_key_previous   the same, empty except while rotating
+#
+# Runs as the system user cocon (useradd --system cocon); binary data lives
+# in /var/lib/cocon/blobs. Starting (and restarting) runs cocon-migrate first.
+[Unit]
+Description=cocon workflow engine
+Documentation=https://github.com/UemitCebi/cocon/blob/main/docs/guides/deployment.md
+Wants=network-online.target
+Requires=cocon-migrate.service
+After=network-online.target postgresql.service cocon-migrate.service
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/cocon serve --role=all
+EnvironmentFile=/etc/cocon/cocon.env
+# Key files, not environment variables: the environment is easier to leak.
+Environment=COCON_MASTER_KEY_FILE=/etc/cocon/master_key
+Environment=COCON_MASTER_KEY_PREVIOUS_FILE=/etc/cocon/master_key_previous
+Environment=COCON_BLOB_DIR=/var/lib/cocon/blobs
+StateDirectory=cocon cocon/blobs
+StateDirectoryMode=0700
+Restart=on-failure
+RestartSec=5s
+# Workers hand back or finish running node runs on SIGTERM.
+TimeoutStopSec=60s
+LimitNOFILE=65536
+
+# Hardening (systemd-analyze security cocon.service)
+User=cocon
+Group=cocon
+UMask=0077
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+SystemCallErrorNumber=EPERM
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target

@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-20: Milestone 2, step 8: `deploy/systemd` (sandboxed `cocon.service` as user `cocon`, `cocon-migrate.service` before every start; `systemd-analyze security` 1.2), CI job `systemd` (Debian 12 container booting systemd: install as the README says, run with the code node, restart, master key rotation).
 - 2026-12-20: Milestone 2, step 7: Helm chart `deploy/helm/cocon` ([ADR 0049](../decisions/0049-helm-chart.md)): external Postgres, migration hook Job, one Secret (own or kept hook resource), S3 or RWX for blobs, HPA/PDB/Ingress/NetworkPolicy/ServiceMonitor; CI job `helm` (helm lint, ct lint, kubeconform, `test/helm/helm-test.sh` on kind: install, helm test, bootstrap, run, upgrade, master key rotation). First local run: 7 s to a tested install on kind, 27 s for everything.
 - 2026-12-20: Milestone 2, step 6: master key rotation ([ADR 0048](../decisions/0048-master-key-rotation.md)): `COCON_MASTER_KEY_PREVIOUS`, `cocon admin rotate-master-key` (per tenant, idempotent), `deploy/compose/rotate-master-key.sh` (no downtime, two rolling restarts), rotation round trip added to the install test.
 - 2026-12-20: Milestone 2, step 5: install test in CI (`install.yml`): bundle from scratch, bootstrap, CLI validate/test/deploy over HTTPS, a run, backup and restore, timings in the job summary. First local run: 20 s to a bootstrapped server, 46 s for everything; the CI job summary is the number to quote.
@@ -24,11 +25,11 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Milestone 2, step 8: systemd unit.
+- Milestone 2, step 9: operations guide, dashboards, alerts, `SECURITY.md`.
 
 ## Blocked on the maintainer
 - Nothing right now.
 
 ## Next
-- Milestone 2, step 9: operations guide with dashboards and `SECURITY.md`.
+- After milestone 2: README status "experimental" → "pre-1.0"; milestone 3 (client tooling).
 - Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.

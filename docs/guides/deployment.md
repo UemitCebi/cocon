@@ -7,6 +7,7 @@ related_code:
   - deploy/compose
   - deploy/postgres
   - deploy/helm
+  - deploy/systemd
   - .github/workflows/image.yml
 ---
 
@@ -62,6 +63,19 @@ docker compose run --rm api admin bootstrap --tenant acme --email you@example.co
   roles come from the init script and must have the same passwords, and the
   master key must be the one the backup was taken with (after a rotation:
   `secrets/master_key.<time>.old`).
+
+## Single VM (systemd)
+
+[`deploy/systemd`](../../deploy/systemd/README.md) runs one `cocon serve
+--role=all` process as the system user `cocon`, without containers:
+`cocon-migrate.service` applies migrations as `cocon_owner` before every
+(re)start of `cocon.service`, settings live in `/etc/cocon/cocon.env`, the
+master key in `/etc/cocon/master_key` (`root:cocon 640`), binary data in
+`/var/lib/cocon/blobs`. The unit uses systemd's sandboxing
+(`systemd-analyze security`: 1.2, "OK"), which the JavaScript code node runs
+under unchanged. Put a TLS proxy in front of `127.0.0.1:8080`. The README
+has the install, upgrade, backup and master key rotation commands;
+`test/systemd/systemd-test.sh` (CI job `systemd`) runs them on Debian 12.
 
 ## Kubernetes (Helm)
 
@@ -138,7 +152,8 @@ again. Then back up the new key. **Keep the `.old` key as long as you keep
 backups taken before the rotation**: restoring one needs the key it was
 taken with.
 
-Elsewhere (Helm, systemd), follow the same three steps:
+Elsewhere follow the same three steps (Helm: [above](#kubernetes-helm);
+systemd: [`deploy/systemd/README.md`](../../deploy/systemd/README.md)):
 
 1. Generate a key (`openssl rand -base64 32`). Set it as `COCON_MASTER_KEY`
    and the old key as `COCON_MASTER_KEY_PREVIOUS` (or the `_FILE`
