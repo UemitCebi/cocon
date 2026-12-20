@@ -27,6 +27,8 @@ echo "== dashboard queries"
 jq -r '[.panels[] | .targets[]? | .expr] | to_entries[] | "      - record: q\(.key)\n        expr: \(.value | @json)"' "$dash" \
 	| sed -e 's/\$__rate_interval/5m/g' -e 's/\$job/.*/g' > "$work/body"
 { echo "groups:"; echo "  - name: dashboard"; echo "    rules:"; cat "$work/body"; } > "$work/dashboard-rules.yaml"
+# The tools run as unprivileged users inside their containers.
+chmod -R a+rX "$work"
 promtool check rules /work/dashboard-rules.yaml
 
 echo "== Grafana loads the dashboard"
