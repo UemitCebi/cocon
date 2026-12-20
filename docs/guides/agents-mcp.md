@@ -1,7 +1,7 @@
 ---
 title: Connecting an agent (MCP)
 status: current
-summary: How to give a coding agent (Claude Code, Cursor, any MCP client) scoped access to a cocon project — issue an agent token with the right capabilities, connect it to the /mcp endpoint, and what the agent can and cannot do.
+summary: How to give a coding agent scoped access to a cocon project — issue an agent token with the right capabilities (cocon agent-token create), copy-paste MCP configurations for Claude Code, Cursor, VS Code, Windsurf, Codex and generic Streamable HTTP clients, and what the agent can and cannot do.
 ---
 
 # Connecting an agent (MCP)
@@ -39,14 +39,157 @@ Rules that always apply:
 
 ## 2. Connect the agent
 
-Claude Code:
+Every client needs the same two things: the URL `https://<server>/mcp`
+(Streamable HTTP, stateless) and the header `Authorization: Bearer cca_…`.
+`cocon agent-token create` prints the snippets below with your URL filled
+in. They read the token from the environment variable `COCON_AGENT_TOKEN`
+wherever the client supports it, so the token never lands in a file you
+commit:
 
 ```sh
-claude mcp add --transport http cocon "$COCON_URL/mcp" --header "Authorization: Bearer cca_…"
+export COCON_AGENT_TOKEN=cca_…   # in your shell profile or a secret manager, not in the repository
 ```
 
-Other clients: configure an MCP server with the Streamable HTTP transport,
-the URL `<server>/mcp`, and the header `Authorization: Bearer cca_…`.
+Restart or reload the client after changing its configuration. Clients
+load the tool list once per connection (see [section 3](#3-what-the-agent-sees)).
+
+### Claude Code
+
+```sh
+claude mcp add --transport http cocon https://cocon.example.com/mcp \
+  --header "Authorization: Bearer $COCON_AGENT_TOKEN"
+```
+
+This stores the expanded token in `~/.claude.json` for the current
+project (`--scope user` for all projects). To share the server with your
+team, commit a `.mcp.json` instead; Claude Code expands `${VAR}` in URLs
+and headers at start:
+
+```json
+{
+  "mcpServers": {
+    "cocon": {
+      "type": "http",
+      "url": "https://cocon.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${COCON_AGENT_TOKEN}" }
+    }
+  }
+}
+```
+
+Check with `claude mcp list`, or `/mcp` in a session.
+
+### Cursor
+
+`~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (this project):
+
+```json
+{
+  "mcpServers": {
+    "cocon": {
+      "url": "https://cocon.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${env:COCON_AGENT_TOKEN}" }
+    }
+  }
+}
+```
+
+### VS Code (GitHub Copilot agent mode)
+
+`.vscode/mcp.json`, or the user configuration (*MCP: Open User
+Configuration*). VS Code asks for the token once and stores it in its
+secret storage:
+
+```json
+{
+  "inputs": [
+    { "type": "promptString", "id": "cocon-token", "description": "cocon agent token", "password": true }
+  ],
+  "servers": {
+    "cocon": {
+      "type": "http",
+      "url": "https://cocon.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${input:cocon-token}" }
+    }
+  }
+}
+```
+
+`"Bearer ${env:COCON_AGENT_TOKEN}"` works too. Newer VS Code versions
+also read the portable Copilot format (`mcpServers` with
+`"type": "http"` and `"Bearer ${COCON_AGENT_TOKEN}"`, in
+`~/.copilot/mcp-config.json`), which has no `${input:…}`.
+
+### Windsurf
+
+`~/.codeium/windsurf/mcp_config.json`, then *Refresh* in the Cascade MCP
+panel:
+
+```json
+{
+  "mcpServers": {
+    "cocon": {
+      "serverUrl": "https://cocon.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${env:COCON_AGENT_TOKEN}" }
+    }
+  }
+}
+```
+
+Recent builds accept `url` as well as `serverUrl`; some newer builds read
+`~/.config/devin/mcp_config.json` instead.
+
+### Codex (OpenAI Codex CLI)
+
+```sh
+codex mcp add cocon --url https://cocon.example.com/mcp --bearer-token-env-var COCON_AGENT_TOKEN
+```
+
+or in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.cocon]
+url = "https://cocon.example.com/mcp"
+bearer_token_env_var = "COCON_AGENT_TOKEN"   # the variable's name, not the token
+```
+
+Codex reads the variable when it starts; it does not expand `${…}` in
+the file.
+
+### Other clients
+
+Any client with the Streamable HTTP transport: URL
+`https://cocon.example.com/mcp`, header
+`Authorization: Bearer cca_…`. cocon's endpoint is stateless (no
+session ID, no server-sent events needed) and answers `401` without a
+valid agent token.
+
+Clients that only start local (stdio) servers, such as Claude Desktop's
+configuration file, can bridge with
+[mcp-remote](https://github.com/geelen/mcp-remote):
+
+```json
+{
+  "mcpServers": {
+    "cocon": {
+      "command": "npx",
+      "args": ["mcp-remote", "https://cocon.example.com/mcp", "--header", "Authorization:${AUTH_HEADER}"],
+      "env": { "AUTH_HEADER": "Bearer cca_…" }
+    }
+  }
+}
+```
+
+(No space after `Authorization:`: on Windows, spaces in arguments are not
+passed through correctly; spaces in `env` values are fine.)
+
+To check a token without a client:
+
+```sh
+curl -sS https://cocon.example.com/mcp -H "Authorization: Bearer $COCON_AGENT_TOKEN" \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"curl","version":"1"}}}'
+```
 
 ## 3. What the agent sees
 
@@ -71,10 +214,9 @@ every call is an execution you can inspect and an audit event. Issue the
 token with the node types and credential names it may use; empty lists
 allow nothing:
 
-```bash
-curl -X POST http://localhost:8080/v1/projects/$PROJECT/agent-tokens \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-  -d '{"name": "support agent", "capabilities": ["act"], "actTypes": ["http.request@1"], "actCredentials": ["shop-api"]}'
+```sh
+cocon agent-token create --project default --name "support agent" \
+  --capability act --act-type http.request@1 --act-credential shop-api
 ```
 
 The agent names each kind of work with a stable `task` (`refund-order`)

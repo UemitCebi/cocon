@@ -117,7 +117,7 @@ humans can use the map below.
 
 ### Guides — how to work on it
 
-- [Connecting an agent (MCP)](guides/agents-mcp.md) — How to give a coding agent (Claude Code, Cursor, any MCP client) scoped access to a cocon project — issue an agent token with the right capabilities, connect it to the /mcp endpoint, and what the agent can and cannot do.
+- [Connecting an agent (MCP)](guides/agents-mcp.md) — How to give a coding agent scoped access to a cocon project — issue an agent token with the right capabilities (cocon agent-token create), copy-paste MCP configurations for Claude Code, Cursor, VS Code, Windsurf, Codex and generic Streamable HTTP clients, and what the agent can and cannot do.
 - [Deployment guide](guides/deployment.md) — How the project is built and released to its environments.
 - [Development guide](guides/development.md) — How to set up, run, and contribute to the project locally.
 - [GitHub Action](guides/github-action.md) — How to validate, test, plan and deploy a repository of cocon workflows from GitHub Actions with the action in this repository — inputs, outputs, a copy-paste pull request and main workflow, and how it is tested in CI.
