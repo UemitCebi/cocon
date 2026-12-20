@@ -16,7 +16,7 @@ Exposes Prometheus metrics for an operator ([ADR 0020](../../decisions/0020-obse
 
 Package `cocon.xebi.io/internal/metrics`.
 
-- `metrics.go` — `New(queue, cacheFor, log)`, `Metrics` (implements `runner.Observer` and `api.HTTPObserver`), `Handler`, `Serve(ctx, addr, log)`, the scrape-time queue collector.
+- `metrics.go` — `New(queue, cacheFor, log)`, `Metrics` (implements `runner.Observer` and `api.HTTPObserver`), `Handler`, `Serve(ctx, addr, log)` (also answers `GET /healthz` with 200, the liveness probe for worker and scheduler processes, which have no API listener; it does not touch the database), the scrape-time queue collector.
 
 ## Interfaces / contracts
 

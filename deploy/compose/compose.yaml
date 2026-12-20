@@ -1,0 +1,174 @@
+# cocon production bundle for one server (docs/guides/deployment.md).
+#
+#   ./init.sh cocon.example.com      # writes .env and secrets/ (once)
+#   docker compose up -d
+#   docker compose run --rm api admin bootstrap --tenant acme --email you@example.com
+#
+# Caddy terminates TLS (automatic certificates; for "localhost" a local CA).
+# Only Caddy publishes ports. Postgres sits on an internal network without
+# internet access; only workers can reach the internet (to call the systems
+# workflows integrate), and node traffic stays behind cocon's network guard.
+name: cocon-server
+
+x-cocon: &cocon
+  image: ghcr.io/uemitcebi/cocon:${COCON_VERSION:-edge}
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  secrets: [master_key]
+  volumes:
+    - blobs:/data/blobs
+  networks: [backend]
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+
+x-cocon-env: &cocon-env
+  COCON_DATABASE_URL: postgres://cocon_app:${COCON_APP_PASSWORD:?run ./init.sh first}@postgres:5432/cocon?sslmode=disable
+  COCON_MASTER_KEY_FILE: /run/secrets/master_key
+  COCON_PUBLIC_URL: https://${COCON_DOMAIN:?run ./init.sh first}
+  COCON_BLOB_DIR: /data/blobs
+  COCON_METRICS_ADDR: 0.0.0.0:9464          # backend network only, never published
+  COCON_LOG_LEVEL: ${COCON_LOG_LEVEL:-info}
+  COCON_HTTP_ALLOWED_CIDRS: ${COCON_HTTP_ALLOWED_CIDRS:-}
+  TMPDIR: /tmp
+
+services:
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      COCON_DOMAIN: ${COCON_DOMAIN:?run ./init.sh first}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks: [edge]
+    depends_on:
+      api:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: cocon
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run ./init.sh first}
+      COCON_OWNER_PASSWORD: ${COCON_OWNER_PASSWORD:?run ./init.sh first}
+      COCON_APP_PASSWORD: ${COCON_APP_PASSWORD:?run ./init.sh first}
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ../postgres/init:/docker-entrypoint-initdb.d:ro
+      - ../postgres/roles.psql:/cocon/roles.psql:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d cocon"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    image: ghcr.io/uemitcebi/cocon:${COCON_VERSION:-edge}
+    command: ["migrate", "up"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      COCON_DATABASE_URL: postgres://cocon_app:${COCON_APP_PASSWORD}@postgres:5432/cocon?sslmode=disable
+      COCON_MIGRATION_DATABASE_URL: postgres://cocon_owner:${COCON_OWNER_PASSWORD}@postgres:5432/cocon?sslmode=disable
+    networks: [backend]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    <<: *cocon
+    command: ["serve", "--role=api"]
+    environment:
+      <<: *cocon-env
+    networks: [backend, edge]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/cocon", "healthcheck"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  worker:
+    <<: *cocon
+    command: ["serve", "--role=worker"]
+    environment:
+      <<: *cocon-env
+      COCON_WORKER_CONCURRENCY: ${COCON_WORKER_CONCURRENCY:-16}
+    networks: [backend, egress]
+    deploy:
+      replicas: ${COCON_WORKERS:-2}
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/cocon", "healthcheck", "http://127.0.0.1:9464/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  scheduler:
+    <<: *cocon
+    command: ["serve", "--role=scheduler"]
+    environment:
+      <<: *cocon-env
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/cocon", "healthcheck", "http://127.0.0.1:9464/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  backup:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/cocon/backup.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: cocon
+      BACKUP_INTERVAL_HOURS: ${COCON_BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_KEEP_DAYS: ${COCON_BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - ./backup.sh:/cocon/backup.sh:ro
+      - ./backups:/backups
+      - blobs:/data/blobs:ro
+    networks: [backend]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  # Maintenance shell for restore.sh (not started by `up`).
+  tools:
+    image: postgres:18-alpine
+    profiles: [tools]
+    entrypoint: ["/bin/sh"]
+    volumes:
+      - ./backups:/backups:ro
+      - blobs:/data/blobs
+    networks: [backend]
+
+secrets:
+  master_key:
+    file: ./secrets/master_key
+
+volumes:
+  pgdata:
+  blobs:
+  caddy-data:
+  caddy-config:
+
+networks:
+  edge: {}             # Caddy ↔ API
+  egress: {}           # workers → the internet
+  backend:
+    internal: true     # Postgres and cocon processes, no internet access

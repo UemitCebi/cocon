@@ -4,6 +4,7 @@ status: current
 summary: How the project is built and released to its environments.
 related_code:
   - Dockerfile
+  - deploy/compose
   - deploy/postgres
   - .github/workflows/image.yml
 ---
@@ -14,6 +15,50 @@ There is no hosted environment yet. The deployable artifact is the container
 image built from the root `Dockerfile`: a static binary on distroless,
 non-root (uid 65532), for `linux/amd64` and `linux/arm64`
 ([ADR 0046](../decisions/0046-release-artifacts.md)).
+
+## Single server (Docker Compose)
+
+[`deploy/compose/`](../../deploy/compose/README.md) is the production setup
+for one server: Caddy with automatic TLS, Postgres 18 with a persistent
+volume, separate `api`, `worker` (2 replicas) and `scheduler` containers,
+and a `backup` service.
+
+```bash
+cd deploy/compose
+./init.sh cocon.example.com      # .env with generated passwords, secrets/master_key
+docker compose up -d --wait
+docker compose run --rm api admin bootstrap --tenant acme --email you@example.com
+```
+
+- **Networks:** only Caddy publishes ports (80, 443). Postgres and the
+  cocon processes share an internal network without internet access;
+  workers also join an egress network to reach the systems workflows call
+  (still behind the network guard). Metrics (`:9464`) stay on the internal
+  network.
+- **Containers:** cocon runs read-only, as uid 65532, without capabilities
+  and with `no-new-privileges`. Health checks use `cocon healthcheck`
+  (`/readyz` for the API, `/healthz` on the metrics listener for workers and
+  the scheduler).
+- **Secrets:** database passwords live in `.env` (mode 600); the credential
+  master key is the file `secrets/master_key`, mounted as a Compose secret
+  (`COCON_MASTER_KEY_FILE`). `init.sh` never overwrites either. Back both up
+  away from the server.
+- **Scaling workers:** `docker compose up -d --scale worker=4` (or
+  `COCON_WORKERS` in `.env`).
+- **Upgrades:** set `COCON_VERSION` in `.env` (pin a version in
+  production), then `docker compose pull && docker compose up -d`; the
+  `migrate` service applies new migrations before the cocon processes start.
+- **Backups:** the `backup` service writes `backups/cocon-<time>.dump`
+  (`pg_dump` custom format) and `backups/cocon-<time>-blobs.tar.gz` every
+  `COCON_BACKUP_INTERVAL_HOURS` (24) and keeps them `COCON_BACKUP_KEEP_DAYS`
+  (14). Take one now with `docker compose exec backup sh /cocon/backup.sh
+  once`. Copy `backups/` off the server.
+- **Restore:** `./restore.sh backups/cocon-<time>.dump` stops cocon,
+  replaces the database and binary data, runs migrations and starts
+  everything again. On a new server, first restore `.env` and `secrets/`,
+  then `docker compose up -d --wait postgres`, then `./restore.sh`; the
+  roles come from the init script and must have the same passwords, and the
+  master key must be the old one.
 
 ## Image
 
