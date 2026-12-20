@@ -21,7 +21,7 @@ func NewRootCmd() *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
-	root.AddCommand(newServeCmd(), newMigrateCmd(), newRunCmd(), newAdminCmd(),
+	root.AddCommand(newServeCmd(), newMigrateCmd(), newRunCmd(), newAdminCmd(), newHealthcheckCmd(),
 		newValidateCmd(), newPlanCmd(), newDeployCmd(), newPullCmd(), newTestCmd(), &cobra.Command{
 			Use:   "version",
 			Short: "Print version information",
