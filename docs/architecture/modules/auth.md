@@ -24,7 +24,7 @@ Package `cocon.xebi.io/internal/auth`.
 - `permissions.go` — `Permission` strings, `TenantRole`, `ProjectRole`, `Principal` with `Can` (tenant permissions) and `CanInProject`. `execution:resume` (resume a waiting execution) belongs to the runner role and up. Agent scopes: `Capability` (`invoke`, `diagnose`, `author`, `act`), `AgentScope` (with `ActTypes`, `ActCredentials`), `Principal.Scope`, `IsAgent`, `MayUseWorkflow`, `MayInvoke`, `LimitedToWorkflows`, `MayActWith`.
 - `agent.go` — `CreateAgentToken`, `ListAgentTokens`, `RevokeAgentToken`, `AgentToken`, `NewAgentToken`.
 - `limiter.go` — in-process fixed-window limiter for failed logins (10 per 15 minutes per tenant and email).
-- `service.go` — `Service`: `Login`, `Authenticate`, `Logout`, `Bootstrap`, `Me`, `ChangePassword`, tokens, users, `CreateProject`, `ListProjects`, `Authorize`, members. Errors: `ErrUnauthenticated`, `ErrInvalidLogin`, `ErrRateLimited`, `ErrForbidden`, `ErrNotFound`, `ErrConflict`, `*InvalidError`.
+- `service.go` — `Service`: `Login`, `Authenticate`, `Logout`, `Bootstrap`, `BootstrapWith`, `Me`, `ChangePassword`, tokens, users, `CreateProject`, `ListProjects`, `Authorize`, members. Errors: `ErrUnauthenticated`, `ErrInvalidLogin`, `ErrRateLimited`, `ErrForbidden`, `ErrNotFound`, `ErrConflict`, `*InvalidError`.
 - `auth_test.go` — unit tests; the HTTP flow is tested in `internal/api/auth_integration_test.go`.
 
 ## Interfaces / contracts
@@ -42,7 +42,7 @@ Package `cocon.xebi.io/internal/auth`.
   - An invoke list limits running (`MayInvoke`). It also limits reading (`MayUseWorkflow`) unless the token has `diagnose` or `author`; such tokens are refused project-wide views (`LimitedToWorkflows`).
   - Agent tokens cannot change passwords, manage personal or agent tokens, or list project members.
   - Listing and revoking: project admins see and revoke all of a project's agent tokens, others only their own.
-- `Bootstrap` creates a tenant, its owner without a password and a personal token; it fails if the tenant exists.
+- `BootstrapWith` creates a tenant, its owner (with a password if given) and optionally a first project with the owner as admin, and issues a personal token; it validates the email, password and project name before creating anything and fails if the tenant exists. `Bootstrap` is the same without password and project (used by tests).
 
 ## Gotchas
 
