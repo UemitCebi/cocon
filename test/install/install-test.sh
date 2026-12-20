@@ -125,6 +125,21 @@ runs=$(api "https://localhost/v1/workflows/$wid/executions" | jq '.items | lengt
 [ "$runs" = 1 ] || fail "after restore: $runs executions, want 1 (the one before the backup)"
 restored=$(since "$res_start")
 
+# --- master key rotation ------------------------------------------------------------
+log "operator: rotate-master-key.sh"
+rot_start=$(date +%s)
+cid=$(api -X POST "https://localhost/v1/projects/$pid/credentials" -d '{"name":"crm","type":"httpBearer","data":{"token":"before-rotation"}}' | jq -r .id)
+[ -n "$cid" ] && [ "$cid" != null ] || fail "credential not created"
+old_key=$(cat "$work/deploy/compose/secrets/master_key")
+sed "s|docker compose |docker compose -p $project |" "$work/deploy/compose/rotate-master-key.sh" > "$work/deploy/compose/rotate-test.sh"
+(cd "$work/deploy/compose" && sh rotate-test.sh)
+[ "$(cat "$work/deploy/compose/secrets/master_key")" != "$old_key" ] || fail "master key unchanged"
+[ ! -s "$work/deploy/compose/secrets/master_key_previous" ] || fail "previous key left configured"
+# Updating a credential unwraps its tenant key: works only with the new key.
+api -X PATCH "https://localhost/v1/credentials/$cid" -d '{"data":{"token":"after-rotation"}}' >/dev/null || fail "credential unusable after rotation"
+dc run --rm -T api admin rotate-master-key >/dev/null || fail "a tenant key is still on the old master key"
+rotated=$(since "$rot_start")
+
 # --- report -----------------------------------------------------------------------
 report=$(cat <<EOF
 | Step | Seconds |
@@ -134,6 +149,7 @@ report=$(cat <<EOF
 | Engineer: \`cocon validate\`, \`test\`, \`deploy --publish\` | $deployed |
 | Engineer: … + first run succeeded | $engineer |
 | Backup, restore, everything healthy again | $restored |
+| Master key rotation (two rolling restarts) | $rotated |
 | **Total** | **$(since "$start")** |
 EOF
 )

@@ -15,7 +15,7 @@ related_code:
 task test                 # all tests incl. integration (needs Docker), with -race; also the pkg/sdk module
 task test:unit            # unit tests only (-short)
 task test:chaos           # chaos tests: real processes killed/paused mid-run (needs Docker)
-task test:install         # install deploy/compose from scratch, deploy, run, restore; prints timings (Docker, ports 80/443)
+task test:install         # install deploy/compose from scratch, deploy, run, restore, rotate the master key; prints timings (Docker, ports 80/443)
 task test:golden:update   # regenerate golden workflow results, then review the diff
 task bench                # engine benchmarks; compare with docs/reference/benchmarks.md
 go test ./internal/store -run TestTenantIsolation -v   # a single test
@@ -33,7 +33,8 @@ amd64 and arm64. `.github/workflows/install.yml` runs the install test
 `admin bootstrap`), checks HTTPS, login, the MCP endpoint and that only
 Caddy publishes ports, validates, tests, deploys and runs
 `test/install/repo` with the CLI over HTTPS, then backs up, restores and
-checks the run survived. It writes the timings to the job summary; every
+checks the run survived, and finally rotates the master key with
+`rotate-master-key.sh` and checks a credential still opens. It writes the timings to the job summary; every
 install time cocon publishes comes from there. `.github/workflows/maat.yml`
 runs `maat check`.
 

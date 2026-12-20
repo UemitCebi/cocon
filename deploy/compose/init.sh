@@ -24,9 +24,11 @@ password() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 umask 077
 mkdir -p secrets backups
 head -c 32 /dev/urandom | base64 | tr -d '\n' > secrets/master_key
-# The file is bind-mounted into the containers, which run as uid 65532; the
+# Empty unless a rotation is in progress (rotate-master-key.sh).
+: > secrets/master_key_previous
+# The files are bind-mounted into the containers, which run as uid 65532; the
 # directory (700) keeps other users on this host out.
-chmod 644 secrets/master_key
+chmod 644 secrets/master_key secrets/master_key_previous
 
 sed -e "s|^COCON_DOMAIN=.*|COCON_DOMAIN=$domain|" \
 	-e "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$(password)|" \

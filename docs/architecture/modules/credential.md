@@ -19,8 +19,8 @@ Uses `store` for persistence (tables `tenant_keys`, `credentials`, RLS) and
 
 Package `cocon.xebi.io/internal/credential`.
 
-- `vault.go` — `Vault` (`Create`, `Update`, `Rename`, `Delete`, `List`, `ForWorkflow`), errors.
-- `vault_test.go` — integration tests: project boundary, tenant isolation, wrong master key, no plaintext, concurrent first use.
+- `vault.go` — `Vault` (`Create`, `Update`, `Rename`, `Delete`, `List`, `ForWorkflow`, `WithPreviousMasterKey`, `RotateMasterKey`), errors.
+- `vault_test.go` — integration tests: project boundary, tenant isolation, wrong master key, no plaintext, concurrent first use; `TestRotateMasterKey`: reading during the switch, re-wrap counts, idempotence, an unknown master key reported.
 
 ## Interfaces / contracts
 
@@ -28,7 +28,8 @@ Package `cocon.xebi.io/internal/credential`.
 - The tenant key is created on first use; concurrent first uses converge on one key (`ON CONFLICT DO NOTHING` + re-read).
 - `ForWorkflow` only returns credentials of the workflow's project; anything else is `ErrNotFound`. It returns `Resolved{Credential, Secrets}`; `Secrets` are the secret field values for redaction.
 - `List` and `Get` return metadata only.
-- Errors: `ErrNotFound`, `ErrNameTaken`, `ErrUnknownType`, `ErrInvalidData` (fields do not match the type), `ErrNoMasterKey`.
+- Master key rotation ([ADR 0048](../../decisions/0048-master-key-rotation.md)): a tenant key opens with the current master key or, if set with `WithPreviousMasterKey`, the previous one, chosen by its `master_key_id`; new tenant keys always use the current key. `RotateMasterKey` re-wraps (never re-encrypts) every tenant key on the previous key, one transaction per tenant with `FOR UPDATE`, skips keys already on the current key, and returns `RotationResult{Rewrapped, Current, Tenants}`; keys on neither key are joined into the error after all other tenants.
+- Errors: `ErrNotFound`, `ErrNameTaken`, `ErrUnknownType`, `ErrInvalidData` (fields do not match the type), `ErrNoMasterKey`, `ErrWrongMasterKey` (tenant key wrapped by a key that is not configured).
 - Without a master key every operation returns `ErrNoMasterKey`.
 
 ## Gotchas

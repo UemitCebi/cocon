@@ -201,14 +201,27 @@ func newRegistry(cfg config.Config) *registry.Registry {
 // newEngine wires the engine with the registry and the credential vault.
 func newEngine(cfg config.Config, st *store.Store, log *slog.Logger) (*runner.Engine, *registry.Registry, *credential.Vault) {
 	reg := newRegistry(cfg)
-	var master *crypto.MasterKey
-	if cfg.MasterKey != "" {
-		master, _ = crypto.ParseMasterKey(cfg.MasterKey) // validated by config.Load
-	} else {
+	master, previous := masterKeys(cfg)
+	if master == nil {
 		log.Warn("COCON_MASTER_KEY is not set: nodes cannot use credentials")
 	}
-	vault := credential.NewVault(st, master, reg)
+	if previous != nil {
+		log.Info("master key rotation in progress: tenant keys wrapped by the previous key stay readable until `cocon admin rotate-master-key` has run", "current", master.ID(), "previous", previous.ID())
+	}
+	vault := credential.NewVault(st, master, reg).WithPreviousMasterKey(previous)
 	return runner.New(st, reg, vault), reg, vault
+}
+
+// masterKeys parses the configured master keys (validated by config.Load);
+// either may be nil.
+func masterKeys(cfg config.Config) (current, previous *crypto.MasterKey) {
+	if cfg.MasterKey != "" {
+		current, _ = crypto.ParseMasterKey(cfg.MasterKey)
+	}
+	if cfg.MasterKeyPrevious != "" {
+		previous, _ = crypto.ParseMasterKey(cfg.MasterKeyPrevious)
+	}
+	return current, previous
 }
 
 // workerID returns the configured worker ID or hostname-pid, so leases and logs

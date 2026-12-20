@@ -14,12 +14,14 @@ import (
 	"golang.org/x/term"
 
 	"cocon.xebi.io/internal/auth"
+	"cocon.xebi.io/internal/credential"
+	"cocon.xebi.io/internal/crypto"
 	"cocon.xebi.io/internal/store"
 )
 
 func newAdminCmd() *cobra.Command {
 	cmd := &cobra.Command{Use: "admin", Short: "Installation administration"}
-	cmd.AddCommand(newBootstrapCmd())
+	cmd.AddCommand(newBootstrapCmd(), newRotateMasterKeyCmd())
 	return cmd
 }
 
@@ -153,4 +155,66 @@ Give a coding agent access to the project (docs/guides/agents-mcp.md):
     -d '{"name": "my agent", "capabilities": ["author"]}'
 `, base, r.ProjectID)
 	}
+}
+
+func newRotateMasterKeyCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "rotate-master-key",
+		Short: "Re-wrap every tenant key with a new credential master key",
+		Long: `Rotate-master-key re-wraps every tenant key wrapped by the previous master
+key (COCON_MASTER_KEY_PREVIOUS) with the current one (COCON_MASTER_KEY).
+Credentials themselves are not re-encrypted. Run it with the same
+configuration as the servers, after all of them have been restarted with
+both keys; they keep decrypting credentials during and after the run
+(ADR 0048, docs/guides/deployment.md "Rotating the master key"):
+
+  1. Generate a new key; make it COCON_MASTER_KEY and the old one
+     COCON_MASTER_KEY_PREVIOUS. Restart every cocon process.
+  2. cocon admin rotate-master-key
+  3. Remove COCON_MASTER_KEY_PREVIOUS and restart again.
+
+The command is idempotent: keys already wrapped by the current master key
+are skipped, so an interrupted run can be started again. It fails if a
+tenant key is wrapped by neither key.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := loadConfig()
+			if err != nil {
+				return err
+			}
+			current, previous := masterKeys(cfg)
+			if current == nil {
+				return errors.New("COCON_MASTER_KEY (the new master key) is not set")
+			}
+			st, err := store.Open(cmd.Context(), cfg.DatabaseURL)
+			if err != nil {
+				return err
+			}
+			defer st.Close()
+			if err := st.CheckSchema(cmd.Context()); err != nil {
+				return err
+			}
+			w := cmd.OutOrStdout()
+			if previous == nil {
+				fmt.Fprintf(w, "COCON_MASTER_KEY_PREVIOUS is not set: only checking that every tenant key is wrapped by %s.\n", current.ID())
+			}
+			res, err := credential.NewVault(st, current, nil).WithPreviousMasterKey(previous).RotateMasterKey(cmd.Context())
+			fmt.Fprintf(w, "Tenants  %d\nRe-wrapped from %s  %d\nAlready on %s  %d\n",
+				res.Tenants, previousID(previous), res.Rewrapped, current.ID(), res.Current)
+			if err != nil {
+				return fmt.Errorf("some tenant keys were not rotated (nothing was lost; fix the configuration and run again):\n%w", err)
+			}
+			if previous != nil {
+				fmt.Fprintln(w, "\nDone. Remove COCON_MASTER_KEY_PREVIOUS, restart every cocon process, and keep the old key as long as you keep backups taken before this run.")
+			}
+			return nil
+		},
+	}
+}
+
+func previousID(k *crypto.MasterKey) string {
+	if k == nil {
+		return "previous key"
+	}
+	return k.ID()
 }

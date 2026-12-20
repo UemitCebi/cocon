@@ -62,6 +62,40 @@ func TestMasterKeyFile(t *testing.T) {
 	}
 }
 
+func TestMasterKeyPrevious(t *testing.T) {
+	keyA := "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+	keyB := "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBA="
+	dir := t.TempDir()
+	write := func(name, content string) string {
+		t.Helper()
+		if err := os.WriteFile(dir+"/"+name, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return dir + "/" + name
+	}
+	empty, prev := write("empty", "\n"), write("prev", keyA+"\n")
+
+	cfg, err := Load(env(map[string]string{"COCON_DATABASE_URL": "x", "COCON_MASTER_KEY": keyB, "COCON_MASTER_KEY_PREVIOUS_FILE": prev}))
+	if err != nil || cfg.MasterKeyPrevious != keyA {
+		t.Fatalf("file: got %q %v", cfg.MasterKeyPrevious, err)
+	}
+	cfg, err = Load(env(map[string]string{"COCON_DATABASE_URL": "x", "COCON_MASTER_KEY": keyB, "COCON_MASTER_KEY_PREVIOUS_FILE": empty}))
+	if err != nil || cfg.MasterKeyPrevious != "" {
+		t.Fatalf("empty file means none: got %q %v", cfg.MasterKeyPrevious, err)
+	}
+	for name, vars := range map[string]map[string]string{
+		"without current": {"COCON_MASTER_KEY_PREVIOUS": keyA},
+		"same as current": {"COCON_MASTER_KEY": keyA, "COCON_MASTER_KEY_PREVIOUS": keyA},
+		"invalid":         {"COCON_MASTER_KEY": keyB, "COCON_MASTER_KEY_PREVIOUS": "short"},
+		"both forms":      {"COCON_MASTER_KEY": keyB, "COCON_MASTER_KEY_PREVIOUS": keyA, "COCON_MASTER_KEY_PREVIOUS_FILE": prev},
+	} {
+		vars["COCON_DATABASE_URL"] = "x"
+		if _, err := Load(env(vars)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
 func TestMetricsAddrOff(t *testing.T) {
 	cfg, err := Load(env(map[string]string{"COCON_DATABASE_URL": "postgres://app@db/cocon", "COCON_METRICS_ADDR": "off"}))
 	if err != nil || cfg.MetricsAddr != "" {

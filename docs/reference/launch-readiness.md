@@ -246,7 +246,7 @@ These came up in the audit and are not in the original plan, or change it.
    that re-wraps them. The operations guide cannot document rotation
    until `cocon admin rotate-master-key` exists (small, within
    [ADR 0018](../decisions/0018-credentials-and-outbound-http.md)).
-   *Added to milestone 2.*
+   *Added to milestone 2.* Done 2026-12-20 ([ADR 0048](../decisions/0048-master-key-rotation.md)).
 4. **SECURITY.md before the operations guide.** An operator guide
    without a way to report vulnerabilities is not credible, and it costs
    minutes. *Pulled forward from milestone 9 into milestone 2.*
@@ -304,7 +304,7 @@ One PR each, in this order:
 3. ✅ **First-run UX:** `cocon admin bootstrap` sets the password (prompt or `--password-stdin`), creates a first project, prints UI and MCP URLs; idempotent role/DB init script that reads passwords from the environment.
 4. ✅ **`deploy/compose/`:** Caddy with automatic TLS, Postgres 18 with a persistent volume, separate `api`, `worker` and `scheduler` services, health checks, env-file secrets, a backup service (scheduled `pg_dump` with retention), `.env.example` with every key explained, `init.sh` that generates secrets; only 80/443 published, metrics on the internal network.
 5. ✅ **CI job "from scratch"** (`.github/workflows/install.yml`, `test/install/install-test.sh`): brings the bundle up on a clean runner (Caddy internal CA), bootstraps, deploys and runs a workflow over the API, restores a backup into a fresh database and checks the run is there, and records the elapsed time as a job summary. This is the source of every published install-time number.
-6. **`cocon admin rotate-master-key`** (finding 3).
+6. ✅ **`cocon admin rotate-master-key`** (finding 3; [ADR 0048](../decisions/0048-master-key-rotation.md)): re-wraps tenant keys while every process reads both keys, `deploy/compose/rotate-master-key.sh`, covered by the install test.
 7. **`deploy/helm/`:** api/worker/scheduler Deployments, HPA for workers, external Postgres, secrets, ingress, migration Job; `helm lint` and chart-testing on kind in CI.
 8. **systemd unit** for single-VM installs (optional, small).
 9. **Operations guide:** rewrite `docs/guides/deployment.md` (install, bootstrap, TLS/proxy, key management and rotation, tested backup and restore, upgrades and migrations, scaling workers, monitoring with Grafana dashboards and Prometheus alerts shipped as JSON/YAML, hardening checklist, troubleshooting). Plus `SECURITY.md` (finding 4).

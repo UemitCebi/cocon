@@ -31,6 +31,9 @@ var (
 	ErrUnknownType = errors.New("credential: unknown type")
 	// ErrInvalidData: the data does not match the credential type's fields.
 	ErrInvalidData = errors.New("credential: invalid data")
+	// ErrWrongMasterKey: a tenant key is wrapped by a master key that is not
+	// configured (neither COCON_MASTER_KEY nor COCON_MASTER_KEY_PREVIOUS).
+	ErrWrongMasterKey = errors.New("credential: wrong master key")
 )
 
 // TypeResolver looks up credential types (implemented by the registry).
@@ -52,13 +55,24 @@ type Meta struct {
 type Vault struct {
 	st     *store.Store
 	master *crypto.MasterKey // nil: credentials unavailable
-	types  TypeResolver
+	// previous is the master key being rotated away from (ADR 0048): tenant
+	// keys it wraps stay readable until RotateMasterKey re-wraps them.
+	previous *crypto.MasterKey
+	types    TypeResolver
 }
 
 // NewVault creates a vault. master may be nil; every operation then fails
 // with ErrNoMasterKey.
 func NewVault(st *store.Store, master *crypto.MasterKey, types TypeResolver) *Vault {
 	return &Vault{st: st, master: master, types: types}
+}
+
+// WithPreviousMasterKey lets the vault read tenant keys still wrapped by the
+// master key being rotated away from. New tenant keys always use the current
+// one. prev may be nil.
+func (v *Vault) WithPreviousMasterKey(prev *crypto.MasterKey) *Vault {
+	v.previous = prev
+	return v
 }
 
 // Create validates and stores a new credential.
@@ -265,10 +279,85 @@ func (v *Vault) openTenantKey(ctx context.Context, q *sqlcgen.Queries, tenantID,
 }
 
 func (v *Vault) unwrap(tk sqlcgen.TenantKey, tenantID uuid.UUID) ([]byte, error) {
-	if tk.MasterKeyID != v.master.ID() {
-		return nil, fmt.Errorf("credential: tenant key is wrapped by master key %s, configured is %s", tk.MasterKeyID, v.master.ID())
+	switch {
+	case tk.MasterKeyID == v.master.ID():
+		return v.master.UnwrapTenantKey(tk.WrappedKey, tenantID.String())
+	case v.previous != nil && tk.MasterKeyID == v.previous.ID():
+		return v.previous.UnwrapTenantKey(tk.WrappedKey, tenantID.String())
 	}
-	return v.master.UnwrapTenantKey(tk.WrappedKey, tenantID.String())
+	return nil, fmt.Errorf("%w: tenant key is wrapped by master key %s, configured is %s%s", ErrWrongMasterKey, tk.MasterKeyID, v.master.ID(), v.previousNote())
+}
+
+func (v *Vault) previousNote() string {
+	if v.previous == nil {
+		return ""
+	}
+	return " (previous " + v.previous.ID() + ")"
+}
+
+// RotationResult counts the tenant keys RotateMasterKey looked at.
+type RotationResult struct {
+	Rewrapped int // re-wrapped from the previous to the current master key
+	Current   int // already wrapped by the current master key
+	Tenants   int // tenants looked at (tenants without credentials have no key)
+}
+
+// RotateMasterKey re-wraps every tenant key that the previous master key
+// wraps with the current one (ADR 0048). Tenant keys and credentials are
+// not re-encrypted. Each tenant is its own transaction, and keys already on
+// the current master key are skipped, so an interrupted run can simply be
+// started again. A tenant key wrapped by neither key is an error (reported
+// after all other tenants are done): rotating again would lose it.
+func (v *Vault) RotateMasterKey(ctx context.Context) (RotationResult, error) {
+	var res RotationResult
+	if v.master == nil {
+		return res, ErrNoMasterKey
+	}
+	var tenants []uuid.UUID
+	if err := v.st.Admin(ctx, func(q *sqlcgen.Queries) error {
+		var err error
+		tenants, err = q.ListTenantIDs(ctx)
+		return err
+	}); err != nil {
+		return res, err
+	}
+	var errs []error
+	for _, tenantID := range tenants {
+		res.Tenants++
+		err := v.st.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
+			tk, err := q.GetTenantKeyForUpdate(ctx, tenantID)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			if tk.MasterKeyID == v.master.ID() {
+				res.Current++
+				return nil
+			}
+			key, err := v.unwrap(tk, tenantID) // previous key, or ErrWrongMasterKey
+			if err != nil {
+				return err
+			}
+			wrapped, err := v.master.WrapTenantKey(key, tenantID.String())
+			if err != nil {
+				return err
+			}
+			if _, err := q.RewrapTenantKey(ctx, sqlcgen.RewrapTenantKeyParams{ID: tk.ID, WrappedKey: wrapped, MasterKeyID: v.master.ID()}); err != nil {
+				return err
+			}
+			res.Rewrapped++
+			return nil
+		})
+		if err != nil {
+			if ctx.Err() != nil {
+				return res, err
+			}
+			errs = append(errs, fmt.Errorf("tenant %s: %w", tenantID, err))
+		}
+	}
+	return res, errors.Join(errs...)
 }
 
 func seal(key []byte, tenantID, id uuid.UUID, typ string, data map[string]any) (crypto.Sealed, error) {

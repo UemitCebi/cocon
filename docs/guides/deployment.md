@@ -42,7 +42,8 @@ docker compose run --rm api admin bootstrap --tenant acme --email you@example.co
 - **Secrets:** database passwords live in `.env` (mode 600); the credential
   master key is the file `secrets/master_key`, mounted as a Compose secret
   (`COCON_MASTER_KEY_FILE`). `init.sh` never overwrites either. Back both up
-  away from the server.
+  away from the server. Rotate the key with `./rotate-master-key.sh`
+  ([below](#rotating-the-master-key)).
 - **Scaling workers:** `docker compose up -d --scale worker=4` (or
   `COCON_WORKERS` in `.env`).
 - **Upgrades:** set `COCON_VERSION` in `.env` (pin a version in
@@ -58,7 +59,43 @@ docker compose run --rm api admin bootstrap --tenant acme --email you@example.co
   everything again. On a new server, first restore `.env` and `secrets/`,
   then `docker compose up -d --wait postgres`, then `./restore.sh`; the
   roles come from the init script and must have the same passwords, and the
-  master key must be the old one.
+  master key must be the one the backup was taken with (after a rotation:
+  `secrets/master_key.<time>.old`).
+
+## Rotating the master key
+
+The master key wraps one key per tenant ([ADR 0018](../decisions/0018-credentials-and-outbound-http.md));
+rotating it re-wraps those keys, and credentials keep working throughout
+([ADR 0048](../decisions/0048-master-key-rotation.md)). With the Compose
+bundle:
+
+```bash
+cd deploy/compose
+./rotate-master-key.sh
+```
+
+The script writes a new `secrets/master_key` (the old key goes to
+`secrets/master_key_previous` and `secrets/master_key.<time>.old`), restarts
+`api`, `worker` and `scheduler` so they read both keys, runs `cocon admin
+rotate-master-key`, empties `secrets/master_key_previous` and restarts them
+again. Then back up the new key. **Keep the `.old` key as long as you keep
+backups taken before the rotation**: restoring one needs the key it was
+taken with.
+
+Elsewhere (Helm, systemd), follow the same three steps:
+
+1. Generate a key (`openssl rand -base64 32`). Set it as `COCON_MASTER_KEY`
+   and the old key as `COCON_MASTER_KEY_PREVIOUS` (or the `_FILE`
+   variants) on every cocon process, and restart them.
+2. Run `cocon admin rotate-master-key` with the same configuration. It
+   prints how many tenant keys it re-wrapped. It is safe to run again; it
+   fails, without losing anything, if a tenant key is wrapped by neither key.
+3. Remove `COCON_MASTER_KEY_PREVIOUS` and restart. Running the command now
+   (without a previous key) checks that every tenant key is on the new one.
+
+Bundles created before this script existed lack the empty secret file the
+Compose file now expects: create it with `touch secrets/master_key_previous
+&& chmod 644 secrets/master_key_previous`.
 
 ## Image
 

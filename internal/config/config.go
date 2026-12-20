@@ -35,6 +35,10 @@ type Config struct {
 	// MasterKey (base64, 32 bytes) wraps the tenant keys that encrypt
 	// credentials. Empty: credentials cannot be used.
 	MasterKey string
+	// MasterKeyPrevious (optional) is the master key being rotated away from:
+	// tenant keys still wrapped by it stay readable until
+	// `cocon admin rotate-master-key` has re-wrapped them (ADR 0048).
+	MasterKeyPrevious string
 	// HTTPAllowedCIDRs are destinations nodes may reach although they are
 	// internal ranges (comma-separated CIDRs or IPs).
 	HTTPAllowedCIDRs string
@@ -92,6 +96,7 @@ func Load(getenv func(string) string) (Config, error) {
 		ShutdownTimeout:      30 * time.Second,
 		WorkerID:             getenv("COCON_WORKER_ID"),
 		MasterKey:            getenv("COCON_MASTER_KEY"),
+		MasterKeyPrevious:    getenv("COCON_MASTER_KEY_PREVIOUS"),
 		HTTPAllowedCIDRs:     getenv("COCON_HTTP_ALLOWED_CIDRS"),
 		WorkerConcurrency:    16,
 		WorkerLease:          30 * time.Second,
@@ -148,9 +153,34 @@ func Load(getenv func(string) string) (Config, error) {
 			cfg.MasterKey = strings.TrimSpace(string(b))
 		}
 	}
+	if path := getenv("COCON_MASTER_KEY_PREVIOUS_FILE"); path != "" {
+		switch b, err := readFile(path); {
+		case cfg.MasterKeyPrevious != "":
+			errs = append(errs, errors.New("set either COCON_MASTER_KEY_PREVIOUS or COCON_MASTER_KEY_PREVIOUS_FILE, not both"))
+		case err != nil:
+			errs = append(errs, fmt.Errorf("COCON_MASTER_KEY_PREVIOUS_FILE: %w", err))
+		default:
+			// An empty file means "no rotation in progress" (the Compose
+			// bundle always mounts one).
+			cfg.MasterKeyPrevious = strings.TrimSpace(string(b))
+		}
+	}
+	var current, previous *crypto.MasterKey
 	if cfg.MasterKey != "" {
-		if _, err := crypto.ParseMasterKey(cfg.MasterKey); err != nil {
+		var err error
+		if current, err = crypto.ParseMasterKey(cfg.MasterKey); err != nil {
 			errs = append(errs, fmt.Errorf("COCON_MASTER_KEY: %w", err))
+		}
+	}
+	if cfg.MasterKeyPrevious != "" {
+		var err error
+		switch previous, err = crypto.ParseMasterKey(cfg.MasterKeyPrevious); {
+		case err != nil:
+			errs = append(errs, fmt.Errorf("COCON_MASTER_KEY_PREVIOUS: %w", err))
+		case cfg.MasterKey == "":
+			errs = append(errs, errors.New("COCON_MASTER_KEY_PREVIOUS needs COCON_MASTER_KEY (the new key)"))
+		case current != nil && current.ID() == previous.ID():
+			errs = append(errs, errors.New("COCON_MASTER_KEY_PREVIOUS is the same key as COCON_MASTER_KEY"))
 		}
 	}
 	if _, err := netguard.ParseCIDRs(cfg.HTTPAllowedCIDRs); err != nil {

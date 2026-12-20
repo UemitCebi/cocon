@@ -89,7 +89,7 @@ Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store
 - Migration `00005_auth.sql` — `users` (per tenant, unique lower-case email), `api_tokens` (SHA-256 hashes, kind, expiry, revocation), `project_members`, all with forced RLS; `authenticate_token(bytea)` owned by `cocon_auth` ([ADR 0019](../../decisions/0019-authentication-and-authorization.md)). Fails early with instructions if the role is missing.
 - `queries/auth.sql` — users, tokens, memberships, projects by member.
 - Migration `00004_claim_tenant_filter.sql` — `claim_node_runs` gains `p_tenant uuid` (NULL: all tenants).
-- `queries/credentials.sql` — tenant keys and sealed credentials (used by [credential](credential.md)); `GetCredentialForWorkflow` enforces the project boundary.
+- `queries/credentials.sql` — tenant keys and sealed credentials (used by [credential](credential.md)); `GetCredentialForWorkflow` enforces the project boundary; `GetTenantKeyForUpdate` and `RewrapTenantKey` serve master key rotation ([ADR 0048](../../decisions/0048-master-key-rotation.md)), with `ListTenantIDs` (`queries/tenancy.sql`, run through `Admin`).
 - `migrations/` — SQL migrations, numbered `NNNNN_name.sql`, with `-- +goose Up/Down`.
 - `queries/` — SQL for sqlc; `sqlcgen/` is generated (`task generate`), never edit it.
 - `deploy/postgres/roles.psql` — creates the four roles; run once by a database admin with `CREATEROLE` (no superuser needed, ADR 0047). `deploy/postgres/init/01-roles.sh` runs it in the Compose Postgres; `storetest/testdata/managed-admin.sh` runs it as a `CREATEROLE`-only admin, like a managed service, for every integration test.
