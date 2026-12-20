@@ -1,0 +1,17 @@
+# Renders every optional resource (lint only).
+publicURL: https://cocon.example.com
+secrets:
+  existingSecret: cocon-secrets
+blobs:
+  s3: {bucket: cocon-blobs, prefix: cocon/, endpoint: https://s3.example.com, region: eu-central-1, accessKeyID: AKIAEXAMPLE}
+worker:
+  autoscaling: {enabled: true}
+ingress:
+  enabled: true
+  className: nginx
+  tls: [{secretName: cocon-tls, hosts: [cocon.example.com]}]
+networkPolicy: {enabled: true}
+metrics:
+  serviceMonitor: {enabled: true}
+extraEnv:
+  - {name: OTEL_EXPORTER_OTLP_ENDPOINT, value: "http://otel-collector:4318"}

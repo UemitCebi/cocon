@@ -1,0 +1,158 @@
+# cocon Helm chart (docs/guides/deployment.md "Kubernetes (Helm)").
+#
+# Needs an external Postgres 16+ with cocon's roles created by
+# deploy/postgres/roles.psql (a CREATEROLE admin is enough: RDS, Cloud SQL,
+# Azure, CloudNativePG, … — ADR 0047). The chart runs migrations as a
+# pre-install/pre-upgrade Job and then api, worker and scheduler Deployments.
+
+image:
+  repository: ghcr.io/uemitcebi/cocon
+  # Defaults to the chart's appVersion. Pin a version (or a digest) in production.
+  tag: ""
+  # sha256:… — takes precedence over tag. Verify it with cosign (docs/guides/deployment.md).
+  digest: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# The URL users and agents reach the API at (links in the UI, MCP, webhooks).
+# Required, e.g. https://cocon.example.com
+publicURL: ""
+
+# Database URLs and the credential master key.
+#
+# Production: create a Secret yourself and name it in existingSecret. Keys:
+#   database-url            postgres://cocon_app:…@host:5432/cocon?sslmode=require
+#   migration-database-url  postgres://cocon_owner:…@host:5432/cocon?sslmode=require
+#   master-key              openssl rand -base64 32 (losing it loses every credential)
+#   master-key-previous     optional, only while rotating the master key (ADR 0048)
+#   s3-secret-access-key    optional, with blobs.s3.bucket
+#
+# Otherwise the chart creates the Secret from the values below. It is a hook
+# resource (the migration Job needs it first), so `helm uninstall` keeps it;
+# delete it by hand.
+secrets:
+  existingSecret: ""
+  databaseURL: ""
+  migrationDatabaseURL: ""
+  masterKey: ""
+  masterKeyPrevious: ""
+  s3SecretAccessKey: ""
+
+# Binary data (files in items, large outputs). Pods do not share a disk, so
+# use S3 (or an S3-compatible service), or a ReadWriteMany volume. Neither:
+# binary data is disabled.
+blobs:
+  s3:
+    bucket: ""
+    prefix: ""
+    # S3-compatible services (MinIO, R2, …); empty for AWS.
+    endpoint: ""
+    region: ""
+    accessKeyID: ""
+  # Name of an existing ReadWriteMany PersistentVolumeClaim, mounted at /data/blobs.
+  existingClaim: ""
+
+logLevel: info
+# Destinations nodes may reach although they are internal ranges (comma-separated CIDRs).
+httpAllowedCIDRs: ""
+# Extra environment variables for every cocon container (docs/reference/environment.md).
+extraEnv: []
+#  - name: OTEL_EXPORTER_OTLP_ENDPOINT
+#    value: http://otel-collector.monitoring:4318
+
+api:
+  replicas: 2
+  resources:
+    requests: {cpu: 100m, memory: 128Mi}
+    limits: {memory: 512Mi}
+  service:
+    type: ClusterIP
+    port: 80
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+
+worker:
+  replicas: 2
+  # Node runs each worker executes in parallel (COCON_WORKER_CONCURRENCY).
+  concurrency: 16
+  resources:
+    requests: {cpu: 250m, memory: 256Mi}
+    limits: {memory: 1Gi}
+  # CPU-based autoscaling. For queue-based scaling use KEDA on
+  # sum(cocon_queue_node_runs{state="ready"}) (docs/guides/deployment.md).
+  autoscaling:
+    enabled: false
+    minReplicas: 2
+    maxReplicas: 10
+    targetCPUUtilizationPercentage: 70
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+
+scheduler:
+  # Any number may run; schedules still fire once. Two for availability.
+  replicas: 1
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
+
+migrations:
+  # Runs `cocon migrate up` with migration-database-url before every install
+  # and upgrade. Disable to run migrations yourself.
+  enabled: true
+  backoffLimit: 2
+  activeDeadlineSeconds: 600
+  resources:
+    requests: {cpu: 50m, memory: 64Mi}
+    limits: {memory: 256Mi}
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  #  cert-manager.io/cluster-issuer: letsencrypt
+  host: cocon.example.com
+  tls: []
+  #  - secretName: cocon-tls
+  #    hosts: [cocon.example.com]
+
+# Ingress rules for the pods: the API port is open, the metrics port only to
+# pods in namespaces labeled with metricsNamespaceLabel (and this namespace).
+networkPolicy:
+  enabled: false
+  metricsNamespaceLabel:
+    kubernetes.io/metadata.name: monitoring
+
+metrics:
+  # Prometheus Operator ServiceMonitor for /metrics on every pod (port 9464).
+  serviceMonitor:
+    enabled: false
+    interval: 30s
+    labels: {}
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+topologySpreadConstraints: []
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]

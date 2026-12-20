@@ -1,0 +1,60 @@
+name: helm
+
+# Helm chart (deploy/helm/cocon): lint with helm and chart-testing, validate
+# the rendered manifests against the Kubernetes schemas, then install it on a
+# fresh kind cluster (test/helm/helm-test.sh): install, helm test, bootstrap,
+# deploy and run a workflow, upgrade, rotate the master key. Timings go to
+# the job summary.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # chart-testing compares with main
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: azure/setup-helm@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: helm/chart-testing-action@v2
+      - name: helm lint
+        run: |
+          for v in deploy/helm/cocon/ci/*-values.yaml; do helm lint --strict deploy/helm/cocon -f "$v"; done
+      - name: ct lint
+        run: ct lint --charts deploy/helm/cocon --validate-maintainers=false --check-version-increment=false
+      - name: kubeconform
+        run: |
+          go install github.com/yannh/kubeconform/cmd/kubeconform@v0.7.0
+          for v in deploy/helm/cocon/ci/*-values.yaml; do
+            helm template cocon deploy/helm/cocon -f "$v" | "$(go env GOPATH)/bin/kubeconform" -strict -summary -ignore-missing-schemas -kubernetes-version 1.31.0
+          done
+
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: azure/setup-helm@v4
+      - uses: helm/kind-action@v1
+        with:
+          install_only: true
+      - name: Build the image from this commit
+        run: docker build -q -t ghcr.io/uemitcebi/cocon:helm-test --build-arg VERSION=helm-test --build-arg COMMIT=$(git rev-parse --short HEAD) .
+      - name: Helm test
+        run: test/helm/helm-test.sh ghcr.io/uemitcebi/cocon:helm-test

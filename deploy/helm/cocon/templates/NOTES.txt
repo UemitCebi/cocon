@@ -1,0 +1,25 @@
+cocon {{ .Values.image.tag | default .Chart.AppVersion }} is installed: api ({{ .Values.api.replicas }}), worker ({{ if .Values.worker.autoscaling.enabled }}autoscaled {{ .Values.worker.autoscaling.minReplicas }}–{{ .Values.worker.autoscaling.maxReplicas }}{{ else }}{{ .Values.worker.replicas }}{{ end }}), scheduler ({{ .Values.scheduler.replicas }}).
+
+Create your tenant, owner and first project (asks for your password):
+
+  kubectl -n {{ .Release.Namespace }} exec -it deploy/{{ include "cocon.fullname" . }}-api -- \
+    cocon admin bootstrap --tenant <your-team> --email <you@example.com>
+
+Then open {{ trimSuffix "/" .Values.publicURL }}/ui/ and point agents at {{ trimSuffix "/" .Values.publicURL }}/mcp.
+{{- if not .Values.ingress.enabled }}
+
+No Ingress is enabled. To try it locally:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "cocon.fullname" . }} 8080:{{ .Values.api.service.port }}
+{{- end }}
+{{- if and (not .Values.secrets.existingSecret) (not .Values.secrets.masterKey) }}
+
+WARNING: no master key (secrets.masterKey): workflows cannot use credentials.
+{{- end }}
+{{- if and (not .Values.blobs.s3.bucket) (not .Values.blobs.existingClaim) }}
+
+Binary data is disabled (no blobs.s3.bucket or blobs.existingClaim).
+{{- end }}
+{{- if not .Values.secrets.existingSecret }}
+
+The Secret {{ include "cocon.secretName" . }} survives `helm uninstall` (it holds the master key). Back the master key up.
+{{- end }}

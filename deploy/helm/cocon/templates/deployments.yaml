@@ -1,0 +1,5 @@
+{{ include "cocon.deployment" (dict "root" . "component" "api" "values" .Values.api) }}
+---
+{{ include "cocon.deployment" (dict "root" . "component" "worker" "values" .Values.worker) }}
+---
+{{ include "cocon.deployment" (dict "root" . "component" "scheduler" "values" .Values.scheduler) }}
