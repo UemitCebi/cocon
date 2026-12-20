@@ -1,13 +1,13 @@
 ---
 title: 0047 Cross-tenant function owners use role policies instead of BYPASSRLS
-status: draft
-summary: Proposed — the NOLOGIN roles that own cross-tenant SECURITY DEFINER functions (cocon_queue, cocon_auth) lose BYPASSRLS and instead get explicit permissive RLS policies on exactly the tables their functions touch, FORCE RLS stays on, so installing cocon needs CREATEROLE instead of a superuser and works on managed Postgres (RDS, Aurora, Cloud SQL, AlloyDB, Azure, Neon, Aiven); supersedes the BYPASSRLS parts of ADR 0014 and ADR 0019.
+status: current
+summary: The NOLOGIN roles that own cross-tenant SECURITY DEFINER functions (cocon_queue, cocon_auth) lose BYPASSRLS and instead get explicit permissive RLS policies on exactly the tables their functions touch, FORCE RLS stays on, so installing cocon needs CREATEROLE instead of a superuser and works on managed Postgres (RDS, Aurora, Cloud SQL, AlloyDB, Azure, Neon, Aiven); supersedes the BYPASSRLS parts of ADR 0014 and ADR 0019.
 ---
 
 # 0047. Cross-tenant function owners use role policies instead of BYPASSRLS
 
-- **Status:** proposed (needs the maintainer's approval: it changes how tenant isolation is enforced)
-- **Date:** 2026-12-20
+- **Status:** accepted
+- **Date:** 2026-12-20 (proposed and accepted the same day)
 - **Supersedes in part:** [ADR 0014](0014-job-queue-implementation.md) and [ADR 0019](0019-authentication-and-authorization.md), only where they say the function owners have `BYPASSRLS`. [ADR 0004](0004-multi-tenancy-rls.md) is unchanged.
 
 ## Context
@@ -38,7 +38,7 @@ either design.
 `BYPASSRLS` is also broader than needed: it lifts RLS on every table, in
 every database of the cluster, for every function the role owns.
 
-## Decision (proposed)
+## Decision
 
 1. `cocon_queue` and `cocon_auth` become `NOLOGIN NOBYPASSRLS` (the
    default attributes). `FORCE ROW LEVEL SECURITY` stays on every tenant

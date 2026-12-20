@@ -17,10 +17,10 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
+- Implement [ADR 0047](../decisions/0047-rls-role-policies.md) (accepted 2026-12-20): role policies instead of `BYPASSRLS`.
 - Milestone 2, step 3: first-run UX (bootstrap with password and first project; role init script from the environment).
 
 ## Blocked on the maintainer
-- Approve or reject [ADR 0047](../decisions/0047-rls-role-policies.md) (role policies instead of `BYPASSRLS`; changes how tenant isolation is enforced). Blocks the Helm chart's external Postgres and the one-click templates, not the Compose bundle.
 - First push of the image to `ghcr.io/uemitcebi/cocon`: run the `image` workflow manually with `push` enabled (or push a `v*` tag). Afterwards set the package visibility to public in the package settings.
 - Apply the [repository metadata](repo-metadata.md) (description, topics; optionally Discussions and private vulnerability reporting).
 

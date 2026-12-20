@@ -8,7 +8,7 @@ related_code:
 
 # 0014. Job queue on the node_runs table
 
-- **Status:** accepted
+- **Status:** accepted; the `BYPASSRLS` function owner is superseded by [ADR 0047](0047-rls-role-policies.md) (role policies)
 - **Date:** 2026-12-11
 
 ## Context

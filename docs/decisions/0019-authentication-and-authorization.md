@@ -6,7 +6,7 @@ summary: Users belong to one tenant; passwords are argon2id; sessions and person
 
 # 0019. Authentication, API tokens and authorization (slice 1)
 
-- **Status:** accepted
+- **Status:** accepted; the `BYPASSRLS` function owner is superseded by [ADR 0047](0047-rls-role-policies.md) (role policies)
 - **Date:** 2026-12-12
 
 ## Context
