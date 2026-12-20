@@ -317,7 +317,7 @@ never seen cocon follows the guide on a fresh VPS without asking.
 - ✅ GoReleaser ([ADR 0050](../decisions/0050-cli-release.md)): binaries for linux/macOS/windows × amd64/arm64, checksums, signed; Homebrew cask into a tap; `install.sh`; release workflow triggered by your tag; snapshot built and installed in CI.
 - ✅ `cocon login <url>` ([ADR 0051](../decisions/0051-cli-login.md); prompts, stores a personal token in the user config directory with mode 0600, `COCON_URL`/`COCON_TOKEN` still win), `cocon init`, `cocon agent-token create` printing MCP configs.
 - ✅ GitHub Action (`validate`, `test`, `deploy`; [guide](../guides/github-action.md)) in this repository, used by `examples/github-sync` in CI.
-- `docs/guides/agents-mcp.md`: copy-paste configs for Claude Code, Cursor, VS Code, Windsurf, Codex and generic Streamable HTTP clients.
+- ✅ `docs/guides/agents-mcp.md`: copy-paste configs for Claude Code, Cursor, VS Code, Windsurf, Codex and generic Streamable HTTP clients.
 
 ### Milestone 4: the 5-minute wow
 - `examples/agent-demo/`: the Compose bundle plus a seeded fake API, a scripted agent session over MCP (build, test, deploy a workflow), a person approving in `/ui/`, and a worker killed mid-run while the execution completes.
