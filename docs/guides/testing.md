@@ -2,6 +2,9 @@
 title: Testing guide
 status: current
 summary: How to run and write tests, and what the CI expects to be green.
+related_code:
+  - test/install
+  - .github/workflows/install.yml
 ---
 
 # Testing guide
@@ -12,6 +15,7 @@ summary: How to run and write tests, and what the CI expects to be green.
 task test                 # all tests incl. integration (needs Docker), with -race; also the pkg/sdk module
 task test:unit            # unit tests only (-short)
 task test:chaos           # chaos tests: real processes killed/paused mid-run (needs Docker)
+task test:install         # install deploy/compose from scratch, deploy, run, restore; prints timings (Docker, ports 80/443)
 task test:golden:update   # regenerate golden workflow results, then review the diff
 task bench                # engine benchmarks; compare with docs/reference/benchmarks.md
 go test ./internal/store -run TestTenantIsolation -v   # a single test
@@ -22,7 +26,16 @@ go test ./internal/store -run TestTenantIsolation -v   # a single test
 
 `.github/workflows/ci.yml` on every PR: `go vet`, `go test -race` (incl.
 integration tests), `go build`, the chaos tests (separate job), golangci-lint, `sqlc diff` (generated code is
-current), Docker build. `.github/workflows/maat.yml` runs `maat check`.
+current). `.github/workflows/image.yml` builds and smoke-tests the image for
+amd64 and arm64. `.github/workflows/install.yml` runs the install test
+(`test/install/install-test.sh`): on a clean runner it installs
+`deploy/compose` as an operator would (`init.sh`, `docker compose up`,
+`admin bootstrap`), checks HTTPS, login, the MCP endpoint and that only
+Caddy publishes ports, validates, tests, deploys and runs
+`test/install/repo` with the CLI over HTTPS, then backs up, restores and
+checks the run survived. It writes the timings to the job summary; every
+install time cocon publishes comes from there. `.github/workflows/maat.yml`
+runs `maat check`.
 
 ## Writing tests
 

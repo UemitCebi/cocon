@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-20: Milestone 2, step 5: install test in CI (`install.yml`): bundle from scratch, bootstrap, CLI validate/test/deploy over HTTPS, a run, backup and restore, timings in the job summary. First local run: 20 s to a bootstrapped server, 46 s for everything; the CI job summary is the number to quote.
 - 2026-12-20: Milestone 2, step 4: `deploy/compose/` production bundle (Caddy TLS, api/worker×2/scheduler, internal network for Postgres, read-only non-root containers, backups and `restore.sh`, `init.sh`). Checked by hand with `localhost`: `up` to all healthy in 22 s, bootstrap, login over HTTPS, backup → restore round trip. The CI job (step 5) makes this repeatable and measured.
 - 2026-12-20: First image push done by the maintainer: `ghcr.io/uemitcebi/cocon:edge` (public, amd64 + arm64, cosign signature verified). Repository description and topics applied.
 - 2026-12-20: Milestone 2, step 3: `cocon admin bootstrap` sets the owner password (terminal prompt or `--password-stdin`), creates a first project and prints the UI and MCP URLs; no more `curl` for the first login. (The role script with passwords from the environment shipped with ADR 0047.)
@@ -21,11 +22,10 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Milestone 2, step 5: CI job that installs the bundle from scratch, bootstraps, deploys and runs a workflow, restores a backup, and records the time.
+- Milestone 2, step 6: `cocon admin rotate-master-key`.
 
 ## Blocked on the maintainer
 - Nothing right now.
 
 ## Next
-- Milestone 2, step 6: `cocon admin rotate-master-key`.
 - Milestone 2, steps 7–9: Helm chart (kind + chart-testing in CI), systemd unit, operations guide with dashboards and `SECURITY.md`.
