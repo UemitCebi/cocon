@@ -2,18 +2,39 @@
 title: Deployment guide
 status: current
 summary: How the project is built and released to its environments.
+related_code:
+  - Dockerfile
+  - .github/workflows/image.yml
 ---
 
 # Deployment guide
 
 There is no hosted environment yet. The deployable artifact is the container
-image built from the root `Dockerfile` (static binary on distroless, non-root).
+image built from the root `Dockerfile`: a static binary on distroless,
+non-root (uid 65532), for `linux/amd64` and `linux/arm64`
+([ADR 0046](../decisions/0046-release-artifacts.md)).
 
-## Build
+## Image
+
+CI (`.github/workflows/image.yml`) builds both platforms on every pull
+request and push to `main` and smoke-tests each (`cocon version`, non-root
+user), with an SBOM and provenance attestation. It pushes to
+`ghcr.io/uemitcebi/cocon` and signs with cosign (keyless) only for a tag
+`v*` or a manual run with `push` enabled. Verify a pulled image:
+
+```bash
+cosign verify ghcr.io/uemitcebi/cocon:<tag> \
+  --certificate-identity-regexp '^https://github.com/UemitCebi/cocon/\.github/workflows/image\.yml@' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+## Build locally
 
 ```bash
 docker build --build-arg VERSION=$(git describe --tags --always) \
   --build-arg COMMIT=$(git rev-parse --short HEAD) -t cocon .
+# both platforms (cross-compiled, no emulation needed for the build):
+docker buildx build --platform linux/amd64,linux/arm64 -t cocon .
 ```
 
 ## Run order
