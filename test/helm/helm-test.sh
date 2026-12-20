@@ -29,7 +29,7 @@ since() { echo $(( $(date +%s) - $1 )); }
 work=$(mktemp -d)
 export KUBECONFIG=$work/kubeconfig
 pf=
-stop_pf() { if [ -n "$pf" ]; then kill "$pf" 2>/dev/null; wait "$pf" 2>/dev/null; pf=; fi; return 0; }
+stop_pf() { if [ -n "$pf" ]; then kill "$pf" 2>/dev/null || true; wait "$pf" 2>/dev/null || true; pf=; fi; return 0; }
 forward() {
 	stop_pf
 	kubectl -n "$ns" port-forward svc/cocon 18080:80 >/dev/null 2>&1 &
