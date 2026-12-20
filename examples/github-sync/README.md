@@ -20,6 +20,13 @@ How it stays correct:
 
 `TestReferenceSync` (`internal/api`) runs this file against a fake GitHub and a real Postgres table: the agent's fixture, deploy and publish request, a person's approval, a scheduled first run, a second run that fetches nothing new, incremental changes, and both kinds of failure.
 
+## In CI
+
+This repository's `github-action` workflow runs this example through the
+[GitHub Action](../../docs/guides/github-action.md) on every change:
+validate, test and deploy against a throwaway server, then a plan that must
+show no changes.
+
 ## Running it
 
 1. Create the table in your warehouse database: `psql "$WAREHOUSE_URL" -f schema.sql`.

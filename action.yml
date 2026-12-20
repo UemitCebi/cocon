@@ -1,0 +1,79 @@
+# GitHub Action: validate, test, plan or deploy a repository of cocon
+# workflows (docs/guides/github-action.md). Linux and macOS runners.
+name: cocon workflows
+description: Validate, test, plan or deploy cocon workflows as code against a cocon server
+author: UemitCebi
+branding:
+  icon: check-circle
+  color: purple
+
+inputs:
+  command:
+    description: validate (offline), test, plan or deploy
+    required: true
+  working-directory:
+    description: The repository directory with cocon.json and workflows/
+    default: "."
+  url:
+    description: Server URL, e.g. https://cocon.example.com (test, plan, deploy)
+    default: ""
+  token:
+    description: Personal API token (cct_…) of a CI user, from a secret (test, plan, deploy)
+    default: ""
+  project:
+    description: Project name or ID (default from cocon.json)
+    default: ""
+  publish:
+    description: deploy/plan with --publish (publish new versions and apply the activation in cocon.json)
+    default: "false"
+  message:
+    description: Deploy message (default names the repository, commit and run)
+    default: ""
+  args:
+    description: Extra arguments for the command, space-separated
+    default: ""
+  version:
+    description: cocon release to install, e.g. v0.1.0, or latest
+    default: latest
+  cocon-binary:
+    description: Path to a cocon binary to use instead of installing a release
+    default: ""
+
+outputs:
+  changes:
+    description: "plan only: true if deploying would change the project"
+    value: ${{ steps.run.outputs.changes }}
+  exit-code:
+    description: Exit code of the cocon command
+    value: ${{ steps.run.outputs.exit-code }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install cocon
+      if: inputs.cocon-binary == ''
+      shell: bash
+      env:
+        COCON_VERSION: ${{ inputs.version != 'latest' && inputs.version || '' }}
+        COCON_INSTALL_DIR: ${{ runner.temp }}/cocon-bin
+      run: |
+        if [ "$RUNNER_OS" = Windows ]; then
+          echo "::error::the cocon action runs on Linux and macOS runners"
+          exit 1
+        fi
+        sh "$GITHUB_ACTION_PATH/install.sh"
+
+    - name: cocon ${{ inputs.command }}
+      id: run
+      shell: bash
+      env:
+        COCON_BIN: ${{ inputs.cocon-binary != '' && inputs.cocon-binary || format('{0}/cocon-bin/cocon', runner.temp) }}
+        COCON_URL: ${{ inputs.url }}
+        COCON_TOKEN: ${{ inputs.token }}
+        INPUT_COMMAND: ${{ inputs.command }}
+        INPUT_DIR: ${{ inputs.working-directory }}
+        INPUT_PROJECT: ${{ inputs.project }}
+        INPUT_PUBLISH: ${{ inputs.publish }}
+        INPUT_MESSAGE: ${{ inputs.message }}
+        INPUT_ARGS: ${{ inputs.args }}
+      run: '"$GITHUB_ACTION_PATH/action/run.sh"'
