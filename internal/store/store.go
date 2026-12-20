@@ -98,6 +98,36 @@ var requiredFunctions = []string{"claim_node_runs(text, int, interval, int, uuid
 // migrations that add columns only.
 var requiredColumns = []string{"executions.traceparent", "node_run_outputs.schema", "workflow_versions.content", "workflows.active", "executions.data_pruned_at"}
 
+// ErrRoleBypassesRLS reports that the application's database role is a
+// superuser or has BYPASSRLS, which would switch off tenant isolation.
+var ErrRoleBypassesRLS = errors.New("store: the database role bypasses row-level security; connect as cocon_app (COCON_DATABASE_URL), never as a superuser or the owner")
+
+// CheckRoles inspects the database roles (ADR 0004, ADR 0047). It fails when
+// the connected role is a superuser or has BYPASSRLS, and returns warnings
+// for the function owner roles that still have BYPASSRLS from installations
+// created before ADR 0047 (harmless, but no longer needed).
+func (s *Store) CheckRoles(ctx context.Context) (warnings []string, err error) {
+	var bypass bool
+	if err := s.pool.QueryRow(ctx, `SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user`).Scan(&bypass); err != nil {
+		return nil, fmt.Errorf("store: check roles: %w", err)
+	}
+	if bypass {
+		return nil, ErrRoleBypassesRLS
+	}
+	rows, err := s.pool.Query(ctx, `SELECT rolname FROM pg_roles WHERE rolname IN ('cocon_queue', 'cocon_auth') AND rolbypassrls ORDER BY rolname`)
+	if err != nil {
+		return nil, fmt.Errorf("store: check roles: %w", err)
+	}
+	legacy, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, fmt.Errorf("store: check roles: %w", err)
+	}
+	for _, r := range legacy {
+		warnings = append(warnings, fmt.Sprintf("role %s still has BYPASSRLS; it is no longer needed (ADR 0047): run ALTER ROLE %s NOBYPASSRLS as a superuser", r, r))
+	}
+	return warnings, nil
+}
+
 // CheckSchema returns ErrSchemaOutdated when migrations are missing, so
 // processes fail at startup instead of logging errors on every claim.
 func (s *Store) CheckSchema(ctx context.Context) error {

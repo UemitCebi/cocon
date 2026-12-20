@@ -186,9 +186,9 @@ Ports: inputs `main`, `continue` (back-edge); outputs `loop`, `done`. Parameter 
 ## 5. Worker Runtime
 
 ### 5.1 Queue = `node_runs` **[DECIDED, ADR 0014]**
-Because a node run *is* the unit of work, the `node_runs` table doubles as the queue. This avoids a second state store (River/DBOS job tables) and keeps enqueue + state change in one row. The slice 0 spike (`spikes/queue`) measured about 2,000 node runs/s with 16 slots on one worker and a p50 enqueue→start latency of 1.9 ms with LISTEN/NOTIFY. It also showed that the execution row lock in §5.3 is mandatory: without it, concurrent fan-in lost the Merge in 198 of 200 runs. The claim/sweeper functions must be owned by a role with `BYPASSRLS` because of `FORCE ROW LEVEL SECURITY` (ADR 0014).
+Because a node run *is* the unit of work, the `node_runs` table doubles as the queue. This avoids a second state store (River/DBOS job tables) and keeps enqueue + state change in one row. The slice 0 spike (`spikes/queue`) measured about 2,000 node runs/s with 16 slots on one worker and a p50 enqueue→start latency of 1.9 ms with LISTEN/NOTIFY. It also showed that the execution row lock in §5.3 is mandatory: without it, concurrent fan-in lost the Merge in 198 of 200 runs. The claim/sweeper functions are owned by `cocon_queue`, which sees all tenants through role policies that apply only inside its functions (ADR 0047; ADR 0014 originally used `BYPASSRLS`).
 
-**Claim** (via a `SECURITY DEFINER` function, because workers claim across tenants and must bypass RLS just for this step; the function owner needs `BYPASSRLS`):
+**Claim** (via a `SECURITY DEFINER` function, because workers claim across tenants; the owner `cocon_queue` sees all tenants' node runs through its role policy, ADR 0047):
 ```sql
 WITH c AS (
   SELECT id FROM node_runs

@@ -1,14 +1,15 @@
 -- +goose Up
 -- Users, API tokens and project memberships (ADR 0019). Requires the role
--- cocon_auth (deploy/postgres/init/01-roles.sql); on databases initialized
--- before it existed, create it as a superuser first:
---   CREATE ROLE cocon_auth NOLOGIN NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE;
+-- cocon_auth (deploy/postgres/roles.psql); on databases initialized
+-- before it existed, create it first as the database admin:
+--   CREATE ROLE cocon_auth NOLOGIN;
 --   GRANT cocon_auth TO cocon_owner;
+--   GRANT USAGE, CREATE ON SCHEMA public TO cocon_auth;
 -- +goose StatementBegin
 DO $$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'cocon_auth') THEN
-        RAISE EXCEPTION 'role cocon_auth is missing: CREATE ROLE cocon_auth NOLOGIN NOSUPERUSER BYPASSRLS NOCREATEDB NOCREATEROLE; GRANT cocon_auth TO cocon_owner; (see deploy/postgres/init/01-roles.sql)';
+        RAISE EXCEPTION 'role cocon_auth is missing: CREATE ROLE cocon_auth NOLOGIN; GRANT cocon_auth TO cocon_owner; GRANT USAGE, CREATE ON SCHEMA public TO cocon_auth; (see deploy/postgres/roles.psql)';
     END IF;
 END
 $$;

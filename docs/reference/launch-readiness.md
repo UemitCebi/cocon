@@ -5,7 +5,7 @@ summary: Where cocon stands against self-hosted automation peers and agent-tool 
 related_code:
   - Dockerfile
   - compose.yaml
-  - deploy/postgres/init/01-roles.sql
+  - deploy/postgres/roles.psql
   - internal/cli/admin.go
   - internal/cli/client.go
   - .github/workflows/ci.yml
@@ -240,7 +240,7 @@ These came up in the audit and are not in the original plan, or change it.
    (their admins have `CREATEROLE` but not `BYPASSRLS`); Heroku and Fly
    Managed Postgres cannot create roles in SQL. Proposed fix, narrower
    than today: [ADR 0047](../decisions/0047-rls-role-policies.md) (role
-   policies instead of `BYPASSRLS`), accepted 2026-12-20.
+   policies instead of `BYPASSRLS`), accepted and implemented 2026-12-20: installing needs `CREATEROLE`, not a superuser.
 3. **Master key rotation is not implemented.** Tenant keys record the
    master key ID (`internal/credential/vault.go`), but there is no command
    that re-wraps them. The operations guide cannot document rotation
@@ -299,7 +299,7 @@ Ordered by impact over effort, respecting dependencies. Effort: S (one PR,
 
 ### Milestone 2: server deployment
 One PR each, in this order:
-1. ✅ **Spike: managed Postgres roles** (finding 2); result and proposed [ADR 0047](../decisions/0047-rls-role-policies.md). Implemented in its own PR before the Helm chart.
+1. ✅ **Spike: managed Postgres roles** (finding 2); result and proposed [ADR 0047](../decisions/0047-rls-role-policies.md). Implemented: role policies bound to `current_user`, all integration tests on a `CREATEROLE`-only admin.
 2. ✅ **Image pipeline** ([ADR 0046](../decisions/0046-release-artifacts.md)): multi-arch (amd64, arm64) build with buildx on the existing distroless static non-root image, SBOM (Syft or BuildKit attestation), cosign keyless signing, provenance; CI builds on every PR, pushes nowhere until you approve the first push.
 3. **First-run UX:** `cocon admin bootstrap` sets the password (prompt or `--password-stdin`), creates a first project, prints UI and MCP URLs; idempotent role/DB init script that reads passwords from the environment.
 4. **`deploy/compose/`:** Caddy with automatic TLS, Postgres 18 with a persistent volume, separate `api`, `worker` and `scheduler` services, health checks, env-file secrets, a backup service (scheduled `pg_dump` with retention), `.env.example` with every key explained, `init.sh` that generates secrets; only 80/443 published, metrics on the internal network.

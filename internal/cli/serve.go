@@ -97,6 +97,13 @@ func serve(ctx context.Context, cfg config.Config, role string) error {
 	if err := st.CheckSchema(ctx); err != nil {
 		return err
 	}
+	warnings, err := st.CheckRoles(ctx)
+	if err != nil {
+		return err
+	}
+	for _, w := range warnings {
+		log.Warn(w)
+	}
 	if err := setupBlobs(ctx, cfg, st, log); err != nil {
 		return err
 	}

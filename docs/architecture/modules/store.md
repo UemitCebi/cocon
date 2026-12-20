@@ -4,7 +4,7 @@ status: current
 summary: Postgres access — tenant-scoped transactions with RLS, migrations, workflows/versions, executions, the node run queue and workflow state.
 related_code:
   - internal/store
-  - deploy/postgres/init
+  - deploy/postgres
   - sqlc.yaml
 ---
 
@@ -92,15 +92,18 @@ Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store
 - `queries/credentials.sql` — tenant keys and sealed credentials (used by [credential](credential.md)); `GetCredentialForWorkflow` enforces the project boundary.
 - `migrations/` — SQL migrations, numbered `NNNNN_name.sql`, with `-- +goose Up/Down`.
 - `queries/` — SQL for sqlc; `sqlcgen/` is generated (`task generate`), never edit it.
-- `deploy/postgres/init/01-roles.sql` — creates the `cocon_app` role (also used by integration tests).
+- `deploy/postgres/roles.psql` — creates the four roles; run once by a database admin with `CREATEROLE` (no superuser needed, ADR 0047). `deploy/postgres/init/01-roles.sh` runs it in the Compose Postgres; `storetest/testdata/managed-admin.sh` runs it as a `CREATEROLE`-only admin, like a managed service, for every integration test.
+- Migration `00028_role_policies.sql` — the function owners' role policies (ADR 0047).
 
 ## Interfaces / contracts
 
-- Three database roles (`deploy/postgres/init/01-roles.sql`):
+- Four database roles (`deploy/postgres/roles.psql`):
   - **`cocon_owner`** owns the schema and runs migrations. Not a superuser, so `FORCE ROW LEVEL SECURITY` binds it too.
   - **`cocon_app`** is the application (`NOBYPASSRLS`).
-  - **`cocon_auth`** (`NOLOGIN`, `BYPASSRLS`) owns only `authenticate_token`, which resolves a token hash before a tenant context exists.
-  - **`cocon_queue`** (`NOLOGIN`, `BYPASSRLS`) owns only the `SECURITY DEFINER` functions that must see all tenants: `claim_node_runs`, `sweep_expired_node_runs`, `queue_stats`, `resolve_webhook`, `purge_webhook_deliveries`, `due_schedules`, `due_waits`, `resume_tenant`, `due_error_triggers`, `prunable_executions`, `expired_executions`, `unreferenced_blobs`, the three that delete: `prune_audit_events`, `prune_approvals` and `prune_seen_keys`, and `abandon_traces`, which closes stale traces. `cocon_app` may only execute them. Role attributes are not inherited, so membership of `cocon_owner` in `cocon_queue` does not give the owner `BYPASSRLS`.
+  - **`cocon_auth`** (`NOLOGIN`) owns only `authenticate_token`, which resolves a token hash before a tenant context exists.
+  - **`cocon_queue`** (`NOLOGIN`) owns only the `SECURITY DEFINER` functions that must see all tenants: `claim_node_runs`, `sweep_expired_node_runs`, `queue_stats`, `resolve_webhook`, `purge_webhook_deliveries`, `due_schedules`, `due_waits`, `resume_tenant`, `due_error_triggers`, `prunable_executions`, `expired_executions`, `unreferenced_blobs`, the three that delete: `prune_audit_events`, `prune_approvals` and `prune_seen_keys`, and `abandon_traces`, which closes stale traces. `cocon_app` may only execute them.
+  - The function owners do not bypass RLS ([ADR 0047](../../decisions/0047-rls-role-policies.md)): each has one permissive policy per table and command it was granted, `USING (current_user = '<role>')`. Inside its `SECURITY DEFINER` functions `current_user` is the role, so the policy applies there and nowhere else; `cocon_owner`, which inherits both roles so migrations can replace their functions, gains nothing from the membership. `TestRolePolicies` keeps grants, policies and the reviewed list in `rolepolicies_test.go` in step, checks that no cocon role has `BYPASSRLS` or `SUPERUSER`, and that `cocon_app` is not a member of the owner roles. **A new table a definer function touches needs a `GRANT` and a matching policy in the same migration, and an entry in that list.**
+  - `CheckRoles` (called by `cocon serve` at startup) refuses to run when the connected role is a superuser or has `BYPASSRLS` (`ErrRoleBypassesRLS`), and warns when the function owners still have `BYPASSRLS` from installations created before ADR 0047.
 - **Every state change of an execution** (complete, cancel, replan) locks the execution row first and plans inside the same transaction. Without the lock, two branches finishing together can both miss the Merge (verified by a mutation test).
 - **Fencing:** completing, retrying or heartbeating requires the current `lease_token`; otherwise `ErrLeaseLost`.
 - **Results:** `CompleteNodeRun` stores `Result` as `succeeded`, `failed` or `cancelled` (`Result.Cancelled`, for runs stopped by a cancel request). A port above `MaxPortBytes` (16 MB) returns `ErrOutputTooLarge` without committing.

@@ -1,5 +1,5 @@
 -- +goose Up
--- Requires the role cocon_app to exist (deploy/postgres/init/01-roles.sql).
+-- Requires the role cocon_app to exist (deploy/postgres/roles.psql).
 GRANT USAGE ON SCHEMA public TO cocon_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO cocon_app;
 
