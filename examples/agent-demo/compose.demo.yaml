@@ -2,8 +2,16 @@
 # a fake shop API on the workers' egress network at a fixed address, which
 # is the only internal address nodes may reach (COCON_HTTP_ALLOWED_CIDRS in
 # .env), and short leases so a killed worker's run is taken over within
-# seconds (production keeps the 30 s default).
+# seconds (production keeps the 30 s default). Caddy listens on 127.0.0.1
+# only: the demo is local, and some CI runners hold 127.0.0.2:443, which
+# blocks the bundle's 0.0.0.0:443.
 services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+      - "127.0.0.1:443:443/udp"
+
   shop:
     image: python:3.13-alpine
     command: ["python", "-u", "/shop/shop.py"]
