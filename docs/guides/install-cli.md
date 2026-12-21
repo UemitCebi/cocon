@@ -45,7 +45,7 @@ otherwise into `~/.local/bin`. It never asks for `sudo`. Settings:
 In CI, pin the version:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/UemitCebi/cocon/v0.1.0/install.sh | COCON_VERSION=v0.1.0 sh
+curl -fsSL https://raw.githubusercontent.com/UemitCebi/cocon/v0.2.0/install.sh | COCON_VERSION=v0.2.0 sh
 ```
 
 ## Release archives (all platforms, Windows)
@@ -71,7 +71,7 @@ Every release has `checksums.txt` (SHA-256 of every archive) and
 repository's release workflow for that tag:
 
 ```sh
-V=v0.1.0
+V=v0.2.0
 cosign verify-blob --bundle checksums.txt.sigstore.json \
   --certificate-identity "https://github.com/UemitCebi/cocon/.github/workflows/release.yml@refs/tags/$V" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com \
