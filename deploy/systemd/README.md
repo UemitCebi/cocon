@@ -6,9 +6,8 @@ single server use [`deploy/compose`](../compose/README.md); for Kubernetes
 [`deploy/helm`](../helm/cocon/README.md).
 
 ```sh
-# 1. The binary (until releases exist: from the signed image)
-id=$(docker create ghcr.io/uemitcebi/cocon:edge)
-sudo docker cp "$id:/usr/local/bin/cocon" /usr/local/bin/cocon && docker rm "$id"
+# 1. The binary (checksum-verified release; also checks the signature if cosign is installed)
+curl -fsSL https://raw.githubusercontent.com/UemitCebi/cocon/main/install.sh | sudo COCON_VERSION=v0.1.0 COCON_INSTALL_DIR=/usr/local/bin sh
 
 # 2. Postgres roles, once, as an admin with CREATEROLE
 psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 \

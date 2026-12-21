@@ -52,8 +52,8 @@ docker compose run --rm api admin bootstrap --tenant acme --email you@example.co
   ([below](#rotating-the-master-key)).
 - **Scaling workers:** `docker compose up -d --scale worker=4` (or
   `COCON_WORKERS` in `.env`).
-- **Upgrades:** set `COCON_VERSION` in `.env` (pin a version in
-  production), then `docker compose pull && docker compose up -d`; the
+- **Upgrades:** set `COCON_VERSION` in `.env` (`init.sh` writes the
+  release the bundle came with; pin a version in production), then `docker compose pull && docker compose up -d`; the
   `migrate` service applies new migrations before the cocon processes start.
 - **Backups:** the `backup` service writes `backups/cocon-<time>.dump`
   (`pg_dump` custom format) and `backups/cocon-<time>-blobs.tar.gz` every

@@ -8,6 +8,7 @@ related_code:
   - .github/workflows/ci.yml
   - install.sh
   - test/release/install-test.sh
+  - scripts/set-version.sh
 ---
 
 # 0050. CLI release — GoReleaser, Homebrew cask, install.sh
@@ -67,6 +68,13 @@ cosign verify-blob --bundle checksums.txt.sigstore.json \
   checksums.txt
 sha256sum --ignore-missing -c checksums.txt
 ```
+
+- **Deployment defaults follow releases:** `deploy/compose` (the
+  `COCON_VERSION` fallback and `.env.example`), the Helm chart (`version`
+  and `appVersion`) and the systemd README install the latest stable
+  release, set by `scripts/set-version.sh` before tagging. `release.yml`
+  checks them for stable tags, so a bundle never silently installs `edge`
+  or an older release. (Added 2026-12-21.)
 
 ## Consequences
 
