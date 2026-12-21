@@ -59,6 +59,16 @@ tasks:
     desc: Install the snapshot in dist/ with install.sh and check that a wrong checksum is refused (run release:snapshot first)
     cmds: [test/release/install-test.sh]
 
+  demo:
+    desc: Run the agent demo (examples/agent-demo; Docker, curl, jq, ports 80/443); you approve in the browser
+    cmds: [examples/agent-demo/demo.sh]
+
+  demo:gif:
+    desc: Record docs/assets/agent-demo.gif from a real demo run (needs VHS 2 — go install charm.land/vhs/v2@latest — ttyd, ffmpeg, Docker)
+    cmds:
+      - docker build -q -t ghcr.io/uemitcebi/cocon:demo --build-arg VERSION=demo .
+      - COCON_DEMO_IMAGE=ghcr.io/uemitcebi/cocon:demo vhs examples/agent-demo/demo.tape
+
   test:monitoring:
     desc: Check the Prometheus rules (promtool tests), the Grafana dashboard's queries, that Grafana loads it, and the chart's rules copy (needs Docker, jq)
     cmds: [test/monitoring/check.sh]

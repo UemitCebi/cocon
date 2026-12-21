@@ -340,7 +340,7 @@ The engineer story itself now meets its target: 4 steps, no toolchain
 
 ### Milestone 4: the 5-minute wow
 - ✅ `examples/agent-demo/` ([README](../../examples/agent-demo/README.md); CI workflow `demo`): the Compose bundle plus a seeded fake API, a scripted agent session over MCP (build, test, deploy a workflow), a person approving in `/ui/`, and a worker killed mid-run while the execution completes.
-- A VHS tape that records it reproducibly; the README hero GIF is generated from it, never hand-edited.
+- ✅ A VHS tape that records it reproducibly (`examples/agent-demo/demo.tape`, `task demo:gif`); the README hero GIF (`docs/assets/agent-demo.gif`, 128 KB, 27 s at 2× speed) is generated from it, never hand-edited.
 
 ### Milestone 5: README and docs site
 - README for a 10-second skim: one-line pitch, GIF, three differentiators, "Deploy the server" and "Connect your team and agents", a comparison table with sources, an honest status line.

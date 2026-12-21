@@ -4,6 +4,8 @@
 
 **Reliable, secure automation for engineers and their AI agents. Agents decide, cocon executes.**
 
+[![An AI agent builds a workflow over MCP, a person approves it, every worker is killed mid-run and the run still finishes exactly once](docs/assets/agent-demo.gif)](examples/agent-demo/README.md)
+
 cocon runs the glue work engineers don't want to do by hand: syncing data
 between systems, ingestion pipelines, connecting proprietary systems with
 their own. Increasingly, AI agents write those workflows and call them.
