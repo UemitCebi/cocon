@@ -364,7 +364,7 @@ sources, no docs site. That is milestone 5.
 
 ### Milestone 5: README and docs site
 - ✅ README for a 10-second skim (116 lines): one-line pitch ("The self-hosted automation server your AI agents can't misuse", from §6), GIF, three differentiators, "Deploy the server" and "Connect your team and agents", a comparison table with n8n, Windmill, Kestra, Temporal, Trigger.dev and Inngest where every cell links its source (re-checked 2026-12-21), an honest status line. The feature table moved to [features](features.md); the repository layout and the node example to the [architecture overview](../architecture/overview.md).
-- ✅ GitHub Pages site from `docs/` with three paths: operators, engineers, agent builders ([how it is built](../meta/maintenance.md#the-docs-site): MkDocs Material, links outside `docs/` rewritten to GitHub, `mkdocs build --strict` in CI, deploy on `main` once Pages is on; the long feature table moved to [features](features.md)).
+- ✅ Docs site from `docs/` at <https://cocon.xebi.io/> with three paths: operators, engineers, agent builders ([how it is built](../meta/maintenance.md#the-docs-site): MkDocs Material on Cloudflare Pages, sharing the domain with the Go vanity import; links outside `docs/` rewritten to GitHub, strict build in CI; first planned for GitHub Pages, moved so the domain no longer depends on a home server; the long feature table moved to [features](features.md)).
 
 **Exit check (2026-12-21).** *Would an operator deploy this for their
 team after 10 minutes?* **Yes, for a team trial, and the way there is
@@ -386,7 +386,7 @@ log in its free self-hosted edition (Trigger.dev comes closest, with
 dashboard confirmations but no documented audit log). What can still
 cost the star: no full UI yet (milestone 7), no reproducible benchmarks,
 threat model or contribution docs (milestone 9), and a working name.
-The docs site goes live once GitHub Pages is switched on.
+The docs site goes live once Cloudflare Pages serves `cocon.xebi.io`.
 
 ### Milestone 6: crystallization steps 2–4
 Per [ADR 0045](../decisions/0045-crystallization.md): `propose_workflow`,

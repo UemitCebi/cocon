@@ -27,3 +27,4 @@ coverage.*
 # docs site build output (mkdocs build)
 site/
 .venv/
+.wrangler/

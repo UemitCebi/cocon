@@ -155,7 +155,7 @@ this way: [decision records](decisions/README.md).
 
 - [Documentation conventions](meta/conventions.md) — The rules this documentation set follows so it stays consistent.
 - [Glossary](meta/glossary.md) — Definitions of domain and project-specific terms.
-- [Maintaining the documentation](meta/maintenance.md) — How the docs stay in sync with the code — the lifecycle and tooling, and how docs/ is published as the docs site (MkDocs Material on GitHub Pages).
+- [Maintaining the documentation](meta/maintenance.md) — How the docs stay in sync with the code — the lifecycle and tooling, and how docs/ is published as the docs site at cocon.xebi.io (MkDocs Material on Cloudflare Pages, sharing the domain with the Go vanity import).
 
 ### Launch
 

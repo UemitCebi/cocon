@@ -1,11 +1,13 @@
 ---
 title: Maintaining the documentation
 status: current
-summary: How the docs stay in sync with the code — the lifecycle and tooling, and how docs/ is published as the docs site (MkDocs Material on GitHub Pages).
+summary: How the docs stay in sync with the code — the lifecycle and tooling, and how docs/ is published as the docs site at cocon.xebi.io (MkDocs Material on Cloudflare Pages, sharing the domain with the Go vanity import).
 related_code:
   - mkdocs.yml
   - scripts/docs-site
   - .github/workflows/docs-site.yml
+  - .github/workflows/vanity-live.yml
+  - deploy/vanity
 ---
 
 # Maintaining the documentation
@@ -42,11 +44,13 @@ git, `check` compares file modification times instead.
 
 ## The docs site
 
-`docs/` is also published as a website, <https://uemitcebi.github.io/cocon/>,
-built with [MkDocs](https://www.mkdocs.org/) and the
-[Material theme](https://squidfunk.github.io/mkdocs-material/). The Markdown
-stays the source: nothing is written for the site only, and every page
-reads the same on GitHub.
+`docs/` is also published as a website, <https://cocon.xebi.io/>, built
+with [MkDocs](https://www.mkdocs.org/) and the
+[Material theme](https://squidfunk.github.io/mkdocs-material/) and served
+by Cloudflare Pages. The same domain is the Go module path, so the site
+also answers the `go` command ([vanity import](../../deploy/vanity/README.md)).
+The Markdown stays the source: nothing is written for the site only, and
+every page reads the same on GitHub.
 
 - **Config:** [`mkdocs.yml`](../../mkdocs.yml) at the repository root;
   pinned versions in
@@ -56,19 +60,37 @@ reads the same on GitHub.
   become GitHub URLs on `main`; a nav entry that names a directory
   (`decisions/`) lists its Markdown files under their front-matter titles,
   so new ADRs and module pages appear without editing the nav. Other pages
-  are added to the `nav` in `mkdocs.yml` by hand.
+  are added to the `nav` in `mkdocs.yml` by hand. Anchors use GitHub's
+  slugs, so one link works in both places.
 - **Entry paths:** the home page ([index.md](../index.md), above the
   generated map) sends readers to three start pages:
   [operators](../guides/start-operators.md),
   [engineers](../guides/start-engineers.md) and
   [agent builders](../guides/start-agent-builders.md).
-- **CI:** the `docs-site` workflow builds with `mkdocs build --strict` on
-  every pull request (a broken link or anchor inside `docs/` fails it) and
-  deploys to GitHub Pages on `main` once Pages is enabled with source
-  "GitHub Actions"; until then the deploy is skipped with a notice.
+- **Build:** [`scripts/docs-site/build.sh`](../../scripts/docs-site/build.sh)
+  runs `mkdocs build --strict` (a broken link or anchor inside `docs/`
+  fails it), adds the vanity page (`site/go-import/`, a copy of
+  `deploy/vanity/index.html`) and
+  [`_redirects`](../../scripts/docs-site/_redirects), which answers every
+  top-level Go directory (`/cmd/*`, `/pkg/*`, …) with that page and status
+  200, and then runs [`check.sh`](../../scripts/docs-site/check.sh): the
+  go-import tag is the same on every docs page (theme override in
+  `scripts/docs-site/overrides/`), on the vanity page and in
+  `deploy/vanity/index.html`, and every directory holding Go code has a
+  rule. A new top-level Go directory needs a line in `_redirects`.
+- **Deploy:** Cloudflare Pages builds `main` from GitHub with build
+  command `scripts/docs-site/build.sh`, output directory `site` and
+  `PYTHON_VERSION=3.13`; pull requests get preview URLs. Nothing runs on
+  a machine of ours.
+- **CI:** the `docs-site` workflow runs `build.sh` on every pull request
+  and on `main`. `vanity-live` checks the live domain daily (and on
+  demand): `go list -m cocon.xebi.io@latest` without the proxy, the
+  go-import tag on `/pkg/sdk` and `/cmd/cocon`, and a docs page.
 - **Locally:**
 
   ```sh
   python3 -m venv .venv && .venv/bin/pip install -r scripts/docs-site/requirements.txt
-  .venv/bin/mkdocs serve        # http://127.0.0.1:8000, reloads on save
+  .venv/bin/mkdocs serve                              # http://127.0.0.1:8000, reloads on save
+  PATH=.venv/bin:$PATH scripts/docs-site/build.sh     # the deployable site/, checked
+  npx wrangler pages dev site                         # optional: Cloudflare's _redirects locally
   ```

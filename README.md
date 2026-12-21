@@ -2,7 +2,7 @@
 
 [![ci](https://github.com/UemitCebi/cocon/actions/workflows/ci.yml/badge.svg)](https://github.com/UemitCebi/cocon/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/UemitCebi/cocon)](https://github.com/UemitCebi/cocon/releases)
-[![docs](https://img.shields.io/badge/docs-uemitcebi.github.io%2Fcocon-blue)](https://uemitcebi.github.io/cocon/)
+[![docs](https://img.shields.io/badge/docs-cocon.xebi.io-blue)](https://cocon.xebi.io/)
 
 **The self-hosted automation server your AI agents can't misuse.**
 Engineers and their agents build durable workflows; cocon holds the
@@ -96,7 +96,7 @@ versions and read the release notes. What works today:
 
 ## Documentation
 
-The [docs site](https://uemitcebi.github.io/cocon/) is built from
+The [docs site](https://cocon.xebi.io/) is built from
 [`docs/`](docs/index.md): paths for operators, engineers and agent
 builders, the [architecture](docs/architecture/overview.md), the
 [engine design](docs/ENGINE.md) and the
