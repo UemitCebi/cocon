@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-21: Milestone 5, step 1: docs site from `docs/` (MkDocs Material 9.8, `mkdocs.yml`, hooks in `scripts/docs-site/`): links that leave `docs/` become GitHub URLs, directory nav entries list their files, GitHub-style anchors; home page with three entry paths ([operators](../guides/start-operators.md), [engineers](../guides/start-engineers.md), [agent builders](../guides/start-agent-builders.md)); the feature table now lives at [features](../reference/features.md). CI workflow `docs-site` builds strictly on every change and deploys on `main` once Pages is enabled. Five ADR front matters quoted so they parse as YAML. Note: Material for MkDocs reaches end of life on 2027-05-05; Zensical, its successor, reads the same `mkdocs.yml`.
 - 2026-12-21: Release v0.2.0 verified: `release` and `image` workflows green, GitHub release with six archives, checksums, SBOMs and `install.sh`; `install.sh` installs v0.2.0 (checksum OK); `examples/agent-demo/demo.sh --yes --image ghcr.io/uemitcebi/cocon:0.2.0` passes without a build (40 s). The demo workflow now waits for ports 80/443 and names their holder (two runs on main found 443 taken).
 - 2026-12-21: Release v0.2.0 prepared: `scripts/set-version.sh 0.2.0` pins compose, Helm and systemd defaults; the GitHub Action and pinned `install.sh` examples point at v0.2.0. With it, the agent demo runs on a released image (`--image ghcr.io/uemitcebi/cocon:0.2.0`).
 - 2026-12-21: Milestone 4 closed. Milestone questions answered in [launch-readiness §5, milestone 4](../reference/launch-readiness.md#milestone-4-the-5-minute-wow): operator **yes, for a team trial** (one command shows the production bundle, the governance and a run surviving the loss of every worker); engineer **closer, not yet** (the GIF opens the README, but the page around it is still prose and a feature table without a sourced comparison; milestone 5). Gap: the demo needs a release newer than v0.1.0 to run without building the image.
@@ -44,7 +45,7 @@ what happened against it. Newest first within each section.
 - Nothing.
 
 ## Blocked on the maintainer
-- Nothing.
+- Turn on GitHub Pages: Settings → Pages → Build and deployment → Source: **GitHub Actions**. The next push to `main` (or a manual run of `docs-site`) publishes <https://uemitcebi.github.io/cocon/>.
 
 ## Next
 - Milestone 5: README for a 10-second skim (pitch, GIF, three differentiators, "Deploy the server", "Connect your team and agents", comparison table with sources, honest status line) and a GitHub Pages docs site with operator, engineer and agent-builder paths.

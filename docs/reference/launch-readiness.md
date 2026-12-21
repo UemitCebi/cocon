@@ -364,7 +364,7 @@ sources, no docs site. That is milestone 5.
 
 ### Milestone 5: README and docs site
 - README for a 10-second skim: one-line pitch, GIF, three differentiators, "Deploy the server" and "Connect your team and agents", a comparison table with sources, an honest status line.
-- GitHub Pages site from `docs/` with three paths: operators, engineers, agent builders.
+- ✅ GitHub Pages site from `docs/` with three paths: operators, engineers, agent builders ([how it is built](../meta/maintenance.md#the-docs-site): MkDocs Material, links outside `docs/` rewritten to GitHub, `mkdocs build --strict` in CI, deploy on `main` once Pages is on; the long feature table moved to [features](features.md)).
 
 ### Milestone 6: crystallization steps 2–4
 Per [ADR 0045](../decisions/0045-crystallization.md): `propose_workflow`,

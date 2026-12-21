@@ -1,0 +1,109 @@
+# Docs site: docs/ rendered with MkDocs Material and deployed to GitHub Pages
+# by .github/workflows/docs-site.yml. How it works and how to run it locally:
+# docs/meta/maintenance.md#the-docs-site.
+site_name: cocon
+site_description: Self-hosted workflow automation for engineers and their AI agents — scoped, approved and audited agent actions; agents never see credentials; durable runs.
+site_url: https://uemitcebi.github.io/cocon/
+repo_url: https://github.com/UemitCebi/cocon
+repo_name: UemitCebi/cocon
+edit_uri: edit/main/docs/
+copyright: cocon is AGPL-3.0; the node SDK is Apache-2.0.
+
+docs_dir: docs
+
+hooks:
+  - scripts/docs-site/hooks.py
+
+strict: true
+validation:
+  omitted_files: info
+  absolute_links: warn
+  unrecognized_links: warn
+  anchors: warn
+
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.indexes
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: black
+      accent: indigo
+      toggle: {icon: material/weather-night, name: Dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: black
+      accent: indigo
+      toggle: {icon: material/weather-sunny, name: Light mode}
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+      # GitHub's anchors, so a link like SPEC.md#43-slice-2--production-use
+      # works on GitHub and on the site alike.
+      slugify: !!python/object/apply:pymdownx.slugs.slugify
+        kwds: {case: lower}
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences
+  - pymdownx.tasklist:
+      custom_checkbox: true
+
+extra:
+  # Directory entries in nav ("decisions/") are expanded by the hook;
+  # these files stay out of the expanded lists.
+  nav_exclude:
+    - decisions/_template.md
+
+nav:
+  - Home: index.md
+  - Operators:
+      - guides/start-operators.md
+      - guides/deployment.md
+      - guides/operations.md
+      - guides/troubleshooting.md
+      - reference/configuration.md
+      - reference/environment.md
+  - Engineers:
+      - guides/start-engineers.md
+      - guides/install-cli.md
+      - guides/workflows-as-code.md
+      - guides/github-action.md
+      - reference/features.md
+  - Agent builders:
+      - guides/start-agent-builders.md
+      - guides/agents-mcp.md
+  - Architecture:
+      - architecture/overview.md
+      - ENGINE.md
+      - SPEC.md
+      - Modules: architecture/modules/
+  - Decisions: decisions/
+  - Project:
+      - guides/development.md
+      - guides/testing.md
+      - guides/releasing.md
+      - reference/benchmarks.md
+      - reference/launch-readiness.md
+      - reference/one-way-doors-review.md
+      - launch/progress.md
+      - launch/repo-metadata.md
+      - meta/conventions.md
+      - meta/glossary.md
+      - meta/maintenance.md

@@ -1,0 +1,5 @@
+# Docs site build (mkdocs.yml, docs/meta/maintenance.md#the-docs-site).
+mkdocs==1.6.1
+mkdocs-material==9.8.3
+pymdown-extensions==14.0.1
+PyYAML==6.0.5

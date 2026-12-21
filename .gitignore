@@ -23,3 +23,7 @@ coverage.*
 
 # Claude Code agent worktrees
 .claude/worktrees/
+
+# docs site build output (mkdocs build)
+site/
+.venv/

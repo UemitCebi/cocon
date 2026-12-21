@@ -1,7 +1,7 @@
 ---
 title: 0022 One-way doors settled before slice 2
 status: current
-summary: Decisions from the end-of-slice-1 review of the definition format, expression language, item model and node SDK: version ids hash executable content in an exact canonical form stored verbatim; stored versions are never rewritten but upgraded on load; nodes are referenced by id; credential references are objects; own date API instead of Go methods; one number domain; streaming-safe params; a separate SDK module; enforced param schemas; a richer error item.
+summary: 'Decisions from the end-of-slice-1 review of the definition format, expression language, item model and node SDK: version ids hash executable content in an exact canonical form stored verbatim; stored versions are never rewritten but upgraded on load; nodes are referenced by id; credential references are objects; own date API instead of Go methods; one number domain; streaming-safe params; a separate SDK module; enforced param schemas; a richer error item.'
 ---
 
 # 0022. One-way doors settled before slice 2
