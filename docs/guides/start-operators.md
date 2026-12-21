@@ -3,7 +3,9 @@ title: Start here — operators
 status: current
 summary: Entry path for people who run cocon for a team — try the production bundle in one command, install it on a server, Kubernetes or a VM, then harden, back up, upgrade and monitor it.
 related_code:
-  - deploy
+  - deploy/compose
+  - deploy/helm/cocon
+  - deploy/systemd
   - examples/agent-demo
 ---
 

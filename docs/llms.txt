@@ -126,7 +126,7 @@ This file indexes the project's documentation for AI agents and tools. Each link
 ## Meta — conventions and glossary
 - [Documentation conventions](docs/meta/conventions.md): The rules this documentation set follows so it stays consistent.
 - [Glossary](docs/meta/glossary.md): Definitions of domain and project-specific terms.
-- [Maintaining the documentation](docs/meta/maintenance.md): How the docs stay in sync with the code — the lifecycle and tooling, and how docs/ is published as the docs site (MkDocs Material on GitHub Pages).
+- [Maintaining the documentation](docs/meta/maintenance.md): How the docs stay in sync with the code — the lifecycle and tooling, and how docs/ is published as the docs site at cocon.xebi.io (MkDocs Material on Cloudflare Pages, sharing the domain with the Go vanity import).
 
 ## Launch
 - [Launch progress log](docs/launch/progress.md): Running log of the launch-readiness work — done, in flight, blocked on the maintainer, next — following the roadmap in reference/launch-readiness.md.

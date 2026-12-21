@@ -1,9 +1,9 @@
 name: docs-site
 
-# Builds docs/ as the docs site (mkdocs.yml) on every change; a broken link
-# or anchor inside docs/ fails the build. On main it deploys to GitHub Pages
-# once Pages is enabled with source "GitHub Actions" (Settings → Pages);
-# until then the deploy is skipped with a notice, so main stays green.
+# Builds the site served at https://cocon.xebi.io/ (docs plus the Go vanity
+# import page) exactly as Cloudflare Pages does, with scripts/docs-site/build.sh:
+# a broken link or anchor inside docs/ fails it, and so does a Go package path
+# the vanity rules would not answer. Cloudflare Pages deploys main by itself.
 # docs/meta/maintenance.md#the-docs-site
 on:
   pull_request:
@@ -14,18 +14,9 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: docs-site-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: read
-    outputs:
-      deploy: ${{ steps.pages.outputs.deploy }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -34,40 +25,5 @@ jobs:
           cache: pip
           cache-dependency-path: scripts/docs-site/requirements.txt
       - run: pip install -r scripts/docs-site/requirements.txt
-      - name: Build (strict)
-        env:
-          NO_MKDOCS_2_WARNING: "1"
-        run: mkdocs build --strict
-      - name: Is GitHub Pages enabled?
-        id: pages
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if build_type=$(gh api "repos/${GITHUB_REPOSITORY}/pages" --jq .build_type 2>/dev/null); then
-            if [ "$build_type" = "workflow" ]; then
-              echo "deploy=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "::warning::GitHub Pages builds from a branch; set Settings → Pages → Source to \"GitHub Actions\" to deploy this site"
-            fi
-          else
-            echo "::notice::GitHub Pages is not enabled; set Settings → Pages → Source to \"GitHub Actions\" to deploy this site"
-          fi
-      - uses: actions/upload-pages-artifact@v5
-        if: steps.pages.outputs.deploy == 'true'
-        with:
-          path: site
-
-  deploy:
-    needs: build
-    if: needs.build.outputs.deploy == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@v5
+      - name: Build and check (strict)
+        run: scripts/docs-site/build.sh
