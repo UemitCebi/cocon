@@ -117,9 +117,6 @@ cocon init my-automations && cd my-automations
 cocon test && cocon deploy           # the fixture runs on the server; deploy saves a draft
 ```
 
-> Until the first release (v0.1.0) is tagged, `go build ./cmd/cocon` in
-> the clone gives you the same binary.
-
 Binaries for Linux, macOS and Windows (amd64, arm64) are checksummed and
 signed ([installing the CLI](docs/guides/install-cli.md)). In CI, use the
 [GitHub Action](docs/guides/github-action.md).

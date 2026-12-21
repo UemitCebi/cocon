@@ -327,9 +327,8 @@ four commands from install to a deployed, tested workflow, MCP configs
 for six client types printed by the CLI, a GitHub Action, and CI that
 proves every install path (Compose, Helm, systemd, `install.sh`, the
 Action). What still costs the star:
-1. **No release yet.** Until the maintainer pushes the first tag, the
-   Quick start's `brew install` and `install.sh` fail; the README carries a
-   one-line fallback. Fixed by the first tag ([releasing](../guides/releasing.md)).
+1. ~~**No release yet.**~~ Fixed 2026-12-21: v0.1.0 is released (binaries,
+   Homebrew cask, image), so the Quick start works as written.
 2. **Nothing to see in 10 seconds.** The README opens with prose and a long
    feature table; the differentiator (agents act only within scoped,
    approved, audited limits, and never see credentials) is not shown.
