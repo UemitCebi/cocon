@@ -102,7 +102,7 @@ ON CONFLICT (id) DO NOTHING;
 
 -- name: ListNodeRuns :many
 -- All runs of an execution in creation order, with their output item counts.
-SELECT nr.node_id, nr.scope, nr.iteration, nr.status, nr.attempt, nr.error, nr.started_at, nr.finished_at,
+SELECT nr.node_id, nr.scope, nr.iteration, nr.status, nr.attempt, nr.crash_attempt, nr.error, nr.started_at, nr.finished_at,
        (nr.output_source IS NOT NULL)::boolean AS reused, nr.metrics,
        coalesce(jsonb_object_agg(o.port, o.item_count) FILTER (WHERE o.port IS NOT NULL), '{}'::jsonb)::jsonb AS item_counts
 FROM node_runs nr

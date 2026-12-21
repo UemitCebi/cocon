@@ -628,7 +628,7 @@ func (q *Queries) LatestOutputSchemas(ctx context.Context, arg LatestOutputSchem
 }
 
 const listNodeRuns = `-- name: ListNodeRuns :many
-SELECT nr.node_id, nr.scope, nr.iteration, nr.status, nr.attempt, nr.error, nr.started_at, nr.finished_at,
+SELECT nr.node_id, nr.scope, nr.iteration, nr.status, nr.attempt, nr.crash_attempt, nr.error, nr.started_at, nr.finished_at,
        (nr.output_source IS NOT NULL)::boolean AS reused, nr.metrics,
        coalesce(jsonb_object_agg(o.port, o.item_count) FILTER (WHERE o.port IS NOT NULL), '{}'::jsonb)::jsonb AS item_counts
 FROM node_runs nr
@@ -639,17 +639,18 @@ ORDER BY nr.created_at, nr.id
 `
 
 type ListNodeRunsRow struct {
-	NodeID     string             `json:"node_id"`
-	Scope      string             `json:"scope"`
-	Iteration  int32              `json:"iteration"`
-	Status     string             `json:"status"`
-	Attempt    int32              `json:"attempt"`
-	Error      []byte             `json:"error"`
-	StartedAt  pgtype.Timestamptz `json:"started_at"`
-	FinishedAt pgtype.Timestamptz `json:"finished_at"`
-	Reused     bool               `json:"reused"`
-	Metrics    []byte             `json:"metrics"`
-	ItemCounts []byte             `json:"item_counts"`
+	NodeID       string             `json:"node_id"`
+	Scope        string             `json:"scope"`
+	Iteration    int32              `json:"iteration"`
+	Status       string             `json:"status"`
+	Attempt      int32              `json:"attempt"`
+	CrashAttempt int32              `json:"crash_attempt"`
+	Error        []byte             `json:"error"`
+	StartedAt    pgtype.Timestamptz `json:"started_at"`
+	FinishedAt   pgtype.Timestamptz `json:"finished_at"`
+	Reused       bool               `json:"reused"`
+	Metrics      []byte             `json:"metrics"`
+	ItemCounts   []byte             `json:"item_counts"`
 }
 
 // All runs of an execution in creation order, with their output item counts.
@@ -668,6 +669,7 @@ func (q *Queries) ListNodeRuns(ctx context.Context, executionID uuid.UUID) ([]Li
 			&i.Iteration,
 			&i.Status,
 			&i.Attempt,
+			&i.CrashAttempt,
 			&i.Error,
 			&i.StartedAt,
 			&i.FinishedAt,

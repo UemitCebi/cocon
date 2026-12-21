@@ -264,6 +264,16 @@ func TestKillIdempotentNodeMidRun(t *testing.T) {
 	if nr.CrashAttempt != 1 || nr.WorkerID.String != "worker-b" {
 		t.Errorf("wait: crash attempts %d, worker %q; want 1 and worker-b", nr.CrashAttempt, nr.WorkerID.String)
 	}
+	// The API's node run summary reports the takeover.
+	runs, err := e.st.NodeRuns(context.Background(), e.tenant, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range runs {
+		if want := map[string]int{"wait": 1}[r.NodeID]; r.CrashRecoveries != want {
+			t.Errorf("%s: crashRecoveries %d, want %d", r.NodeID, r.CrashRecoveries, want)
+		}
+	}
 }
 
 func TestKillNonIdempotentNodeThenRetry(t *testing.T) {

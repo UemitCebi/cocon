@@ -59,15 +59,18 @@ func (s *Store) EnsureWorkflow(ctx context.Context, tenantID, projectID, workflo
 
 // NodeRunSummary is one node run of an execution as reported to users.
 type NodeRunSummary struct {
-	NodeID     string          `json:"nodeId"`
-	Scope      string          `json:"scope,omitempty"`
-	Iteration  int             `json:"iteration,omitempty"`
-	Status     string          `json:"status"`
-	Attempt    int             `json:"attempt"`
-	Error      json.RawMessage `json:"error,omitempty"`
-	StartedAt  *time.Time      `json:"startedAt,omitempty"`
-	FinishedAt *time.Time      `json:"finishedAt,omitempty"`
-	ItemCounts map[string]int  `json:"itemCounts"`
+	NodeID    string `json:"nodeId"`
+	Scope     string `json:"scope,omitempty"`
+	Iteration int    `json:"iteration,omitempty"`
+	Status    string `json:"status"`
+	Attempt   int    `json:"attempt"`
+	// CrashRecoveries counts how often the run was taken over after its
+	// worker died (an expired lease on an idempotent node, ADR 0005).
+	CrashRecoveries int             `json:"crashRecoveries,omitempty"`
+	Error           json.RawMessage `json:"error,omitempty"`
+	StartedAt       *time.Time      `json:"startedAt,omitempty"`
+	FinishedAt      *time.Time      `json:"finishedAt,omitempty"`
+	ItemCounts      map[string]int  `json:"itemCounts"`
 	// Reused marks a run carried over from an earlier execution by a retry.
 	Reused bool `json:"reused,omitempty"`
 	// Metrics of the last attempt (absent for runs that did not complete).
@@ -87,7 +90,7 @@ func (s *Store) NodeRuns(ctx context.Context, tenantID, executionID uuid.UUID) (
 	out := make([]NodeRunSummary, len(rows))
 	for i, r := range rows {
 		n := NodeRunSummary{NodeID: r.NodeID, Scope: r.Scope, Iteration: int(r.Iteration), Status: r.Status,
-			Attempt: int(r.Attempt), Error: r.Error, ItemCounts: map[string]int{}, Reused: r.Reused}
+			Attempt: int(r.Attempt), CrashRecoveries: int(r.CrashAttempt), Error: r.Error, ItemCounts: map[string]int{}, Reused: r.Reused}
 		if r.StartedAt.Valid {
 			n.StartedAt = &r.StartedAt.Time
 		}
