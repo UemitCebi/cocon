@@ -33,10 +33,8 @@ comparison table in the README backs it up.
 
 ## Homepage
 
-Until a product domain is chosen: the docs site, <https://cocon.xebi.io/>,
-once it is served by the Cloudflare Worker
-([docs site](../meta/maintenance.md#the-docs-site)). Before that, leave it
-empty rather than pointing at the repository itself.
+Until a product domain is chosen: the docs site, <https://cocon.xebi.io/>
+([docs site](../meta/maintenance.md#the-docs-site)). Applied 2026-12-21:
 
 ```sh
 gh repo edit UemitCebi/cocon --homepage https://cocon.xebi.io/

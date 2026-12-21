@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-21: Docs site and Go vanity path verified live at <https://cocon.xebi.io/>: Workers Builds connected to the repository (every merge to `main` deploys), the go-import tag opens `<head>`, `GOPROXY=direct go list -m cocon.xebi.io@latest` resolves v0.2.0, `vanity-live` green. Repository homepage set to <https://cocon.xebi.io/> (maintainer). The home server no longer serves anything for cocon.
 - 2026-12-21: `cocon.xebi.io` serves the docs from the Cloudflare Worker (maintainer connected Workers Builds). Fix: `go list` failed on the home page (`XML syntax error on line 54`) because Material's inline script came before the go-import tag, and the go command stops there; the tag now opens `<head>`, and CI checks the built pages with the go command's parsing rules (`test/vanity/goimport.go`).
 - 2026-12-21: The docs site deploys as a Cloudflare Worker with static assets (`wrangler.jsonc`; new projects get Workers rather than Pages): same build, `_redirects` checked under `wrangler dev`, `wrangler deploy --dry-run` in CI. The Cloudflare challenge on `cocon.xebi.io` is gone (maintainer); the custom domain wins over the `*.xebi.io` tunnel record, so the tunnel stays.
 - 2026-12-21: `vanity-live` found that Cloudflare challenges GitHub's runners on `cocon.xebi.io` (403, `cf-mitigated: challenge`, Ray `a6d7ed7049e2de6d`): `GOPROXY=direct` fetches from data centres fail, the default `proxy.golang.org` path works (v0.1.0, v0.2.0 and `pkg/sdk` resolve). The check now prints who answered a non-200.
@@ -53,7 +54,7 @@ what happened against it. Newest first within each section.
 - Nothing.
 
 ## Blocked on the maintainer
-- Set the repository homepage: `gh repo edit UemitCebi/cocon --homepage https://cocon.xebi.io/`.
+- Nothing.
 
 ## Next
 - Milestone 6: crystallization steps 2–4 ([ADR 0045](../decisions/0045-crystallization.md)): `propose_workflow` first.
