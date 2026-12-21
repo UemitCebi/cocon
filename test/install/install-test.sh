@@ -26,7 +26,12 @@ image=${1:-}
 log() { printf '\n== %s\n' "$*"; }
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
-dc() { docker compose -p "$project" --project-directory "$work/deploy/compose" -f "$work/deploy/compose/compose.yaml" "$@"; }
+# The bundle as shipped, plus one test override (written below): Caddy on
+# 127.0.0.1 only, because some CI runners hold 127.0.0.2:443 and then
+# 0.0.0.0:443 cannot be bound. COMPOSE_FILE also reaches the bundle's own
+# scripts (restore.sh, rotate-master-key.sh), which call plain docker compose.
+export COMPOSE_FILE="$work/deploy/compose/compose.yaml:$work/deploy/compose/compose.test.yaml"
+dc() { docker compose -p "$project" --project-directory "$work/deploy/compose" "$@"; }
 cleanup() {
 	status=$?
 	if [ "$status" -ne 0 ] && [ -f "$work/deploy/compose/compose.yaml" ]; then
@@ -53,6 +58,14 @@ log "build the CLI (not timed: engineers install a release binary)"
 (cd "$root" && go build -o "$work/cocon" ./cmd/cocon)
 
 cp -R "$root/deploy" "$work/deploy"
+cat > "$work/deploy/compose/compose.test.yaml" <<'YAML'
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+      - "127.0.0.1:443:443/udp"
+YAML
 start=$(date +%s)
 since() { echo $(( $(date +%s) - $1 )); }
 
