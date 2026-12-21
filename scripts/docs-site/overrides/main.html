@@ -3,7 +3,10 @@
     from the home page too. Keep in step with deploy/vanity/index.html
     (scripts/docs-site/check.sh compares them). -#}
 {% extends "base.html" %}
-{% block extrahead %}
+{#- site_meta opens <head>: the go command parses <head> like XML and gives
+    up at the first inline script unless it has found the tag by then. -#}
+{% block site_meta %}
 <meta name="go-import" content="cocon.xebi.io git https://github.com/UemitCebi/cocon">
 <meta name="go-source" content="cocon.xebi.io https://github.com/UemitCebi/cocon https://github.com/UemitCebi/cocon/tree/main{/dir} https://github.com/UemitCebi/cocon/blob/main{/dir}/{file}#L{line}">
+{{ super() }}
 {% endblock %}
