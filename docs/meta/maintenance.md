@@ -85,7 +85,7 @@ every page reads the same on GitHub.
   works there as on Pages. Setup: [vanity README](../../deploy/vanity/README.md#cloudflare-setup-once).
   Nothing runs on a machine of ours.
 - **CI:** the `docs-site` workflow runs `build.sh` on every pull request
-  and on `main`, plus `wrangler deploy --dry-run` for the Worker config. `vanity-live` checks the live domain daily (and on
+  and on `main`, plus [`test/vanity/goimport.go`](../../test/vanity/goimport.go), which reads the built pages with the go command's own parsing rules (it stops at the first inline script unless the tag came before it, so the tag sits at the top of `<head>`), and `wrangler deploy --dry-run` for the Worker config. `vanity-live` checks the live domain daily (and on
   demand): `go list -m cocon.xebi.io@latest` without the proxy, the
   go-import tag on `/pkg/sdk` and `/cmd/cocon`, and a docs page.
 - **Locally:**

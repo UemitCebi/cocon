@@ -28,6 +28,12 @@ jobs:
       - run: pip install -r scripts/docs-site/requirements.txt
       - name: Build and check (strict)
         run: scripts/docs-site/build.sh
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: The go command can read the go-import tag
+        run: go run test/vanity/goimport.go site/index.html site/go-import/index.html site/guides/start-engineers/index.html site/404.html
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
