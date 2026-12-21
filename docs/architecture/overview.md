@@ -47,3 +47,56 @@ lets the pure planner enqueue the next ready nodes → repeat until terminal.
 - [engine/runner](modules/engine-runner.md) — start/cancel, workers, crash sweeper.
 - [nodes/core](modules/nodes-core.md) — built-in core nodes.
 - [sdk](modules/sdk.md) — public node SDK (`pkg/sdk`).
+
+## Repository layout
+
+```
+cmd/cocon/          binary entry point
+internal/cli/       command tree, server roles, config, logging
+internal/api/       HTTP handlers and middleware
+internal/workflow/  definition format, parsing, version IDs
+internal/engine/    graph · planner · registry · runner (workers, sweeper)
+internal/nodes/     built-in nodes
+internal/store/     pgx + sqlc, migrations, RLS, node-run queue
+pkg/sdk/            public node SDK
+api/openapi.yaml    API contract
+docs/               spec, engine design, ADRs, guides
+spikes/             time-boxed experiments (queue, sandbox)
+```
+
+## Writing a node
+
+Every node implements one small interface from `pkg/sdk`, a separate Go
+module (`cocon.xebi.io/pkg/sdk`, standard library only, still v0):
+
+```go
+type Node interface {
+    Describe() Description
+    Execute(ctx context.Context, in Input, out Output) error
+}
+```
+
+Most nodes process one item at a time, and `sdk.PerItem` does the looping,
+lineage and per-item error handling for you. Nodes always see numbers as
+`json.Number` (use `sdk.Int64`/`sdk.Float64`), and their `Params` JSON Schema
+is enforced when a workflow is saved. Here is a trimmed version of the
+built-in Set node:
+
+```go
+func (Set) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
+    return sdk.PerItem(ctx, in, out, func(_ context.Context, in sdk.Input, i int, it sdk.Item) ([]sdk.Item, error) {
+        var fields map[string]any
+        if err := in.ParamInto("fields", i, &fields); err != nil {
+            return nil, sdk.Permanent(err) // not retried
+        }
+        res := map[string]any{}
+        maps.Copy(res, it.JSON)
+        maps.Copy(res, fields)
+        return []sdk.Item{{JSON: res}}, nil
+    })
+}
+```
+
+Errors are classified with `sdk.Retryable` or `sdk.Permanent`. Retries follow
+the node's `settings.retry`. See the [SDK docs](modules/sdk.md)
+for details.
