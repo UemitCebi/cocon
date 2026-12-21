@@ -7,7 +7,7 @@ single server use [`deploy/compose`](../compose/README.md); for Kubernetes
 
 ```sh
 # 1. The binary (checksum-verified release; also checks the signature if cosign is installed)
-curl -fsSL https://raw.githubusercontent.com/UemitCebi/cocon/main/install.sh | sudo COCON_VERSION=v0.1.0 COCON_INSTALL_DIR=/usr/local/bin sh
+curl -fsSL https://raw.githubusercontent.com/UemitCebi/cocon/main/install.sh | sudo COCON_VERSION=v0.2.0 COCON_INSTALL_DIR=/usr/local/bin sh
 
 # 2. Postgres roles, once, as an admin with CREATEROLE
 psql "$ADMIN_DATABASE_URL" -v ON_ERROR_STOP=1 \
