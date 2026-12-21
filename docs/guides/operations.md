@@ -118,6 +118,8 @@ on start, like after a crash.
    `install.sh` with `COCON_VERSION=vX.Y.Z` + `systemctl restart cocon`.
    The bundles in each release default to that release
    (`scripts/set-version.sh`, checked by the release workflow).
+4. Check: `curl https://<host>/readyz`, or `helm test <release>` on
+   Kubernetes.
 
 Migrations run first (Compose `migrate` service, Helm hook Job,
 `cocon-migrate.service`) and only then do processes with the new version

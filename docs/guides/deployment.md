@@ -110,6 +110,9 @@ kubectl -n cocon exec -it deploy/cocon-api -- \
   cocon admin bootstrap --tenant acme --email you@example.com
 ```
 
+- **Smoke test:** `helm test cocon -n cocon` checks that the API answers
+  `/readyz` through its Service (database reachable); the test pod retries
+  for up to 120 s while endpoints catch up.
 - **Migrations** run in a `pre-install`/`pre-upgrade` hook Job with
   `migration-database-url`; the long-running pods only get the `cocon_app`
   URL. `helm upgrade` migrates before any pod with the new image starts.
