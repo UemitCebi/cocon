@@ -11,7 +11,11 @@ metadata:
     helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
 spec:
   {{- include "cocon.podCommon" . | nindent 2 }}
-  restartPolicy: Never
+  # Service endpoints can lag behind ready pods for a moment after
+  # `helm install --wait`: retry the probe instead of failing on the first
+  # "connection refused"; give up after two minutes.
+  restartPolicy: OnFailure
+  activeDeadlineSeconds: 120
   containers:
     - name: readyz
       image: {{ include "cocon.image" . }}
