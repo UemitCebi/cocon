@@ -1,7 +1,7 @@
 ---
 title: 0030 Audit log
 status: current
-summary: Every request made with an agent token (REST or MCP) and every changing request made by a person is recorded in an append-only, tenant-scoped audit_events table. The row is written before the action runs (fail closed: no row, no action) and completed with the outcome afterwards. MCP tool calls are one event each, with their changing API calls as children. Rows hold who, which token and capabilities, the action, targets, outcome and a hash of the request body, never its content. Admins read the log per project or tenant; retention defaults to 365 days.
+summary: 'Every request made with an agent token (REST or MCP) and every changing request made by a person is recorded in an append-only, tenant-scoped audit_events table. The row is written before the action runs (fail closed: no row, no action) and completed with the outcome afterwards. MCP tool calls are one event each, with their changing API calls as children. Rows hold who, which token and capabilities, the action, targets, outcome and a hash of the request body, never its content. Admins read the log per project or tenant; retention defaults to 365 days.'
 ---
 
 # 0030. Audit log

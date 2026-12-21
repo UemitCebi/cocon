@@ -1,7 +1,7 @@
 ---
 title: 0036 Sending email over SMTP
 status: current
-summary: The node email.send@1 sends one message per item over SMTP with an smtp credential (host, port, TLS mode starttls/implicit/none, user, password, default sender): plain text and/or HTML, binary data as attachments, encoded headers, a Message-ID derived from the run's idempotency key. Connections go through the network guard and verify certificates; passwords never travel without TLS except to loopback; PLAIN or LOGIN authentication. Failures before the message is handed over are retryable for 4xx replies and network errors and permanent for 5xx; a connection lost after the data was sent is permanent, because the message may have been delivered and a retry could send it twice. Fixtures must pin the node.
+summary: "The node email.send@1 sends one message per item over SMTP with an smtp credential (host, port, TLS mode starttls/implicit/none, user, password, default sender): plain text and/or HTML, binary data as attachments, encoded headers, a Message-ID derived from the run's idempotency key. Connections go through the network guard and verify certificates; passwords never travel without TLS except to loopback; PLAIN or LOGIN authentication. Failures before the message is handed over are retryable for 4xx replies and network errors and permanent for 5xx; a connection lost after the data was sent is permanent, because the message may have been delivered and a retry could send it twice. Fixtures must pin the node."
 ---
 
 # 0036. Sending email over SMTP

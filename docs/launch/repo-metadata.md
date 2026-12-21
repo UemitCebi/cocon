@@ -33,8 +33,14 @@ comparison table in the README backs it up.
 
 ## Homepage
 
-Until a domain is chosen: the GitHub Pages docs site of milestone 5. Before
-that, leave it empty rather than pointing at the repository itself.
+Until a domain is chosen: the docs site, <https://uemitcebi.github.io/cocon/>,
+once GitHub Pages is on and the first deploy has run
+([docs site](../meta/maintenance.md#the-docs-site)). Before that, leave it
+empty rather than pointing at the repository itself.
+
+```sh
+gh repo edit UemitCebi/cocon --homepage https://uemitcebi.github.io/cocon/
+```
 
 ## Apply
 
