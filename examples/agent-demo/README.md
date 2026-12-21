@@ -9,6 +9,7 @@ API key it uses.
 ```sh
 examples/agent-demo/demo.sh          # you approve in the browser at https://localhost/ui/
 examples/agent-demo/demo.sh --yes    # approves through the API (CI, recordings)
+examples/agent-demo/demo.sh --image ghcr.io/uemitcebi/cocon:0.2.0   # a release: no Go, no build
 ```
 
 Needs Docker with Compose v2, `curl`, `jq` and free ports 80 and 443. By

@@ -351,9 +351,10 @@ limited to what they were given, publishing gated by a person, every
 agent call audited (the refused one included), and a run that survives
 losing every worker with its side effect done exactly once. The
 [deployment guide](../guides/deployment.md) (milestone 2) covers the step
-from trial to production. One gap: the demo builds the image from a
-checkout, because `crashRecoveries` is newer than v0.1.0; the next
-release lets it run with `--image` and no Go or build step.
+from trial to production. ~~One gap: the demo builds the image from a
+checkout, because `crashRecoveries` is newer than v0.1.0.~~ Fixed
+2026-12-21: v0.2.0 is released and `demo.sh --image
+ghcr.io/uemitcebi/cocon:0.2.0` runs it with no Go or build step.
 
 *Would a senior engineer star it after 60 seconds?* **Closer, not yet.**
 The 27-second GIF now opens the README and shows the differentiator
