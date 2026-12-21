@@ -1,0 +1,44 @@
+# Agent demo: five minutes from an empty machine to a governed agent
+
+One script, about 40 seconds after the image is built: a cocon server
+starts, an AI agent builds and ships a workflow over MCP, a person
+approves it, **every worker is killed mid-run**, and the run still
+finishes with its side effect done exactly once. The agent never sees the
+API key it uses.
+
+```sh
+examples/agent-demo/demo.sh          # you approve in the browser at https://localhost/ui/
+examples/agent-demo/demo.sh --yes    # approves through the API (CI, recordings)
+```
+
+Needs Docker with Compose v2, `curl`, `jq` and free ports 80 and 443. By
+default it builds the image from this checkout; `--image
+ghcr.io/uemitcebi/cocon:<tag>` uses a release instead (0.2.0 or later shows
+crash recoveries). `--keep` leaves the stack running.
+
+## What happens
+
+| Step | Who | What | What it shows |
+|---|---|---|---|
+| 1 | operator | the production [Compose bundle](../../deploy/compose/README.md) (Caddy TLS, api, 2 workers, scheduler, Postgres, backups) plus a fake shop API, `admin bootstrap` | the real install, not a dev setup |
+| 2 | operator | stores the shop's API key as credential `shop-api`, a publish approval policy, an agent token with `author` + `invoke` | the rules are set by people |
+| 3 | agent | over MCP: `validate_workflow`, `run_tests` (the shop is pinned), `deploy` a draft, `run_workflow` is refused, `request_publish` | agents author and test; they cannot ship alone |
+| 4 | person | approves in `/ui/` | a person decides |
+| 5 | agent, operator | `run_workflow`; while the run waits, `docker compose kill worker` kills **both** workers, new ones start | durable execution: the waiting step is taken over (`crashRecoveries: 1`), finished steps do not run again; the shop sees 2 page requests and **1** report |
+| 6 | — | the agent tries to approve its own request (403); every MCP answer and the audit log are searched for the API key (absent); the audit log lists every agent call, the refused one included | credentials stay in cocon; everything is on record |
+
+The agent here is a script (`mcp` in [demo.sh](demo.sh)): plain JSON-RPC
+`tools/call` requests over Streamable HTTP, exactly what Claude Code, Cursor
+or Codex send, so the demo is reproducible and needs no LLM key. Connect
+your own agent with [docs/guides/agents-mcp.md](../../docs/guides/agents-mcp.md).
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `demo.sh` | the story, with the checks that make it fail if any claim stops being true |
+| `compose.demo.yaml` | adds the shop to the bundle at a fixed address (the only internal address nodes may reach) and shortens worker leases to 3 s so a takeover happens within seconds (production: 30 s) |
+| `shop/shop.py` | the fake shop API: paginated orders behind a bearer token, `POST /reports`, request counts |
+| `repo/` | what the agent writes: `workflows/shop/daily-revenue.json` and its fixture, a normal [workflows-as-code](../../docs/guides/workflows-as-code.md) repository (`cocon validate examples/agent-demo/repo`) |
+
+CI runs the demo on every change (`.github/workflows/demo.yml`).

@@ -1,0 +1,22 @@
+name: demo
+
+# Runs the agent demo (examples/agent-demo) end to end on every change, with
+# the image built from this commit: every claim the demo prints is checked
+# by demo.sh, so a regression fails here.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  agent-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Agent demo
+        env:
+          FORCE_COLOR: "1"
+        run: examples/agent-demo/demo.sh --yes
