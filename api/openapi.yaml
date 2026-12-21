@@ -2164,6 +2164,7 @@ components:
         iteration: { type: integer }
         status: { type: string, enum: [queued, running, waiting, succeeded, skipped, failed, interrupted, cancelled] }
         attempt: { type: integer }
+        crashRecoveries: { type: integer, description: "how often another worker took the run over after its worker died (idempotent nodes only, at most 3; absent when 0)" }
         error: { type: object }
         startedAt: { type: string, format: date-time }
         finishedAt: { type: string, format: date-time }

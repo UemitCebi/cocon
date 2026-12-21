@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-21: Milestone 4, step 1: node runs report `crashRecoveries` (how often another worker took a run over after its worker died) in the execution API, asserted by the chaos test; the demo uses it to show a recovery.
 - 2026-12-21: Deployment defaults pinned to the release: `deploy/compose` and the Helm chart install `0.1.0` instead of `edge`, the systemd README installs the binary with `install.sh` instead of copying it from the image; `scripts/set-version.sh` sets (or `--check`s) all of them, and `release.yml` refuses a stable tag whose defaults differ ([releasing](../guides/releasing.md)). Maintainer confirmed `brew install` on macOS.
 - 2026-12-21: First release v0.1.0 by the maintainer: `release` and `image` workflows green; GitHub release with six archives, checksums, SBOMs and `install.sh`; cask in `UemitCebi/homebrew-tap`; `ghcr.io/uemitcebi/cocon:0.1.0` (amd64, arm64). Checked from outside: `install.sh` installs v0.1.0 (checksum OK), `cosign verify-blob` on `checksums.txt` verifies. README fallback line removed.
 - 2026-12-20: Milestone 3 closed: README Quick start is now server (pulled image) → CLI (brew or `install.sh`) → `login`/`init`/`test`/`deploy` → agent token; nothing is built from source. Milestone question answered in [launch-readiness §5, milestone 3](../reference/launch-readiness.md#milestone-3-client-tooling): **not yet** for the 60-second star — the first tag is missing (the install commands 404 until then) and the README has no demo; milestones 4–5 and the first release close that.
@@ -34,7 +35,7 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Nothing; milestone 4 (the 5-minute demo and GIF) is next.
+- Milestone 4, step 2: `examples/agent-demo/`.
 
 ## Blocked on the maintainer
 - Nothing.
