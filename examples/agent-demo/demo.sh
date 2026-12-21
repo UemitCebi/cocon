@@ -8,12 +8,13 @@
 #   examples/agent-demo/demo.sh --yes      # approve automatically (CI, recordings)
 #   examples/agent-demo/demo.sh --keep     # leave the stack running afterwards
 #
+# COCON_DEMO_IMAGE sets the default for --image (the GIF recording uses it).
 # Needs Docker with Compose v2, curl, jq, and free ports 80 and 443.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
-image="" yes=false keep=false
+image=${COCON_DEMO_IMAGE:-} yes=false keep=false
 while [ $# -gt 0 ]; do
   case "$1" in
     --image) image=$2; shift ;;
@@ -106,6 +107,7 @@ if [ -z "$image" ]; then
   image=ghcr.io/uemitcebi/cocon:demo
   operator "build the image from this checkout"
   docker build -q -t "$image" --build-arg VERSION=demo "$root" >/dev/null
+  t0=$(date +%s) # the build is not part of the install
 fi
 case "$image" in
   ghcr.io/uemitcebi/cocon:*) ;;
@@ -123,7 +125,18 @@ shop_token=shop_$(openssl rand -hex 16)
   echo "SHOP_TOKEN=$shop_token"
 } >>"$bundle/.env"
 operator "docker compose up: Caddy (TLS), api, 2 workers, scheduler, Postgres, backups + a fake shop API"
-dc up -d --wait --quiet-pull >/dev/null 2>&1 || { dc up -d --wait; }
+dc up -d --wait --quiet-pull >"$work/up.log" 2>&1 &
+up=$!
+if [ -t 1 ]; then # a live line of services that are up, for people watching
+  services=$(dc config --services | grep -cv '^migrate$' || true)
+  while kill -0 "$up" 2>/dev/null; do
+    ready=$(dc ps --format '{{.Service}} {{.Health}} {{.State}}' 2>/dev/null | awk '$2 == "healthy" || ($2 == "" && $3 == "running") { print $1 }' | sort -u | tr '\n' ' ')
+    printf '\r\e[K  %s⠿%s %s%s/%s up%s  %s' "$D" "$R" "$B" "$(wc -w <<<"$ready" | tr -d ' ')" "$services" "$R" "$ready"
+    sleep 0.5
+  done
+  printf '\r\e[K'
+fi
+wait "$up" || { cat "$work/up.log" >&2; fail "docker compose up"; }
 out=$(printf '%s\n' "$password" | dc run --rm -T api admin bootstrap --tenant demo --email owner@demo.example --password-stdin 2>/dev/null)
 owner=$(grep -E '^cct_' <<<"$out")
 pid=$(sed -nE 's/^Project +default \(([^)]+)\)$/\1/p' <<<"$out")
@@ -140,7 +153,8 @@ operator "agent token: capabilities author + invoke, this project only"
 note "netguard: nodes may reach the internet and 172.30.99.10 (the shop), nothing else internal"
 
 step 3 "The agent builds a workflow over MCP"
-agent "tools: $(mcp_list)"
+tools=$(mcp_list)
+agent "connects over MCP: $(tr ',' '\n' <<<"$tools" | wc -l | tr -d ' ') tools for its capabilities (validate_workflow, run_tests, deploy, …)"
 wf=$(jq -c . "$here/repo/workflows/shop/daily-revenue.json")
 fixture=$(jq -c . "$here/repo/tests/shop/daily-revenue/sums-orders.json")
 key=shop/daily-revenue
