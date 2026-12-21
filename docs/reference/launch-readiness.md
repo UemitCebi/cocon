@@ -342,6 +342,25 @@ The engineer story itself now meets its target: 4 steps, no toolchain
 - ✅ `examples/agent-demo/` ([README](../../examples/agent-demo/README.md); CI workflow `demo`): the Compose bundle plus a seeded fake API, a scripted agent session over MCP (build, test, deploy a workflow), a person approving in `/ui/`, and a worker killed mid-run while the execution completes.
 - ✅ A VHS tape that records it reproducibly (`examples/agent-demo/demo.tape`, `task demo:gif`); the README hero GIF (`docs/assets/agent-demo.gif`, 128 KB, 27 s at 2× speed) is generated from it, never hand-edited.
 
+**Exit check (2026-12-21).** *Would an operator deploy this for their
+team after 10 minutes?* **Yes, for a team trial.** One command
+(`examples/agent-demo/demo.sh`, about 40 s after the image build) runs
+the production Compose bundle, not a dev setup, and shows what an
+operator has to trust: credentials agents never see, agent tokens
+limited to what they were given, publishing gated by a person, every
+agent call audited (the refused one included), and a run that survives
+losing every worker with its side effect done exactly once. The
+[deployment guide](../guides/deployment.md) (milestone 2) covers the step
+from trial to production. One gap: the demo builds the image from a
+checkout, because `crashRecoveries` is newer than v0.1.0; the next
+release lets it run with `--image` and no Go or build step.
+
+*Would a senior engineer star it after 60 seconds?* **Closer, not yet.**
+The 27-second GIF now opens the README and shows the differentiator
+instead of describing it. What still costs the star is the page around
+it: prose and a long feature table under the GIF, no comparison with
+sources, no docs site. That is milestone 5.
+
 ### Milestone 5: README and docs site
 - README for a 10-second skim: one-line pitch, GIF, three differentiators, "Deploy the server" and "Connect your team and agents", a comparison table with sources, an honest status line.
 - GitHub Pages site from `docs/` with three paths: operators, engineers, agent builders.
