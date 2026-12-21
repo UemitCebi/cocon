@@ -12,7 +12,7 @@ examples/agent-demo/demo.sh --yes    # approves through the API (CI, recordings)
 examples/agent-demo/demo.sh --image ghcr.io/uemitcebi/cocon:0.2.0   # a release: no Go, no build
 ```
 
-Needs Docker with Compose v2, `curl`, `jq` and free ports 80 and 443. By
+Needs Docker with Compose v2.24 or later, `curl`, `jq` and free ports 80 and 443 on 127.0.0.1. By
 default it builds the image from this checkout; `--image
 ghcr.io/uemitcebi/cocon:<tag>` uses a release instead (0.2.0 or later shows
 crash recoveries). `--keep` leaves the stack running.
