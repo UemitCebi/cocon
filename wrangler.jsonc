@@ -1,0 +1,15 @@
+// Cloudflare Worker that serves https://cocon.xebi.io/: the docs site plus
+// the Go vanity import, as static assets built into site/ by
+// scripts/docs-site/build.sh (which also writes site/_redirects for the Go
+// package paths). Workers Builds: build command scripts/docs-site/build.sh,
+// deploy command npx wrangler deploy. deploy/vanity/README.md
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cocon",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./site",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  }
+}

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the site served at https://cocon.xebi.io/: the docs (mkdocs.yml)
-# plus the Go vanity import page, into site/. Cloudflare Pages runs this
-# script (build command scripts/docs-site/build.sh, output directory site),
+# plus the Go vanity import page, into site/. The Cloudflare Worker runs this
+# script (Workers Builds build command; wrangler.jsonc serves site/),
 # and so does the docs-site CI workflow. docs/meta/maintenance.md#the-docs-site
 #
 # Every docs page carries the go-import tag (scripts/docs-site/overrides),
