@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-21: Fix: the chart's `helm test` pod retries (`restartPolicy: OnFailure`, 120 s deadline) instead of failing when Service endpoints lag behind ready pods (seen once in CI on #101).
 - 2026-12-21: Milestone 4, step 1: node runs report `crashRecoveries` (how often another worker took a run over after its worker died) in the execution API, asserted by the chaos test; the demo uses it to show a recovery.
 - 2026-12-21: Deployment defaults pinned to the release: `deploy/compose` and the Helm chart install `0.1.0` instead of `edge`, the systemd README installs the binary with `install.sh` instead of copying it from the image; `scripts/set-version.sh` sets (or `--check`s) all of them, and `release.yml` refuses a stable tag whose defaults differ ([releasing](../guides/releasing.md)). Maintainer confirmed `brew install` on macOS.
 - 2026-12-21: First release v0.1.0 by the maintainer: `release` and `image` workflows green; GitHub release with six archives, checksums, SBOMs and `install.sh`; cask in `UemitCebi/homebrew-tap`; `ghcr.io/uemitcebi/cocon:0.1.0` (amd64, arm64). Checked from outside: `install.sh` installs v0.1.0 (checksum OK), `cosign verify-blob` on `checksums.txt` verifies. README fallback line removed.
