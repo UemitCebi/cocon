@@ -113,8 +113,11 @@ on start, like after a crash.
    called out).
 2. Take a backup.
 3. Change the version: `COCON_VERSION` in `.env` + `docker compose pull &&
-   docker compose up -d`; `helm upgrade --set image.tag=…`; or replace the
-   binary + `systemctl restart cocon`.
+   docker compose up -d`; `helm upgrade` with the new chart (its
+   `appVersion` is the matching release) or `--set image.tag=…`; or
+   `install.sh` with `COCON_VERSION=vX.Y.Z` + `systemctl restart cocon`.
+   The bundles in each release default to that release
+   (`scripts/set-version.sh`, checked by the release workflow).
 
 Migrations run first (Compose `migrate` service, Helm hook Job,
 `cocon-migrate.service`) and only then do processes with the new version

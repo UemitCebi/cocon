@@ -3,6 +3,7 @@ title: Releasing
 status: current
 summary: Maintainer procedure for a release — one-time setup (Homebrew tap repository, tap token secret), checking a snapshot locally, creating the tag that triggers the CLI release and the image push, and what to check afterwards.
 related_code:
+  - scripts/set-version.sh
   - .goreleaser.yaml
   - .github/workflows/release.yml
   - .github/workflows/image.yml
@@ -42,6 +43,18 @@ snapshots only.
 
 ## Before a tag
 
+For a stable release, point the deployment bundles at it in a pull
+request and merge it first. `release.yml` refuses a tag `vX.Y.Z` whose
+defaults are not `X.Y.Z` (pre-releases skip the check and leave the
+defaults alone):
+
+```sh
+git switch -c chore/release-0.2.0
+scripts/set-version.sh 0.2.0   # compose.yaml + .env.example, Chart.yaml version + appVersion, systemd README
+```
+
+Then check the release build:
+
 ```sh
 task release:snapshot   # all six archives, checksums and the cask in dist/
 task test:release       # install.sh installs from dist/, a wrong checksum is refused
@@ -55,8 +68,8 @@ since the last tag) reads well.
 
 ```sh
 git switch main && git pull
-git tag -a v0.1.0 -m "cocon v0.1.0"
-git push origin v0.1.0
+git tag -a v0.2.0 -m "cocon v0.2.0"
+git push origin v0.2.0
 ```
 
 Pre-releases (`v0.1.0-rc.1`) are marked as such on GitHub and are not

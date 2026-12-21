@@ -30,6 +30,12 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Deployment defaults match the tag
+        # Stable tags only: deploy/compose, the Helm chart and the systemd
+        # README must install this release (scripts/set-version.sh before
+        # tagging). Pre-releases (vX.Y.Z-rc.N) leave the defaults alone.
+        if: ${{ !contains(github.ref_name, '-') }}
+        run: scripts/set-version.sh --check "${GITHUB_REF_NAME}"
       - run: go test -short ./...   # unit tests on the tagged commit
       - uses: sigstore/cosign-installer@v4.1.4
       - uses: anchore/sbom-action/download-syft@v0.24.4
