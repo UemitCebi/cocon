@@ -9,7 +9,7 @@
 #   examples/agent-demo/demo.sh --keep     # leave the stack running afterwards
 #
 # COCON_DEMO_IMAGE sets the default for --image (the GIF recording uses it).
-# Needs Docker with Compose v2, curl, jq, and free ports 80 and 443.
+# Needs Docker with Compose v2.24+, curl, jq, and free ports 80 and 443 on 127.0.0.1.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
