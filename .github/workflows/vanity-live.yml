@@ -24,7 +24,14 @@ jobs:
         run: |
           for path in "" /pkg/sdk /cmd/cocon; do
             url="https://cocon.xebi.io${path}?go-get=1"
-            body=$(curl -fsS --max-time 20 "$url") || { echo "::error::$url did not answer 200"; exit 1; }
+            code=$(curl -sS --max-time 20 -D headers.txt -o body.html -w '%{http_code}' "$url")
+            if [ "$code" != 200 ]; then
+              # cf-mitigated: challenge means a Cloudflare security feature
+              # (Bot Fight Mode, a WAF rule) answered, not the site.
+              echo "::error::$url answered $code"; grep -iE '^(server|cf-mitigated|cf-ray):' headers.txt || true
+              exit 1
+            fi
+            body=$(cat body.html)
             grep -q '<meta name="go-import" content="cocon.xebi.io git ' <<<"$body" \
               || { echo "::error::$url has no go-import tag"; exit 1; }
             echo "ok: $url"
