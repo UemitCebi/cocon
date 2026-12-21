@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 2,
+  "name": "Daily revenue report",
+  "settings": {"vars": {"shop": "http://shop:8080"}},
+  "nodes": [
+    {"id": "start", "name": "Start", "type": "core.manualTrigger@1", "settings": {}},
+    {"id": "fetch", "name": "Fetch today's orders", "type": "http.request@1",
+     "credentials": {"auth": {"name": "shop-api"}},
+     "params": {"url": "{{ vars.shop }}/orders", "pagination": {"mode": "linkHeader", "maxPages": 10}},
+     "settings": {}},
+    {"id": "total", "name": "Sum up", "type": "core.code@1",
+     "params": {"code": "const revenue = items.reduce((s, i) => s + i.json.total, 0);\nreturn [{ json: { orders: items.length, revenue: Math.round(revenue * 100) / 100 } }];"},
+     "settings": {}},
+    {"id": "settle", "name": "Wait 5 s for late updates", "type": "core.wait@1", "params": {"seconds": 5}, "settings": {}},
+    {"id": "report", "name": "Post the report", "type": "http.request@1",
+     "credentials": {"auth": {"name": "shop-api"}},
+     "params": {"method": "POST", "url": "{{ vars.shop }}/reports", "bodyType": "json",
+                "body": {"orders": "{{ json.orders }}", "revenue": "{{ json.revenue }}"}},
+     "settings": {}}
+  ],
+  "connections": [
+    {"from": "start", "fromPort": "main", "to": "fetch", "toPort": "main"},
+    {"from": "fetch", "fromPort": "main", "to": "total", "toPort": "main"},
+    {"from": "total", "fromPort": "main", "to": "settle", "toPort": "main"},
+    {"from": "settle", "fromPort": "main", "to": "report", "toPort": "main"}
+  ]
+}

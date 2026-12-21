@@ -11,6 +11,10 @@ Agents work with cocon through its MCP server at `/mcp`. They use an
 capabilities the agent needs. The design is in
 [ADR 0029](../decisions/0029-agent-tokens-and-mcp.md).
 
+To see the whole loop (an agent authors, tests and requests a publish, a
+person approves, the run survives losing every worker) in 40 seconds on
+your machine, run [examples/agent-demo](../../examples/agent-demo/README.md).
+
 ## 1. Issue an agent token
 
 ```sh

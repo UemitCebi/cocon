@@ -339,7 +339,7 @@ The engineer story itself now meets its target: 4 steps, no toolchain
 (once released), versus about 8 with Go before.
 
 ### Milestone 4: the 5-minute wow
-- `examples/agent-demo/`: the Compose bundle plus a seeded fake API, a scripted agent session over MCP (build, test, deploy a workflow), a person approving in `/ui/`, and a worker killed mid-run while the execution completes.
+- ✅ `examples/agent-demo/` ([README](../../examples/agent-demo/README.md); CI workflow `demo`): the Compose bundle plus a seeded fake API, a scripted agent session over MCP (build, test, deploy a workflow), a person approving in `/ui/`, and a worker killed mid-run while the execution completes.
 - A VHS tape that records it reproducibly; the README hero GIF is generated from it, never hand-edited.
 
 ### Milestone 5: README and docs site

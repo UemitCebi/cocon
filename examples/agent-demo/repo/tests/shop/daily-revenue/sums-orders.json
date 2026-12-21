@@ -1,0 +1,12 @@
+{
+  "description": "sums the fetched orders; the shop API is pinned, nothing is posted",
+  "pin": {
+    "fetch": {"main": [{"id": 1, "total": 10.5}, {"id": 2, "total": 4.25}]},
+    "settle": {"main": [{"orders": 2, "revenue": 14.75}]},
+    "report": {"main": [{"statusCode": 201}]}
+  },
+  "expect": {
+    "status": "succeeded",
+    "nodes": {"total": {"main": {"items": [{"orders": 2, "revenue": 14.75}]}}}
+  }
+}

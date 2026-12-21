@@ -1,0 +1,35 @@
+# Added to deploy/compose/compose.yaml by demo.sh (docker compose -f … -f …):
+# a fake shop API on the workers' egress network at a fixed address, which
+# is the only internal address nodes may reach (COCON_HTTP_ALLOWED_CIDRS in
+# .env), and short leases so a killed worker's run is taken over within
+# seconds (production keeps the 30 s default).
+services:
+  shop:
+    image: python:3.13-alpine
+    command: ["python", "-u", "/shop/shop.py"]
+    environment:
+      SHOP_TOKEN: ${SHOP_TOKEN:?run demo.sh}
+    volumes:
+      - ./shop:/shop:ro
+    networks:
+      egress:
+        ipv4_address: 172.30.99.10
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/stats"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  worker:
+    environment:
+      COCON_WORKER_LEASE: 3s
+
+  scheduler:
+    environment:
+      COCON_SWEEP_INTERVAL: 1s
+
+networks:
+  egress:
+    ipam:
+      config:
+        - subnet: 172.30.99.0/24
