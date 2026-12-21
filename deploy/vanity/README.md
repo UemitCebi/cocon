@@ -22,7 +22,10 @@ Go directory (`/cmd/*`, `/pkg/*`, …) that answers with it. Build and checks:
 3. If `cocon.xebi.io` is routed through a Cloudflare Tunnel, remove that
    public hostname from the tunnel first (its DNS record blocks the next step).
 4. Custom domains → add `cocon.xebi.io`.
-5. Run the checks below, or the `vanity-live` workflow.
+5. Make sure no Cloudflare security feature challenges the hostname (Bot
+   Fight Mode, Security Level, WAF or AI-bot rules): the `go` command cannot
+   solve a challenge. `vanity-live` shows `cf-mitigated: challenge` if one does.
+6. Run the checks below, or the `vanity-live` workflow.
 
 ## Self-hosting the vanity page alone (nginx, e.g. Coolify)
 

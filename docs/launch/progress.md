@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-21: `vanity-live` found that Cloudflare challenges GitHub's runners on `cocon.xebi.io` (403, `cf-mitigated: challenge`, Ray `a6d7ed7049e2de6d`): `GOPROXY=direct` fetches from data centres fail, the default `proxy.golang.org` path works (v0.1.0, v0.2.0 and `pkg/sdk` resolve). The check now prints who answered a non-200.
 - 2026-12-21: Fix: the install test (`test/install`) publishes Caddy on 127.0.0.1 too, through a test-only Compose override in `COMPOSE_FILE` that also reaches `restore.sh` and `rotate-master-key.sh`; the shipped bundle still listens on all addresses.
 - 2026-12-21: Fix: the agent demo's Caddy listens on 127.0.0.1 only. The intermittent `demo` failures came from GitHub runners that run an `outbound-proxy` on 127.0.0.2:443, which blocks binding 0.0.0.0:443 (found by the port check added in #107, now removed).
 - 2026-12-21: Docs site moved to <https://cocon.xebi.io/> on Cloudflare Pages instead of GitHub Pages: the domain is the Go module path and was served from a home server (Coolify behind a Cloudflare Tunnel), so the vanity import and the docs would both go down with it. `scripts/docs-site/build.sh` builds docs plus the vanity page (go-import tag on every page, `_redirects` answers `/cmd/*`, `/pkg/*`, `/internal/*`, `/spikes/*`, `/test/*` with 200, checked by `check.sh` and locally with `wrangler pages dev`); new workflow `vanity-live` checks the live domain daily (`GOPROXY=direct go list -m cocon.xebi.io@latest`).
@@ -50,6 +51,7 @@ what happened against it. Newest first within each section.
 - Nothing.
 
 ## Blocked on the maintainer
+- Stop Cloudflare from challenging `cocon.xebi.io`: Security → Events, look up Ray ID `a6d7ed7049e2de6d` to see which feature answered (Bot Fight Mode, Security Level, a WAF or AI-bot rule). Then turn it off for the zone, or skip it for hostname `cocon.xebi.io` where the plan allows (Bot Fight Mode cannot be skipped per hostname on the Free plan). The go command and CI cannot solve a challenge; `vanity-live` turns green when this is fixed.
 - Serve `cocon.xebi.io` from Cloudflare Pages ([setup](../../deploy/vanity/README.md#cloudflare-pages-setup-once)): create the Pages project from `UemitCebi/cocon` (build command `scripts/docs-site/build.sh`, output `site`, `PYTHON_VERSION=3.13`), remove the `cocon.xebi.io` public hostname from the tunnel, add the custom domain; then run `vanity-live` and set the repository homepage (`gh repo edit UemitCebi/cocon --homepage https://cocon.xebi.io/`).
 
 ## Next
