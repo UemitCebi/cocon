@@ -366,6 +366,28 @@ sources, no docs site. That is milestone 5.
 - ✅ README for a 10-second skim (116 lines): one-line pitch ("The self-hosted automation server your AI agents can't misuse", from §6), GIF, three differentiators, "Deploy the server" and "Connect your team and agents", a comparison table with n8n, Windmill, Kestra, Temporal, Trigger.dev and Inngest where every cell links its source (re-checked 2026-12-21), an honest status line. The feature table moved to [features](features.md); the repository layout and the node example to the [architecture overview](../architecture/overview.md).
 - ✅ GitHub Pages site from `docs/` with three paths: operators, engineers, agent builders ([how it is built](../meta/maintenance.md#the-docs-site): MkDocs Material, links outside `docs/` rewritten to GitHub, `mkdocs build --strict` in CI, deploy on `main` once Pages is on; the long feature table moved to [features](features.md)).
 
+**Exit check (2026-12-21).** *Would an operator deploy this for their
+team after 10 minutes?* **Yes, for a team trial, and the way there is
+now one click from the README.** "Deploy the server" is four commands
+on the README's first screen; the operators' path on the docs site
+leads from the one-command demo to Compose, Helm or systemd (each
+installed from scratch in CI) and the operations checklist. What an
+operator still has to accept: a solo, pre-1.0 project, and a review
+view instead of a full UI.
+
+*Would a senior engineer star it after 60 seconds?* **Yes for those who
+put agents near production systems; that is the audience.** The first
+screen now says what it is and why it is different (agents never see
+credentials; scoped, approved and audited actions; runs that survive
+losing every worker), shows it in a 27-second GIF, and backs the claim
+with a comparison where every cell links the vendor's own page: no peer
+documents server-side approval of agent actions together with an audit
+log in its free self-hosted edition (Trigger.dev comes closest, with
+dashboard confirmations but no documented audit log). What can still
+cost the star: no full UI yet (milestone 7), no reproducible benchmarks,
+threat model or contribution docs (milestone 9), and a working name.
+The docs site goes live once GitHub Pages is switched on.
+
 ### Milestone 6: crystallization steps 2–4
 Per [ADR 0045](../decisions/0045-crystallization.md): `propose_workflow`,
 promotion with traces as evidence, regression flags and fallback, each
