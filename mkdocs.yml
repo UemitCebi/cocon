@@ -1,5 +1,5 @@
 # Docs site: docs/ rendered with MkDocs Material, served at https://cocon.xebi.io/
-# by Cloudflare Pages (build command scripts/docs-site/build.sh). How it works
+# by a Cloudflare Worker (wrangler.jsonc, build scripts/docs-site/build.sh). How it works
 # and how to run it locally: docs/meta/maintenance.md#the-docs-site.
 site_name: cocon
 site_description: Self-hosted workflow automation for engineers and their AI agents — scoped, approved and audited agent actions; agents never see credentials; durable runs.

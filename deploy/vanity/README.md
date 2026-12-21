@@ -6,26 +6,29 @@ needs a 200 answer with the `go-import` tag in [`index.html`](index.html).
 
 ## How it is served
 
-`cocon.xebi.io` is the [docs site](../../docs/meta/maintenance.md#the-docs-site)
-on Cloudflare Pages, and the vanity import rides along: every docs page
-carries the tag, and the build copies `index.html` to `site/go-import/` and
-adds a [`_redirects`](../../scripts/docs-site/_redirects) rule per top-level
-Go directory (`/cmd/*`, `/pkg/*`, …) that answers with it. Build and checks:
+`cocon.xebi.io` is the [docs site](../../docs/meta/maintenance.md#the-docs-site),
+a Cloudflare Worker with static assets ([`wrangler.jsonc`](../../wrangler.jsonc)),
+and the vanity import rides along: every docs page carries the tag, and the
+build copies `index.html` to `site/go-import/` and adds a
+[`_redirects`](../../scripts/docs-site/_redirects) rule per top-level Go
+directory (`/cmd/*`, `/pkg/*`, …) that answers with it. Build and checks:
 [`scripts/docs-site/build.sh`](../../scripts/docs-site/build.sh).
 
-## Cloudflare Pages setup (once)
+## Cloudflare setup (once)
 
-1. Workers & Pages → Create → Pages → Connect to Git → `UemitCebi/cocon`.
-2. Production branch `main`; framework preset none; build command
-   `scripts/docs-site/build.sh`; build output directory `site`;
-   environment variable `PYTHON_VERSION` = `3.13`.
-3. If `cocon.xebi.io` is routed through a Cloudflare Tunnel, remove that
-   public hostname from the tunnel first (its DNS record blocks the next step).
-4. Custom domains → add `cocon.xebi.io`.
-5. Make sure no Cloudflare security feature challenges the hostname (Bot
+1. Workers & Pages → Create → Worker → Import a repository →
+   `UemitCebi/cocon` (Workers Builds). The Worker's name must be the
+   `name` in `wrangler.jsonc` (`cocon`).
+2. Settings → Build: branch `main`; build command
+   `scripts/docs-site/build.sh`; deploy command `npx wrangler deploy`;
+   build variable `PYTHON_VERSION` = `3.13`.
+3. Settings → Domains & Routes → add the custom domain `cocon.xebi.io`. An
+   exact hostname wins over a wildcard record (`*.xebi.io` to a tunnel), so
+   the tunnel can stay.
+4. Make sure no Cloudflare security feature challenges the hostname (Bot
    Fight Mode, Security Level, WAF or AI-bot rules): the `go` command cannot
    solve a challenge. `vanity-live` shows `cf-mitigated: challenge` if one does.
-6. Run the checks below, or the `vanity-live` workflow.
+5. Run the checks below, or the `vanity-live` workflow.
 
 ## Self-hosting the vanity page alone (nginx, e.g. Coolify)
 

@@ -1,13 +1,14 @@
 ---
 title: Maintaining the documentation
 status: current
-summary: How the docs stay in sync with the code — the lifecycle and tooling, and how docs/ is published as the docs site at cocon.xebi.io (MkDocs Material on Cloudflare Pages, sharing the domain with the Go vanity import).
+summary: How the docs stay in sync with the code — the lifecycle and tooling, and how docs/ is published as the docs site at cocon.xebi.io (MkDocs Material on a Cloudflare Worker, sharing the domain with the Go vanity import).
 related_code:
   - mkdocs.yml
   - scripts/docs-site
   - .github/workflows/docs-site.yml
   - .github/workflows/vanity-live.yml
   - deploy/vanity
+  - wrangler.jsonc
 ---
 
 # Maintaining the documentation
@@ -47,7 +48,7 @@ git, `check` compares file modification times instead.
 `docs/` is also published as a website, <https://cocon.xebi.io/>, built
 with [MkDocs](https://www.mkdocs.org/) and the
 [Material theme](https://squidfunk.github.io/mkdocs-material/) and served
-by Cloudflare Pages. The same domain is the Go module path, so the site
+by a Cloudflare Worker with static assets ([`wrangler.jsonc`](../../wrangler.jsonc)). The same domain is the Go module path, so the site
 also answers the `go` command ([vanity import](../../deploy/vanity/README.md)).
 The Markdown stays the source: nothing is written for the site only, and
 every page reads the same on GitHub.
@@ -78,12 +79,13 @@ every page reads the same on GitHub.
   `scripts/docs-site/overrides/`), on the vanity page and in
   `deploy/vanity/index.html`, and every directory holding Go code has a
   rule. A new top-level Go directory needs a line in `_redirects`.
-- **Deploy:** Cloudflare Pages builds `main` from GitHub with build
-  command `scripts/docs-site/build.sh`, output directory `site` and
-  `PYTHON_VERSION=3.13`; pull requests get preview URLs. Nothing runs on
-  a machine of ours.
+- **Deploy:** Workers Builds builds `main` from GitHub (build command
+  `scripts/docs-site/build.sh`, deploy command `npx wrangler deploy`,
+  `PYTHON_VERSION=3.13`) and serves `site/` as static assets; `_redirects`
+  works there as on Pages. Setup: [vanity README](../../deploy/vanity/README.md#cloudflare-setup-once).
+  Nothing runs on a machine of ours.
 - **CI:** the `docs-site` workflow runs `build.sh` on every pull request
-  and on `main`. `vanity-live` checks the live domain daily (and on
+  and on `main`, plus `wrangler deploy --dry-run` for the Worker config. `vanity-live` checks the live domain daily (and on
   demand): `go list -m cocon.xebi.io@latest` without the proxy, the
   go-import tag on `/pkg/sdk` and `/cmd/cocon`, and a docs page.
 - **Locally:**
@@ -92,5 +94,5 @@ every page reads the same on GitHub.
   python3 -m venv .venv && .venv/bin/pip install -r scripts/docs-site/requirements.txt
   .venv/bin/mkdocs serve                              # http://127.0.0.1:8000, reloads on save
   PATH=.venv/bin:$PATH scripts/docs-site/build.sh     # the deployable site/, checked
-  npx wrangler pages dev site                         # optional: Cloudflare's _redirects locally
+  npx wrangler dev                                    # optional: the Worker locally, _redirects included
   ```

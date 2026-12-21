@@ -1,9 +1,10 @@
 name: docs-site
 
 # Builds the site served at https://cocon.xebi.io/ (docs plus the Go vanity
-# import page) exactly as Cloudflare Pages does, with scripts/docs-site/build.sh:
+# import page) exactly as the Cloudflare Worker's build does, with scripts/docs-site/build.sh:
 # a broken link or anchor inside docs/ fails it, and so does a Go package path
-# the vanity rules would not answer. Cloudflare Pages deploys main by itself.
+# the vanity rules would not answer; wrangler.jsonc is checked with a dry run.
+# Cloudflare (Workers Builds) deploys main by itself.
 # docs/meta/maintenance.md#the-docs-site
 on:
   pull_request:
@@ -27,3 +28,8 @@ jobs:
       - run: pip install -r scripts/docs-site/requirements.txt
       - name: Build and check (strict)
         run: scripts/docs-site/build.sh
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Worker config (wrangler.jsonc) deploys site/ (dry run)
+        run: npx --yes wrangler@4 deploy --dry-run

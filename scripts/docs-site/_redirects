@@ -1,4 +1,4 @@
-# Cloudflare Pages (copied to site/ by build.sh). The go command asks for
+# Cloudflare static assets (Worker or Pages; copied to site/ by build.sh). The go command asks for
 # https://cocon.xebi.io/<package>?go-get=1 and needs a 200 with the go-import
 # tag; the docs have no pages under these paths, so they get the vanity page.
 # One line per top-level directory holding Go code (check.sh verifies this).
