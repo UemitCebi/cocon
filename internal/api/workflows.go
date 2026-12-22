@@ -35,9 +35,11 @@ type Workflow struct {
 	Draft          json.RawMessage `json:"draft,omitempty"`
 	// Issues are the validation findings of the draft (errors block publish
 	// and draft runs; warnings do not).
-	Issues    workflow.Issues `json:"issues,omitempty"`
-	CreatedAt time.Time       `json:"createdAt"`
-	UpdatedAt time.Time       `json:"updatedAt"`
+	Issues workflow.Issues `json:"issues,omitempty"`
+	// Task is the agent task the published version does (ADR 0045).
+	Task      *string   `json:"task,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
 }
 
 // Version is a stored workflow version.
@@ -100,6 +102,9 @@ func (h *handlers) toWorkflow(w sqlcgen.Workflow, withDraft bool) Workflow {
 	if w.Key.Valid {
 		out.Key = &w.Key.String
 	}
+	if w.Task.Valid {
+		out.Task = &w.Task.String
+	}
 	if w.DraftUpdatedAt.Valid {
 		out.DraftUpdatedAt = &w.DraftUpdatedAt.Time
 	}
@@ -151,7 +156,7 @@ func (h *handlers) listWorkflows(w http.ResponseWriter, r *http.Request, p auth.
 			continue
 		}
 		out = append(out, h.toWorkflow(sqlcgen.Workflow{ID: row.ID, ProjectID: row.ProjectID, Name: row.Name, PublishedVersionID: row.PublishedVersionID, Active: row.Active,
-			DraftRevision: row.DraftRevision, DraftUpdatedAt: row.DraftUpdatedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, Key: row.Key}, false))
+			DraftRevision: row.DraftRevision, DraftUpdatedAt: row.DraftUpdatedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, Key: row.Key, Task: row.Task}, false))
 	}
 	writeJSON(w, http.StatusOK, items(out))
 }
@@ -259,8 +264,16 @@ func (h *handlers) publish(w http.ResponseWriter, r *http.Request, p auth.Princi
 	var in struct {
 		Message      string `json:"message,omitempty"`
 		BaseRevision *int   `json:"baseRevision,omitempty"`
+		// Fixtures are run against the draft and shown to the approver.
+		Fixtures []TestFixture `json:"fixtures,omitempty"`
 	}
-	if err := decode(r, &in); err != nil {
+	if err := decodeLimit(r, &in, maxDeployBody); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	fixtures := in.Fixtures
+	in.Fixtures = nil // not stored with the request: they hold real data
+	if err := checkEvidence(p, row, fixtures); err != nil {
 		h.fail(w, r, err)
 		return
 	}
@@ -280,8 +293,15 @@ func (h *handlers) publish(w http.ResponseWriter, r *http.Request, p auth.Princi
 		}
 		if h.gate(w, r, p, gateSpec{project: row.ProjectID, action: store.ApprovalPublish, workflow: &row.ID, required: true,
 			pin: fmt.Sprintf("revision %d of %s", row.DraftRevision, published), request: in,
-			summary: map[string]any{"workflowId": row.ID, "key": row.Key.String, "name": row.Name, "draftRevision": row.DraftRevision,
-				"publishedVersionId": published, "message": in.Message}}) {
+			summarize: func() (any, error) {
+				sum := map[string]any{"workflowId": row.ID, "key": row.Key.String, "name": row.Name, "draftRevision": row.DraftRevision,
+					"publishedVersionId": published, "message": in.Message}
+				ev, err := h.evidence(r.Context(), p, row, def, fixtures)
+				if ev != nil {
+					sum["evidence"] = ev
+				}
+				return sum, err
+			}}) {
 			return
 		}
 	}

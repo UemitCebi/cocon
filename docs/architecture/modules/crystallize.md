@@ -23,6 +23,7 @@ Package `cocon.xebi.io/internal/crystallize`.
 - `crystallize.go`: `Trace`, `Call`, `Propose`, `Proposal`, `Report`, `SuggestKey`, `FixtureName`; grouping by shape, why other shapes are not covered, and the fixtures.
 - `builder.go`: the draft: one node per call, helper nodes for inputs (`feed`), and `verify`.
 - `values.go`: `value` explains one value across the traces; sources, text templates, naming of inputs.
+- `evidence.go`: `Recorded`, whether a fixture's pins are exactly what its trace recorded (ADR step 3).
 - `crystallize_test.go`: a refund task end to end, varying item counts and inputs, uncovered traces. The API test is `TestProposeWorkflow` (`internal/api/proposals_integration_test.go`).
 
 ## Interfaces / contracts

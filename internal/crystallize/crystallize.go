@@ -68,6 +68,7 @@ type Trace struct {
 type Fixture struct {
 	Key     string           `json:"key"`
 	Name    string           `json:"name"`
+	Trace   uuid.UUID        `json:"trace"`
 	Fixture *testrun.Fixture `json:"fixture"`
 }
 
@@ -191,6 +192,11 @@ func Propose(task, key string, traces []Trace) (*Proposal, error) {
 	p.Report.Used = ids(main.traces)
 	b := &builder{p: p, traces: main.traces, inputs: make([]map[string]any, len(main.traces))}
 	b.build()
+	from := &workflow.CrystallizedFrom{Task: task}
+	for _, id := range p.Report.Used {
+		from.Traces = append(from.Traces, id.String())
+	}
+	p.Definition.CrystallizedFrom = from
 	p.Report.Inputs = slices.Sorted(maps.Keys(b.inputNames()))
 	return p, b.fixtures()
 }
@@ -360,7 +366,7 @@ func (b *builder) fixtures() error {
 			b.p.warn("the fixtures of %d older traces are left out: together they exceed %d KiB", len(b.traces)-t, maxFixtureBytes>>10)
 			break
 		}
-		b.p.Fixtures = append(b.p.Fixtures, Fixture{Key: b.p.Key, Name: FixtureName(tr.ID), Fixture: f})
+		b.p.Fixtures = append(b.p.Fixtures, Fixture{Key: b.p.Key, Name: FixtureName(tr.ID), Trace: tr.ID, Fixture: f})
 	}
 	if binary {
 		b.p.warn("some steps returned binary data, which the fixtures leave out")

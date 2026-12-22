@@ -10,7 +10,7 @@ SELECT * FROM workflows WHERE id = $1;
 SELECT * FROM workflows WHERE id = $1 FOR UPDATE;
 
 -- name: ListWorkflows :many
-SELECT id, tenant_id, project_id, name, published_version_id, active, draft_revision, draft_updated_at, created_at, updated_at, key
+SELECT id, tenant_id, project_id, name, published_version_id, active, draft_revision, draft_updated_at, created_at, updated_at, key, task
 FROM workflows WHERE project_id = $1 AND test_of IS NULL ORDER BY name, id;
 
 -- name: UpdateDraft :execrows
@@ -66,3 +66,15 @@ INSERT INTO workflows (id, tenant_id, project_id, name, test_of)
 VALUES ($1, $2, $3, $4, $5)
 ON CONFLICT (project_id, test_of) WHERE test_of IS NOT NULL DO UPDATE SET updated_at = now()
 RETURNING id;
+
+-- name: UnlinkTask :exec
+-- Takes the task from the project's other workflow that has it.
+UPDATE workflows w SET task = NULL
+FROM workflows me
+WHERE me.id = $1 AND w.project_id = me.project_id AND w.id <> me.id AND w.task = sqlc.arg('task')::text;
+
+-- name: LinkTask :exec
+UPDATE workflows SET task = sqlc.narg('task') WHERE id = $1 AND task IS DISTINCT FROM sqlc.narg('task');
+
+-- name: TaskWorkflow :one
+SELECT * FROM workflows WHERE project_id = $1 AND task = sqlc.arg('task')::text AND published_version_id IS NOT NULL;

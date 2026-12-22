@@ -260,6 +260,23 @@ curl -X POST "$COCON_URL/v1/projects/$PROJECT/proposals" \
 The answer holds the traces' real data. Replace personal data in the
 fixtures before you store them.
 
+**Publishing on evidence.** The draft names its origin in
+`crystallizedFrom` (the task and the traces). With a
+[publish policy](#4-require-approval-for-some-actions), the agent passes the
+fixtures to `request_publish`. The approval then shows, in `/ui/` and in its
+`summary.evidence`:
+- the traces: outcome, note, and a link to every call;
+- the fixtures: cocon ran them against the draft itself, and says for each
+  whether its data is exactly what the trace recorded or was edited.
+
+The approval stores results, not the fixtures' data. Failed fixtures do not
+block; you decide.
+
+Once published, the workflow owns the task. `call_node` with that task still
+works, but its answer carries a hint to use `run_<key>` (if the token has
+`invoke`), so the agent stops planning the steps again. A task belongs to
+one workflow per project: the latest one published.
+
 ## 4. Require approval for some actions
 
 Approval policies put a person in front of agent actions you choose

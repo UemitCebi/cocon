@@ -120,6 +120,19 @@ func (v *validator) definition(def *Definition) {
 		v.add(SeverityError, CodeInvalidValue, "name", "workflow name exceeds %d characters", maxNameLength)
 	}
 	v.workflowSettings(def.Settings)
+	if c := def.CrystallizedFrom; c != nil {
+		if !ValidTask(c.Task) {
+			v.add(SeverityError, CodeInvalidValue, "crystallizedFrom.task", "must be a task name such as refund-order")
+		}
+		if len(c.Traces) > MaxCrystallizedTraces {
+			v.add(SeverityError, CodeInvalidValue, "crystallizedFrom.traces", "at most %d traces", MaxCrystallizedTraces)
+		}
+		for i, id := range c.Traces {
+			if _, err := uuid.Parse(id); err != nil || len(id) != 36 {
+				v.add(SeverityError, CodeInvalidValue, fmt.Sprintf("crystallizedFrom.traces[%d]", i), "must be a trace ID")
+			}
+		}
+	}
 
 	infos := v.nodes(def.Nodes)
 	v.connections(def, infos)

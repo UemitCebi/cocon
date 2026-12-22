@@ -58,8 +58,10 @@ type gateSpec struct {
 	pin string
 	// request is the decoded input, replayed on approval.
 	request any
-	// summary shows an approver what the request does.
-	summary any
+	// summary shows an approver what the request does; summarize makes it
+	// instead when that is work only a request that waits needs.
+	summary   any
+	summarize func() (any, error)
 }
 
 // gate applies the approval policies to an agent's request. It reports
@@ -98,6 +100,9 @@ func (h *handlers) gate(w http.ResponseWriter, r *http.Request, p auth.Principal
 	req, err := json.Marshal(g.request)
 	if err == nil && len(req) > maxBody {
 		err = &badRequest{msg: "the request is too large to wait for approval"}
+	}
+	if err == nil && g.summarize != nil {
+		g.summary, err = g.summarize()
 	}
 	var sum []byte
 	if err == nil {

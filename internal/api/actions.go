@@ -1,11 +1,11 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"maps"
 	"net/http"
-	"regexp"
 	"slices"
 
 	"github.com/google/uuid"
@@ -31,9 +31,6 @@ const (
 	actionTriggerID = "input"
 	actionNodeID    = "action"
 )
-
-// taskPattern is a task name: like a workflow key segment, plus "/" and ".".
-var taskPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9._/-]{0,98}[a-z0-9])?$`)
 
 // refusedActionTypes are node types that make no sense as a single step:
 // they wait, call other workflows, answer webhooks, or keep workflow state,
@@ -63,6 +60,33 @@ type ActionStarted struct {
 	TraceID     uuid.UUID `json:"traceId"`
 	NodeID      string    `json:"nodeId"`
 	VersionID   string    `json:"versionId"`
+	// Workflow is the published workflow that does the task, if there is one.
+	Workflow *TaskWorkflow `json:"workflow,omitempty"`
+}
+
+// TaskWorkflow is the published workflow linked to an agent task (ADR 0045
+// step 3).
+type TaskWorkflow struct {
+	ID   uuid.UUID `json:"id"`
+	Key  *string   `json:"key"`
+	Name string    `json:"name"`
+}
+
+// taskWorkflow looks up the published workflow of a task. It is a hint, so
+// a failure is only logged.
+func (h *handlers) taskWorkflow(ctx context.Context, tenant, project uuid.UUID, task string) *TaskWorkflow {
+	wf, ok, err := h.store.TaskWorkflow(ctx, tenant, project, task)
+	if err != nil {
+		h.log.WarnContext(ctx, "looking up the workflow of a task failed", "task", task, "err", err)
+	}
+	if err != nil || !ok {
+		return nil
+	}
+	out := &TaskWorkflow{ID: wf.ID, Name: wf.Name}
+	if wf.Key.Valid {
+		out.Key = &wf.Key.String
+	}
+	return out
 }
 
 // mayAct checks that the caller may run agent actions in a project: agent
@@ -151,13 +175,14 @@ func (h *handlers) runAction(w http.ResponseWriter, r *http.Request, p auth.Prin
 		return
 	}
 	w.Header().Set("Location", "/v1/executions/"+id.String())
-	writeJSON(w, http.StatusAccepted, ActionStarted{ExecutionID: id, TraceID: trace.ID, NodeID: actionNodeID, VersionID: version})
+	writeJSON(w, http.StatusAccepted, ActionStarted{ExecutionID: id, TraceID: trace.ID, NodeID: actionNodeID, VersionID: version,
+		Workflow: h.taskWorkflow(ctx, p.TenantID, project, req.Task)})
 }
 
 // checkAction checks the request before anything is resolved: the task,
 // the node type, and the token's act lists.
 func (h *handlers) checkAction(p auth.Principal, req ActionRequest) error {
-	if !taskPattern.MatchString(req.Task) {
+	if !workflow.ValidTask(req.Task) {
 		return &badRequest{msg: `task names what you are doing, e.g. "refund-order": 1 to 100 of a-z, 0-9, ".", "_", "-", "/"`}
 	}
 	ref, err := workflow.ParseTypeRef(req.Type)

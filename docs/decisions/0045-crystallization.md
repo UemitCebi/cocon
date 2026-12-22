@@ -167,6 +167,17 @@ crystallization (agents ask for it), and generated drafts need it.
   outputs. Every generated expression is evaluated against the recorded
   traces, since fixtures pin the action nodes and never use their
   parameters.
+- Step 3 (2026-12-22): `crystallizedFrom` is a top-level field of the
+  definition that is not part of the version ID (like the name), so it
+  travels through Git without making versions; proposals fill it in. Trace
+  IDs a server does not know never block a deploy; the approval shows them
+  as `not_found`. `request_publish` takes the fixtures and cocon runs them
+  against the draft itself, because an agent's word is not evidence; each
+  is marked as recorded (its pins equal its trace's outputs) or edited.
+  Failures are shown and do not block: the person decides. The approval
+  keeps results, never fixture data. The link is `workflows.task`, set by
+  publishing and rolling back: one workflow per task and project, the
+  latest publish wins, and a version without `crystallizedFrom` lets go.
 
 ## Consequences
 

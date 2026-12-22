@@ -210,7 +210,9 @@ After a task has succeeded at least three times with the same steps, `propose_wo
 - `report.params` with kind `literal`: check that a value that happened to be equal in all traces is really constant.
 - `report.notCovered` and `report.ignoredCalls`: traces with other steps (loops over items, branches) and calls that failed. Add a Split Out, If or Switch if the workflow must handle them.
 
-Then `validate_workflow`, `run_tests`, `deploy` and `request_publish` as for any workflow. If you rename nodes or inputs, change the fixtures too.
+Then `validate_workflow`, `run_tests` and `deploy` as for any workflow, and `request_publish` with the `fixtures`: cocon runs them again itself and shows the person the results next to the traces. If you rename nodes or inputs, change the fixtures too. Keep the draft's `crystallizedFrom` (the task and its traces) and each fixture's `trace`: they are the evidence. Every node with side effects must be pinned in these fixtures. After replacing personal data in a fixture it is shown as edited, which is fine.
+
+Once published, the workflow belongs to the task: `call_node` with the same `task` still works, and its answer has a `hint` with the `run_<key>` tool to use next time.
 
 ## Repository layout
 

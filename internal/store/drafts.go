@@ -112,6 +112,10 @@ func (s *Store) Publish(ctx context.Context, tenantID, id uuid.UUID, revision in
 		if int(w.DraftRevision) != revision {
 			return ErrRevisionConflict
 		}
+		// The task is not part of the version ID, so it may change alone.
+		if err := linkTask(ctx, q, id, def); err != nil {
+			return err
+		}
 		if w.PublishedVersionID.Valid && w.PublishedVersionID.String == versionID {
 			return nil
 		}
@@ -153,11 +157,45 @@ func (s *Store) Rollback(ctx context.Context, tenantID, id uuid.UUID, versionID 
 		if err := movePointer(ctx, q, tenantID, id, versionID, "rollback", actor); err != nil {
 			return err
 		}
+		def, err := workflow.Parse(v.Definition)
+		if err != nil {
+			return err
+		}
+		if err := linkTask(ctx, q, id, def); err != nil {
+			return err
+		}
 		if w.Active {
 			return syncTriggers(ctx, q, tenantID, id, regs)
 		}
 		return nil
 	})
+}
+
+// linkTask records the agent task that the published definition does (ADR
+// 0045 step 3), or that it does none. A task belongs to one workflow of the
+// project; the latest publish takes it.
+func linkTask(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID, def *workflow.Definition) error {
+	var task pgtype.Text
+	if def.CrystallizedFrom != nil {
+		task = pgtype.Text{String: def.CrystallizedFrom.Task, Valid: true}
+		if err := q.UnlinkTask(ctx, sqlcgen.UnlinkTaskParams{ID: id, Task: task.String}); err != nil {
+			return err
+		}
+	}
+	return q.LinkTask(ctx, sqlcgen.LinkTaskParams{ID: id, Task: task})
+}
+
+// TaskWorkflow returns the published workflow that does an agent task.
+func (s *Store) TaskWorkflow(ctx context.Context, tenantID, projectID uuid.UUID, task string) (sqlcgen.Workflow, bool, error) {
+	var w sqlcgen.Workflow
+	err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) (err error) {
+		w, err = q.TaskWorkflow(ctx, sqlcgen.TaskWorkflowParams{ProjectID: projectID, Task: task})
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return w, false, nil
+	}
+	return w, err == nil, err
 }
 
 func movePointer(ctx context.Context, q *sqlcgen.Queries, tenantID, id uuid.UUID, versionID, action string, actor uuid.UUID) error {

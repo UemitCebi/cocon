@@ -307,6 +307,7 @@ type Workflow struct {
 	Active             bool               `json:"active"`
 	Key                pgtype.Text        `json:"key"`
 	TestOf             pgtype.Text        `json:"test_of"`
+	Task               pgtype.Text        `json:"task"`
 }
 
 type WorkflowPublication struct {
