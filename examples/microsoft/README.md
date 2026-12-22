@@ -39,3 +39,16 @@ To send plain text use `sendMail` with `to`, `subject`, `text` and a
 separate `Mail.Send` grant. [HTTP 202](https://learn.microsoft.com/en-us/graph/api/user-sendmail)
 produces `{"accepted":true}`. Delivery may still fail. Check Sent Items
 before retrying an interrupted send.
+
+## OneDrive and SharePoint document libraries
+
+Connect `drive-reader` with `Files.Read`. Enable the blob store on the
+server. Run `drive` manually with `{"driveId":"…","itemId":"…"}` for
+a CSV with column names. The fixture pins the downloaded bytes and
+checks the extracted row. Use a library drive ID for SharePoint.
+
+`list` takes a folder item ID and `getMetadata` takes any item ID.
+For [uploads](https://learn.microsoft.com/en-us/graph/api/driveitem-put-content)
+use a separate `Files.ReadWrite` grant, a parent folder item ID and
+binary input under `data`. **A matching file name is overwritten.**
+Use a dedicated test folder. Uploads and downloads are limited to 16 MiB.

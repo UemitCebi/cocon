@@ -1,0 +1,5 @@
+{
+  "input":{"driveId":"library","itemId":"csv"},
+  "pin":{"file":{"main":[{"id":"csv","$binary":{"data":{"fileName":"sales.csv","mimeType":"text/csv","text":"sku,units\nA,12\n"}}}]}},
+  "expect":{"nodes":{"rows":{"main":{"items":[{"sku":"A","units":"12"}]}}}}
+}

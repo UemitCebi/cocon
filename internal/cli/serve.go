@@ -27,6 +27,7 @@ import (
 	"cocon.xebi.io/internal/nodes/codenode"
 	"cocon.xebi.io/internal/nodes/core"
 	"cocon.xebi.io/internal/nodes/declarative"
+	"cocon.xebi.io/internal/nodes/drivenode"
 	"cocon.xebi.io/internal/nodes/email"
 	"cocon.xebi.io/internal/nodes/httpnode"
 	"cocon.xebi.io/internal/nodes/imapnode"
@@ -181,6 +182,7 @@ func newRegistry(cfg config.Config) *registry.Registry {
 		Register(core.All()...).
 		Register(httpnode.New(netguard.NewClient(policy, netguard.Options{})), pgnode.New(policy), codenode.New()).
 		Register(llm.New(netguard.NewClient(policy, netguard.Options{})), email.New(policy, email.Options{})).
+		Register(drivenode.New(netguard.NewClient(policy, netguard.Options{}))).
 		Register(s3node.New(netguard.NewClient(policy, netguard.Options{})), sftpnode.New(policy), imapnode.New(policy, imapnode.Options{})).
 		Register(webhook.Trigger{}, webhook.Respond{}).
 		Register(util.All()...).
