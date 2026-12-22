@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "type": "catalog.api",
+  "version": 1,
+  "displayName": "Example catalog",
+  "description": "Read one product by SKU using a read-only catalog token.",
+  "category": "action",
+  "baseUrl": "https://catalog.example.invalid/v1",
+  "credentialRequired": true,
+  "credentialTypes": [{
+    "type": "catalogApi",
+    "displayName": "Catalog API token",
+    "fields": [{"name": "token", "displayName": "Token", "secret": true, "required": true}],
+    "auth": {"scheme": "bearer", "field": "token"}
+  }],
+  "operations": {
+    "getProduct": {
+      "displayName": "Get product",
+      "idempotent": true,
+      "params": {"sku": {"type": "string", "description": "Product SKU"}},
+      "required": ["sku"],
+      "request": {"method": "GET", "path": "/products/{{ params.sku }}"},
+      "response": {"items": "{{ {sku: response.body.sku, name: response.body.name} }}"}
+    }
+  }
+}
