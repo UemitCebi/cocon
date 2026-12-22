@@ -114,3 +114,8 @@ Package `cocon.xebi.io/internal/api`.
 - Token and session expiry is checked by Postgres (`authenticate_token`, database clock). Tests of expiry poll instead of sleeping an exact time: container clocks drift from the host's.
 - OpenAPI 3.0.3, not 3.1, until code generation is chosen (oapi-codegen's 3.1 support is partial).
 - Handler tests build requests with `httptest.NewRequestWithContext(t.Context(), …)`; the `noctx` linter rejects context-less requests.
+
+The OpenAPI approval summary documents trace and fixture evidence, action
+parameters and the shared planned workflow schema. Generated clients use
+`getWorkflowVersion` for the workflow endpoint and `getVersion` for the
+server build. Both HTTP paths are unchanged.

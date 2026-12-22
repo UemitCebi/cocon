@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { page } from "$app/state";
+  import { poll } from "$lib/poll";
+  import Approvals from "$lib/Approvals.svelte";
   import { onMount } from "svelte";
   import { api, key, clearSession, result, type Model } from "$lib/api";
   import { sections } from "$lib/navigation";
@@ -13,6 +16,38 @@
   let projects = $state<Model["Project"][]>([]);
   let selected = $state(sessionStorage.getItem("cocon.project") || "");
   let project = $derived(projects.find((p) => p.id === selected));
+  let route = $derived(page.url.hash.slice(2).split("/"));
+  let current = $derived(projects.find((p) => p.id === route[1]) ?? project);
+  let count = $state("");
+  $effect(() => {
+    const id = current?.id;
+    const locationKey = page.url.hash;
+    count = "";
+    if (current?.role !== "admin" || !id) return;
+    let active = true;
+    const stop = poll(
+      async () => {
+        const data = await result(
+          api.GET("/v1/projects/{id}/approvals", {
+            params: { path: { id }, query: { status: "pending", limit: 100 } },
+          }),
+        );
+        if (active && locationKey === page.url.hash)
+          count = data.items?.length
+            ? String(data.items.length) + (data.nextCursor ? "+" : "")
+            : "";
+        return true;
+      },
+      10000,
+      () => {
+        count = "";
+      },
+    );
+    return () => {
+      active = false;
+      stop();
+    };
+  });
   let logged = $state(!!sessionStorage.getItem(key));
   $effect(() => {
     document.documentElement.dataset.theme = theme;
@@ -160,21 +195,27 @@
       {#if project}
         <label>
           Project<select
-            value={selected}
-            onchange={(e) => choose(e.currentTarget.value)}
+            value={current?.id}
+            onchange={(e) => {
+              choose(e.currentTarget.value);
+              location.hash = "/";
+            }}
           >
             {#each projects as p}<option value={p.id}>{p.name}</option>{/each}
           </select>
         </label>
         <nav aria-label="Project">
           <a href="#/">Overview</a>
-          {#each sections(project.role) as label, i}<a
-              href="/ui/#/p/{selected}/{['approvals', 'workflows', 'audit'][
-                project.role === 'admin' ? i : 1
-              ]}"
+          {#if current?.role === "admin"}<a
+              href="#/p/{current.id}/approvals"
+              aria-current={route[2] === "approvals" ? "page" : undefined}
             >
-              {label} ↗
-            </a>{/each}
+              Approvals {#if count}<span class="tag">{count}</span>{/if}
+            </a>{/if}
+          <a href="/ui/#/p/{current?.id}/workflows">Workflows ↗</a>
+          {#if current?.role === "admin"}<a href="/ui/#/p/{current.id}/audit">
+              Audit log ↗
+            </a>{/if}
         </nav>
       {/if}
       <div class="mt-auto grid gap-3">
@@ -185,9 +226,14 @@
     </aside>
     <main>
       <header>
-        <span>Project overview</span><a href="/ui/">Classic view ↗</a>
+        <span>{tenant} / {current?.name}</span><a href="/ui/">Classic view ↗</a>
       </header>
-      {#if project}
+      {#if current?.role === "admin" && route[2] === "approvals" && route[1] === current.id}
+        {#key page.url.hash}<Approvals
+            pid={current.id}
+            parts={route.slice(3)}
+          />{/key}
+      {:else if project}
         <h1>{project.name}</h1>
         <p>Your role · {project.role}</p>
         <div class="card">
@@ -199,7 +245,9 @@
           </p>
           <a
             class="primary"
-            href="/ui/#/p/{selected}/{project.role === 'admin'
+            href="{project.role === 'admin'
+              ? ''
+              : '/ui/'}#/p/{selected}/{project.role === 'admin'
               ? 'approvals'
               : 'workflows'}"
           >

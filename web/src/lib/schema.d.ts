@@ -712,7 +712,7 @@ export interface paths {
             cookie?: never;
         };
         /** One version with its definition (workflow:read) */
-        get: operations["getVersion"];
+        get: operations["getWorkflowVersion"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1249,8 +1249,47 @@ export interface components {
             path: string;
             /** @description the stored request; only while pending */
             request?: unknown;
-            /** @description what the request does: workflow, version or revision, or the deploy plan; for a publish with fixtures or crystallizedFrom also evidence ({task, traces, fixtures}, ADR 0045) */
-            summary: Record<string, never>;
+            /** @description The action summary captured at request time (ADR 0031 and ADR 0045). */
+            summary: {
+                name?: string;
+                key?: string;
+                message?: string;
+                type?: string;
+                task?: string;
+                draftRevision?: number;
+                publishedVersionId?: string;
+                versionId?: string;
+                inputBytes?: number;
+                credentials?: {
+                    [key: string]: string;
+                } | null;
+                params?: {
+                    [key: string]: unknown;
+                };
+                workflows?: components["schemas"]["PlannedWorkflow"][];
+                evidence?: {
+                    task?: string;
+                    traces: {
+                        id: string;
+                        status: string;
+                        note?: string;
+                        /** Format: date-time */
+                        endedAt?: string;
+                        executions?: string[];
+                    }[];
+                    fixtures: {
+                        name: string;
+                        passed: boolean;
+                        recorded: boolean;
+                        /** Format: uuid */
+                        trace?: string;
+                        error?: string;
+                        failed?: string[];
+                        /** Format: uuid */
+                        executionId?: string;
+                    }[];
+                };
+            };
             /** @enum {string} */
             status: "pending" | "approved" | "failed" | "rejected" | "expired";
             /** Format: date-time */
@@ -1460,7 +1499,20 @@ export interface components {
                 task: string;
                 traces?: string[];
             };
-            nodes: Record<string, never>[];
+            nodes: {
+                id: string;
+                type: string;
+                name?: string;
+                params?: {
+                    [key: string]: unknown;
+                };
+                credentials?: {
+                    [key: string]: string | {
+                        name?: string;
+                        id?: string;
+                    };
+                };
+            }[];
             connections: Record<string, never>[];
         };
         Issue: {
@@ -1558,29 +1610,30 @@ export interface components {
                 durationMs: number;
             }[];
         };
+        PlannedWorkflow: {
+            key: string;
+            /**
+             * Format: uuid
+             * @description new workflows get their ID in the plan
+             */
+            workflowId: string;
+            /** @enum {string} */
+            draft: "create" | "update" | "unchanged";
+            /**
+             * @description when publishing
+             * @enum {string}
+             */
+            publish?: "publish" | "unchanged";
+            /**
+             * @description when named in activation
+             * @enum {string}
+             */
+            activation?: "activate" | "deactivate" | "unchanged";
+            versionId?: string;
+            issues?: components["schemas"]["Issue"][];
+        };
         DeployPlan: {
-            workflows: {
-                key: string;
-                /**
-                 * Format: uuid
-                 * @description new workflows get their ID in the plan
-                 */
-                workflowId: string;
-                /** @enum {string} */
-                draft: "create" | "update" | "unchanged";
-                /**
-                 * @description when publishing
-                 * @enum {string}
-                 */
-                publish?: "publish" | "unchanged";
-                /**
-                 * @description when named in activation
-                 * @enum {string}
-                 */
-                activation?: "activate" | "deactivate" | "unchanged";
-                versionId?: string;
-                issues?: components["schemas"]["Issue"][];
-            }[];
+            workflows: components["schemas"]["PlannedWorkflow"][];
             /** @description keys of the project not in the deploy; never deleted */
             unmanaged: string[];
             valid: boolean;
@@ -3400,7 +3453,7 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
-    getVersion: {
+    getWorkflowVersion: {
         parameters: {
             query?: never;
             header?: never;
