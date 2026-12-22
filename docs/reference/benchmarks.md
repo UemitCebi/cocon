@@ -101,7 +101,10 @@ second tenant's existing concurrency cap to eight in the disposable
 database. Twelve executions request a held HTTP response. The driver
 checks eight running and four queued before and after the timed round,
 and repeats the quiet tenant's marker and cross-tenant read checks under
-load. It releases the requests and drains the backlog before the next pair.
+load. Each request carries a round ID. The receiver waits for a matching
+release signal, so a delayed signal from the preceding round cannot free a
+worker slot early. The driver drains all twelve executions before the next
+pair.
 
 Compare `alone_median` and `loaded_median` for throughput and latency.
 This measures contention for worker slots with the configured cap. It
