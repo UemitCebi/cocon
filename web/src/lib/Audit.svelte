@@ -38,7 +38,12 @@
     }
   }
   onMount(() => {
-    void load();
+    const [, , , , source, cursor] = location.hash.split("/");
+    via =
+      (["api", "mcp", "engine", "approval"] as const).find(
+        (v) => v === source,
+      ) ?? "";
+    void load(cursor);
     void result(
       api.GET("/v1/projects/{id}/agent-tokens", {
         params: { path: { id: pid } },

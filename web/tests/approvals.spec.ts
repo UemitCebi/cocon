@@ -19,7 +19,7 @@ for (const mode of ["light", "dark"]) {
         token,
       );
     await submit();
-    await page.goto("/ui/next/#/p/" + id + "/approvals");
+    await page.goto("/ui/#/p/" + id + "/approvals");
     const link = page.getByRole("link", { name: /refund-order/ });
     await expect(link).toBeVisible();
     await page.screenshot({ path: info.outputPath("queue.png") });
@@ -65,7 +65,7 @@ test("a replaced draft cannot be approved", async ({ page, request }) => {
   await call("POST", base + "/deploy", {
     workflows: [{ key: "refund-order", definition }],
   });
-  await page.goto("/ui/next/#/p/" + id + "/approvals/review/" + approval.id);
+  await page.goto("/ui/#/p/" + id + "/approvals/review/" + approval.id);
   await expect(page.getByText(/This request is stale/)).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Approve publish" }),

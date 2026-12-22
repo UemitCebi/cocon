@@ -9,7 +9,7 @@ for (const mode of ["light", "dark"]) {
     });
     page.on("pageerror", (e) => errors.push(e.message));
     page.on("dialog", (d) => d.accept());
-    await page.goto("/ui/next/#/p/" + id + "/workflows");
+    await page.goto("/ui/#/p/" + id + "/workflows");
     const link = page.getByRole("link", { name: /Refund order/ });
     await expect(link).toBeVisible();
     if (info.project.name === "chromium")

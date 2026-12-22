@@ -13,6 +13,15 @@ credentials, asks a person where you want one, and records every call.
 <sub>The [agent demo](examples/agent-demo/README.md), recorded from
 `examples/agent-demo/demo.sh` and checked in CI on every change.</sub>
 
+## Review before an agent acts
+
+Open `/ui/` to compare a draft with the published version, inspect the
+traces and test results, then approve or reject. Select a node in a run
+to see its outputs. These views ship in builds from main after v0.3.0.
+
+[![Approval with three recorded receipts and their test results](docs/assets/approval.png)](docs/assets/approval.png)
+[![Execution graph and node runs in dark mode](docs/assets/execution.png)](docs/assets/execution.png)
+
 ## Why cocon
 
 - **Agents never see credentials.** Keys are encrypted per tenant and used
@@ -99,7 +108,7 @@ Spotted something out of date? Please open an issue.
 project, and `cocon` is a working name.** Proven in CI: the engine and its
 chaos tests, the MCP server, approvals and audit, and every install path
 (Compose, Helm, systemd, `install.sh`, the GitHub Action). Not there yet:
-a full UI (today a review view at `/ui/`), OAuth2 authorization-code
+OAuth2 authorization-code
 connectors, plugins. Formats may change between minor versions; pin
 versions and read the release notes. What works today:
 [features](docs/reference/features.md); what comes next:

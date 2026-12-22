@@ -27,7 +27,10 @@ export async function seed(
     return res.status() === 204 ? null : res.json();
   }
   const { id } = await call("POST", "/projects", {
-    name: "Operations " + Date.now(),
+    name:
+      process.env.README_SHOTS === "1"
+        ? "Operations"
+        : "Operations " + Date.now(),
   });
   const base = "/projects/" + id;
   await page.addInitScript(

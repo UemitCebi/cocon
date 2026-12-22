@@ -7,7 +7,7 @@ for (const mode of ["light", "dark"] as const) {
     page.on("console", (m) => {
       if (/Content.Security.Policy/i.test(m.text())) errors.push(m.text());
     });
-    await page.goto("/ui/next/");
+    await page.goto("/ui/");
     await page.getByLabel("Appearance").selectOption(mode);
     async function check(name: string) {
       if (info.project.name !== "chromium") return;
@@ -30,15 +30,13 @@ for (const mode of ["light", "dark"] as const) {
     await page
       .getByRole("combobox", { name: "Project" })
       .selectOption({ label: "data" });
+    await page.getByText("Overview", { exact: true }).click();
     await expect(
       page.getByRole("heading", { name: "data", exact: true }),
     ).toBeVisible();
     await check("home");
     await page.reload();
     await expect(page.getByLabel("Appearance")).toHaveValue(mode);
-    await page.getByRole("link", { name: "Classic view ↗" }).click();
-    await expect(page.getByText("Preview new UI")).toBeVisible();
-    await page.getByText("Preview new UI").click();
     await page.getByText("Sign out").click();
     await expect(page.getByLabel("Password")).toBeVisible();
     expect(errors).toEqual([]);
@@ -69,10 +67,11 @@ test("switch project, render text safely and expire the session", async ({
       sessionStorage.setItem("cocon.token", t);
     }
   }, token);
-  await page.goto("/ui/next/");
+  await page.goto("/ui/");
   await page
     .getByRole("combobox", { name: "Project" })
     .selectOption({ label: name });
+  await page.getByText("Overview", { exact: true }).click();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
   await expect(page.locator("h1 b")).toHaveCount(0);
   await request.post("/v1/auth/logout", { headers });

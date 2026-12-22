@@ -105,12 +105,54 @@
         projects.find((p) => p.id === selected)?.id ?? projects[0]?.id ?? "",
       );
       me = user;
+      if (
+        !location.hash ||
+        location.hash === "#/login" ||
+        location.hash === "#/"
+      )
+        home(selected);
+      else await translateLink();
     } catch (e) {
       error = String(e);
     } finally {
       password = "";
       busy = false;
     }
+  }
+  function home(id: string) {
+    const target = projects.find((p) => p.id === id);
+    if (target)
+      location.replace(
+        "#/p/" +
+          id +
+          "/" +
+          (target.role === "admin" ? "approvals" : "workflows"),
+      );
+  }
+  async function translateLink() {
+    const [kind, id, extra] = location.hash.slice(2).split("/");
+    if (!id || !["a", "w", "e"].includes(kind)) return;
+    const params = { path: { id } };
+    if (kind === "a") {
+      const a = await result(api.GET("/v1/approvals/{id}", { params }));
+      location.replace("#/p/" + a.projectId + "/approvals/review/" + id);
+      return;
+    }
+    const wid =
+      kind === "w"
+        ? id
+        : (await result(api.GET("/v1/executions/{id}", { params }))).workflowId;
+    const wf = await result(
+      api.GET("/v1/workflows/{id}", { params: { path: { id: wid } } }),
+    );
+    location.replace(
+      "#/p/" +
+        wf.projectId +
+        "/" +
+        (kind === "w" ? "workflows/" : "executions/") +
+        id +
+        (kind === "w" && extra ? "/" + extra : ""),
+    );
   }
   function choose(id: string) {
     selected = id;
@@ -234,7 +276,7 @@
             value={current?.id}
             onchange={(e) => {
               choose(e.currentTarget.value);
-              location.hash = "/";
+              home(selected);
             }}
           >
             {#each projects as p}<option value={p.id}>{p.name}</option>{/each}
@@ -275,7 +317,7 @@
     <main>
       {#if error}<p role="alert">{error}</p>{/if}
       <header>
-        <span>{tenant} / {current?.name}</span><a href="/ui/">Classic view ↗</a>
+        <span>{tenant} / {current?.name}</span><span>{current?.role}</span>
       </header>
       {#if current?.role === "admin" && route[2] === "approvals" && route[1] === current.id}
         {#key page.url.hash}<Approvals

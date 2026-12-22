@@ -66,7 +66,7 @@ Before opening a PR: `maat sync && maat check` must pass, and docs are updated i
 ## Review UI
 
 Go builds, images and `go install` use the committed assets. To change
-the preview use Node from `web/.node-version` and pnpm from
+the review UI use Node from `web/.node-version` and pnpm from
 `web/package.json`. From the repository root run
 
 ```sh
@@ -77,7 +77,7 @@ pnpm check && pnpm lint && pnpm test && pnpm build
 pnpm exec playwright install chromium firefox webkit
 cd ..
 work=$(mktemp -d)
-test/action/start-server.sh "$work" >/dev/null
+COCON_HTTP_ALLOWED_CIDRS=127.0.0.1/32 test/action/start-server.sh "$work" >/dev/null
 pnpm --dir web e2e
 test/action/start-server.sh "$work" stop
 ```
@@ -85,7 +85,7 @@ test/action/start-server.sh "$work" stop
 The test helper owns the disposable Docker container `cocon-action-test-pg`
 and ports 15433 and 18090. Do not run the Action test concurrently.
 Commit the schema and `internal/ui/dist` with source changes. Rebuild the
-Go binary before inspecting `/ui/next/` in both themes. Browser tests save
+Go binary before inspecting `/ui/` in both themes. Browser tests save
 screenshots in `web/test-results/`.
 
 ### Workflow versions, execution recovery and regression flags
@@ -95,3 +95,13 @@ Open **Workflows**, select a draft, compare it against the published version and
 ### Project governance
 
 Test credential replacement with disposable data. Verify the form starts empty, the token disappears after Done, and the audit log contains no credential data. The browser suite uses the disposable ci tenant.
+
+### Capture README screenshots
+
+With the disposable browser-test server above running, use
+`README_SHOTS=1 pnpm --dir web e2e screenshots.spec.ts --project=chromium`
+once on a fresh database. The test starts a fake receipt service on
+127.0.0.1:18091, records three agent calls, requests publication with
+their fixtures, approves the draft and runs it. Only this test environment
+needs loopback access. The two PNGs under `docs/assets/` include real run
+IDs and timestamps, so regeneration changes the files.
