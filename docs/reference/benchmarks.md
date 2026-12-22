@@ -1,7 +1,7 @@
 ---
 title: Engine benchmarks
 status: current
-summary: Reproduce deployed throughput and latency over HTTPS, or measure node overhead and claim throughput in the engine.
+summary: Reproduce deployed throughput, latency, crash recovery and tenant isolation, or measure engine node overhead and claim throughput.
 related_code:
   - test/launchbench
   - internal/engine/runner/bench_test.go
@@ -56,6 +56,58 @@ the median of each metric across three successful rounds.
   covers both. Timeouts and other errors are counted separately. A failed
   warm-up or round stops the benchmark after that batch, records partial
   results and exits nonzero. There is no speed gate.
+
+## Crash recovery and tenant isolation
+
+Run `task bench:resilience` with the same prerequisites. It builds a separate
+one-worker stack (16 slots) and records results in `dist/resilience-*.json`.
+A disposable Python HTTP receiver runs on the internal backend network.
+Only its IPv4 address is added to the test worker's outbound allowlist
+([ADR 0018](../decisions/0018-credentials-and-outbound-http.md)).
+The receiver publishes no host port. No external service receives a request.
+
+### Worker loss
+
+Two manual executions checkpoint a no-op before a four-second inline Wait
+and a non-idempotent POST respectively. Once both nodes are running and
+the receiver has recorded the POST without responding, the driver sends
+SIGKILL to the sole benchmark worker and starts the same container again.
+The scheduler stays up. The stack pins the production defaults of a 30 s
+lease and a 10 s sweep interval. The driver polls every 100 ms and measures
+from issuing the kill command to each observed terminal state. These times
+include Docker command overhead, remaining lease time, sweep timing and,
+for the Wait, another four seconds of work.
+
+- The Wait must resume once, finish its successor and preserve the input.
+- The POST must become `interrupted`, fail the execution and reach the
+  receiver exactly once. The driver never requests a manual retry.
+- Both checkpoints must retain their completion timestamps, attempts and
+  expected outputs. A failed assertion exits nonzero.
+
+This checks [ADR 0005](../decisions/0005-durable-execution-checkpoints.md)
+for one worker loss. It cannot establish exactly-once external delivery.
+The shorter `task test:chaos` cases also exercise manual retry and fencing.
+
+### Shared worker
+
+The driver bootstraps two tenants and uses each owner's token to verify
+its own output marker. Reading the other tenant's workflow, execution or
+node output must return 404 in both directions. These API probes complement
+the database RLS tests in the [testing guide](../guides/testing.md).
+
+For three paired rounds the quiet tenant runs the minimal workload above,
+first alone and then with a backlog in the second tenant. Setup sets the
+second tenant's existing concurrency cap to eight in the disposable
+database. Twelve executions request a held HTTP response. The driver
+checks eight running and four queued before and after the timed round,
+and repeats the quiet tenant's marker and cross-tenant read checks under
+load. It releases the requests and drains the backlog before the next pair.
+
+Compare `alone_median` and `loaded_median` for throughput and latency.
+This measures contention for worker slots with the configured cap. It
+does not establish fairness under arbitrary load or a latency guarantee.
+A failed run can leave partial results. Check the command exit status
+and the stack's `ok` field before comparing reports.
 
 ## Engine-only measurements
 
