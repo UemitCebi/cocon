@@ -1,0 +1,8 @@
+{
+  "input":{"driveId":"library","itemId":"report"},
+  "pin":{
+    "file":{"main":[{"id":"report","$binary":{"data":{"fileName":"sales.csv","mimeType":"text/csv","text":"sku,units\nA,unknown\n"}}}]},
+    "post":{"main":[]}
+  },
+  "expect":{"status":"failed","nodes":{"summary":{"error":"Invalid units"},"post":{"ran":false}}}
+}

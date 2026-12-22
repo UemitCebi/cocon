@@ -3,6 +3,9 @@ title: Testing guide
 status: current
 summary: How to run and write tests, and what the CI expects to be green.
 related_code:
+  - test/action/microsoft.sh
+  - .github/workflows/github-action.yml
+  - examples/microsoft
   - test/install
   - .github/workflows/install.yml
   - test/helm
@@ -12,6 +15,16 @@ related_code:
 ---
 
 # Testing guide
+
+## Microsoft workflow fixtures
+
+The GitHub Action test job enables a temporary blob store and runs
+`bash test/action/microsoft.sh` after the GitHub sync trial. Use it only
+on the disposable server from `test/action/start-server.sh` with
+`COCON_BLOB_DIR` set before startup and its three output variables
+exported. It creates disconnected credentials for name resolution,
+validates the [Microsoft examples](../../examples/microsoft/README.md)
+and runs their pinned fixtures. No Entra secrets are used.
 
 ## Running the tests
 

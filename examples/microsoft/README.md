@@ -67,3 +67,41 @@ accept `skip` and `top`. For [appends](https://learn.microsoft.com/en-us/graph/a
 pass `{"operation":"appendRows","itemId":"…","tableId":"Sales","values":[["A",2],["B",4]]}`.
 This writes both rows in one call. Verify the table before retrying,
 as another call can duplicate the rows.
+
+## Drive to Teams approval trial
+
+The `summary` workflow downloads a CSV, parses its rows, checks each
+units field and posts a single aggregate message. Its fixtures cover a
+valid report and invalid units. The code only includes counts in the
+message. Execution data still includes the source file and rows.
+
+For a **live trial**, use a dedicated test tenant and approved test
+destinations. A person must enter credentials and complete consent.
+Never share client secrets, callback parameters, file URLs or tokens
+with the agent or include them in evidence.
+
+1. Enable blob storage. In an isolated project, connect `drive-reader`
+   and `teams-notify` with the presets above. Create a test CSV with
+   header `sku,units` and rows `A,12` and `B,4`. Identify its drive and
+   item IDs. Choose a test team and channel.
+2. Require approval for agent publish requests. Give an
+   [author agent](../../docs/guides/agents-mcp.md) the two credential
+   names, the test channel IDs and this example. Have it prepare the
+   draft with the test destinations, run both fixtures and request
+   publication with evidence. Review the diff, exact destinations,
+   permissions and results in the UI before approving.
+3. Run the approved version once with `{"driveId":"…","itemId":"…"}`.
+   Confirm the actual file read and exactly one channel message,
+   “Sales report: 16 units across 2 rows.” Match the post ID to the
+   run. Check the approval and execution audit trail.
+4. After access token expiry, run the read-only Drive example with the
+   same grant. Confirm it still reads the file without reconnection.
+   Check refresh evidence in the test tenant without recording tokens.
+5. Exercise Outlook in the test mailbox and Excel on a disposable
+   workbook. Verify one send to the test account and a single append,
+   then read both back. Test an upload in a disposable folder only.
+   Record the build, date, scopes, sanitized run IDs, outcomes and
+   limitations in the launch log. Revoke test grants and agent access.
+
+The pinned CI suite exercises local transformations. It does not confirm
+provider consent, permissions, refresh or delivery.
