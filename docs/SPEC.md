@@ -203,7 +203,7 @@ Slice 4 is done. Slice 5 starts with the gaps the 4d session found, then builds 
 - [x] Step 1: agents act through cocon (`act`, `call_node`, traces). *`act` with `actTypes`/`actCredentials`, `POST /v1/projects/{id}/actions` and `call_node` as mode `agent` executions of a hidden workflow, traces with `end_trace` and 24-hour abandoning, `act` approval policies by node type; `TestAgentActions` (`internal/api`), `TestActScope` (`internal/auth`).*
 - [x] Step 2: `propose_workflow` turns traces into a draft with fixtures. *Linear drafts from at least 3 alike traces, `POST /v1/projects/{id}/proposals`; `TestProposeWorkflow` (`internal/api`), `internal/crystallize`.*
 - [x] Step 3: promotion through the publish approval with traces as evidence. *`crystallizedFrom` in the definition, traces and server-run fixture results in the approval and the review view, `workflows.task`, `call_node` answers with a hint; `TestPublishEvidence` (`internal/api`).*
-- [ ] Step 4: regression flags and fallback.
+- [x] Step 4: regression flags and fallback. *A failed run flags the crystallized workflow in its finishing transaction (`settings.regressedAfter`), audit event `workflow.regressed`, project setting `notifyWorkflowId`, `run_<key>` and `call_node` answers tell agents to fall back, cleared by another version or a person; `TestRegressionFlags` (`internal/api`).*
 
 ---
 

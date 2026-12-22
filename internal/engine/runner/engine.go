@@ -242,17 +242,7 @@ func (e *Engine) FireErrorTrigger(ctx context.Context, d store.DueErrorTrigger) 
 		if trig == nil {
 			return store.StartParams{}, fmt.Errorf("%w: workflow has no error trigger", ErrTrigger)
 		}
-		failed := map[string]any{
-			"id": f.Failed.ID.String(), "workflowId": f.Failed.WorkflowID.String(), "versionId": f.Failed.VersionID,
-			"mode": f.Failed.Mode, "error": nil, "lastNodeExecuted": f.Failed.LastNode,
-		}
-		if f.Failed.Error != nil {
-			failed["error"] = json.RawMessage(f.Failed.Error)
-		}
-		if e.publicURL != "" {
-			failed["url"] = e.publicURL + "/v1/executions/" + f.Failed.ID.String()
-		}
-		input, err := json.Marshal(map[string]any{"execution": failed,
+		input, err := json.Marshal(map[string]any{"execution": e.failedInput(f.Failed),
 			"workflow": map[string]any{"id": f.Failed.WorkflowID.String(), "name": f.Failed.WorkflowName}})
 		if err != nil {
 			return store.StartParams{}, err
@@ -260,6 +250,46 @@ func (e *Engine) FireErrorTrigger(ctx context.Context, d store.DueErrorTrigger) 
 		return e.startParams(sctx, StartRequest{TenantID: d.TenantID, WorkflowID: f.WorkflowID, VersionID: f.VersionID,
 			TriggerNodeID: trig.ID, Input: input, Mode: "error", ExecutionID: id})
 	}, e.Plan)
+}
+
+// FireRegressionNotice starts a project's notification workflow about a
+// workflow that was flagged as regressed (ADR 0045 step 4). Its results are
+// those of FireErrorTrigger, with store.ErrNotifyWorkflow.
+func (e *Engine) FireRegressionNotice(ctx context.Context, d store.DueRegressionNotice) (uuid.UUID, error) {
+	var span trace.Span
+	defer func() {
+		if span != nil {
+			span.End()
+		}
+	}()
+	return e.store.FireRegressionNotice(ctx, d, func(f store.RegressionFiring) (store.StartParams, error) {
+		id := uuid.Must(uuid.NewV7())
+		var sctx context.Context
+		sctx, span = startExecutionSpan(ctx, d.TenantID, f.WorkflowID, id, f.VersionID, "regression")
+		input, err := json.Marshal(map[string]any{"regression": map[string]any{"task": f.Task, "failures": f.Failures},
+			"execution": e.failedInput(f.Failed),
+			"workflow":  map[string]any{"id": f.Failed.WorkflowID.String(), "name": f.Failed.WorkflowName, "key": f.WorkflowKey}})
+		if err != nil {
+			return store.StartParams{}, err
+		}
+		return e.startParams(sctx, StartRequest{TenantID: d.TenantID, WorkflowID: f.WorkflowID, VersionID: f.VersionID,
+			Input: input, Mode: "regression", ExecutionID: id})
+	}, e.Plan)
+}
+
+// failedInput describes a failed execution to the workflow started for it.
+func (e *Engine) failedInput(f store.FailedExecution) map[string]any {
+	failed := map[string]any{
+		"id": f.ID.String(), "workflowId": f.WorkflowID.String(), "versionId": f.VersionID,
+		"mode": f.Mode, "error": nil, "lastNodeExecuted": f.LastNode,
+	}
+	if f.Error != nil {
+		failed["error"] = json.RawMessage(f.Error)
+	}
+	if e.publicURL != "" {
+		failed["url"] = e.publicURL + "/v1/executions/" + f.ID.String()
+	}
+	return failed
 }
 
 // Cancel requests cancellation of a running execution.

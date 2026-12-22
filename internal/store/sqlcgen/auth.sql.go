@@ -124,7 +124,7 @@ func (q *Queries) DeleteProjectMember(ctx context.Context, arg DeleteProjectMemb
 }
 
 const getProject = `-- name: GetProject :one
-SELECT id, tenant_id, name, created_at FROM projects WHERE id = $1
+SELECT id, tenant_id, name, created_at, notify_workflow_id FROM projects WHERE id = $1
 `
 
 func (q *Queries) GetProject(ctx context.Context, id uuid.UUID) (Project, error) {
@@ -135,6 +135,7 @@ func (q *Queries) GetProject(ctx context.Context, id uuid.UUID) (Project, error)
 		&i.TenantID,
 		&i.Name,
 		&i.CreatedAt,
+		&i.NotifyWorkflowID,
 	)
 	return i, err
 }
@@ -471,17 +472,18 @@ func (q *Queries) ListProjectMembers(ctx context.Context, projectID uuid.UUID) (
 }
 
 const listProjectsForMember = `-- name: ListProjectsForMember :many
-SELECT p.id, p.tenant_id, p.name, p.created_at, m.role AS member_role FROM projects p
+SELECT p.id, p.tenant_id, p.name, p.created_at, p.notify_workflow_id, m.role AS member_role FROM projects p
 JOIN project_members m ON m.project_id = p.id
 WHERE m.user_id = $1 ORDER BY p.name
 `
 
 type ListProjectsForMemberRow struct {
-	ID         uuid.UUID `json:"id"`
-	TenantID   uuid.UUID `json:"tenant_id"`
-	Name       string    `json:"name"`
-	CreatedAt  time.Time `json:"created_at"`
-	MemberRole string    `json:"member_role"`
+	ID               uuid.UUID   `json:"id"`
+	TenantID         uuid.UUID   `json:"tenant_id"`
+	Name             string      `json:"name"`
+	CreatedAt        time.Time   `json:"created_at"`
+	NotifyWorkflowID pgtype.UUID `json:"notify_workflow_id"`
+	MemberRole       string      `json:"member_role"`
 }
 
 func (q *Queries) ListProjectsForMember(ctx context.Context, userID uuid.UUID) ([]ListProjectsForMemberRow, error) {
@@ -498,6 +500,7 @@ func (q *Queries) ListProjectsForMember(ctx context.Context, userID uuid.UUID) (
 			&i.TenantID,
 			&i.Name,
 			&i.CreatedAt,
+			&i.NotifyWorkflowID,
 			&i.MemberRole,
 		); err != nil {
 			return nil, err

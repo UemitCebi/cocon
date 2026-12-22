@@ -40,7 +40,7 @@ pre { background: var(--code-bg); padding: .75rem; border-radius: 6px; overflow:
 .badge { display: inline-block; padding: 0 .5rem; border-radius: 999px; font-size: .8rem; font-weight: 600; border: 1px solid currentColor; white-space: nowrap; }
 .s-pending, .s-running, .s-waiting, .s-queued { color: var(--warn); }
 .s-approved, .s-succeeded, .s-passed { color: var(--ok); }
-.s-failed, .s-rejected, .s-interrupted, .s-cancelled { color: var(--bad); }
+.s-failed, .s-regressed, .s-rejected, .s-interrupted, .s-cancelled { color: var(--bad); }
 .s-expired, .s-skipped { color: var(--muted); }
 .count { background: var(--warn); color: var(--panel); border-radius: 999px; padding: 0 .45rem; font-size: .75rem; margin-left: .3rem; }
 .diff { background: var(--code-bg); border-radius: 6px; padding: .5rem 0; overflow: auto; max-height: 40rem; }

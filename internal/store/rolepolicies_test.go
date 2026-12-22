@@ -29,7 +29,7 @@ var definerAccess = map[string][]string{
 		"audit_events DELETE", "audit_events SELECT",
 		"blob_refs SELECT", "blobs SELECT", "error_triggers SELECT", "executions SELECT",
 		"node_runs SELECT", "node_runs UPDATE",
-		"schedules SELECT",
+		"regression_notices SELECT", "schedules SELECT",
 		"webhook_deliveries DELETE", "webhook_deliveries SELECT", "webhooks SELECT",
 		"workflow_seen_keys DELETE", "workflow_seen_keys SELECT",
 		"workflow_versions SELECT", "workflows SELECT",

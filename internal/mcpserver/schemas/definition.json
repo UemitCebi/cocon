@@ -67,7 +67,8 @@
         "timezone": {"type": "string", "description": "IANA name; default UTC"},
         "timeout": {"type": "string", "description": "Go duration; default 1h"},
         "saveData": {"enum": ["all", "errorsOnly", "none"]},
-        "errorWorkflow": {"type": "string", "description": "key:<workflow key>"}
+        "errorWorkflow": {"type": "string", "description": "key:<workflow key>"},
+        "regressedAfter": {"type": "integer", "minimum": 1, "maximum": 20, "description": "with crystallizedFrom: failed runs in a row that flag the workflow as regressed; default 1"}
       }
     },
     "ui": {"type": "object"}

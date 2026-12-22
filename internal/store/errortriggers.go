@@ -55,6 +55,30 @@ type ErrorFiring struct {
 	Failed     FailedExecution
 }
 
+// failedExecution describes a failed execution and returns its workflow.
+func failedExecution(ctx context.Context, q *sqlcgen.Queries, id uuid.UUID) (sqlcgen.Workflow, FailedExecution, error) {
+	exec, err := q.GetExecution(ctx, id)
+	if err != nil {
+		return sqlcgen.Workflow{}, FailedExecution{}, fmt.Errorf("store: load execution: %w", err)
+	}
+	src, err := q.GetWorkflow(ctx, exec.WorkflowID)
+	if err != nil {
+		return sqlcgen.Workflow{}, FailedExecution{}, fmt.Errorf("store: load workflow: %w", err)
+	}
+	failed := FailedExecution{ID: exec.ID, WorkflowID: exec.WorkflowID, WorkflowName: src.Name, VersionID: exec.VersionID, Mode: exec.Mode, Error: exec.Error}
+	last, err := q.LastFailedNode(ctx, exec.ID)
+	switch {
+	case err == nil:
+		failed.LastNode = last.NodeID
+		if failed.Error == nil {
+			failed.Error = last.Error
+		}
+	case !errors.Is(err, pgx.ErrNoRows):
+		return src, failed, fmt.Errorf("store: last failed node: %w", err)
+	}
+	return src, failed, nil
+}
+
 // ErrErrorWorkflow reports an error workflow that cannot be started. The
 // reason is recorded on the trigger, which is not retried.
 var ErrErrorWorkflow = errors.New("store: error workflow cannot be started")
@@ -80,13 +104,9 @@ func (s *Store) FireErrorTrigger(ctx context.Context, d DueErrorTrigger, build f
 			msg := failure.Error()
 			return q.ErrorTriggerHandled(ctx, sqlcgen.ErrorTriggerHandledParams{ExecutionID: t.ExecutionID, Failure: pgtype.Text{String: msg, Valid: true}})
 		}
-		exec, err := q.GetExecution(ctx, t.ExecutionID)
+		src, failed, err := failedExecution(ctx, q, t.ExecutionID)
 		if err != nil {
-			return fmt.Errorf("store: load execution: %w", err)
-		}
-		src, err := q.GetWorkflow(ctx, exec.WorkflowID)
-		if err != nil {
-			return fmt.Errorf("store: load workflow: %w", err)
+			return err
 		}
 		target, err := q.GetWorkflow(ctx, t.ErrorWorkflowID)
 		switch {
@@ -98,17 +118,6 @@ func (s *Store) FireErrorTrigger(ctx context.Context, d DueErrorTrigger, build f
 			return fail("workflow %s is in another project", t.ErrorWorkflowID)
 		case !target.PublishedVersionID.Valid:
 			return fail("workflow %s is not published", t.ErrorWorkflowID)
-		}
-		failed := FailedExecution{ID: exec.ID, WorkflowID: exec.WorkflowID, WorkflowName: src.Name, VersionID: exec.VersionID, Mode: exec.Mode, Error: exec.Error}
-		last, err := q.LastFailedNode(ctx, exec.ID)
-		switch {
-		case err == nil:
-			failed.LastNode = last.NodeID
-			if failed.Error == nil {
-				failed.Error = last.Error
-			}
-		case !errors.Is(err, pgx.ErrNoRows):
-			return fmt.Errorf("store: last failed node: %w", err)
 		}
 		p, err := build(ErrorFiring{WorkflowID: target.ID, VersionID: target.PublishedVersionID.String, Failed: failed})
 		if err != nil {

@@ -317,7 +317,7 @@ async function workflowsPage(pid) {
   renderTop(currentProject(pid), "workflows");
   show(h("h1", null, "Workflows"),
     table(["Name", "Key", "Published", "Active", "Draft updated"], items.map((w) => [
-      w.name, w.key ?? "", w.publishedVersionId ? "yes" : "no", w.active ? "yes" : "no", ago(w.draftUpdatedAt ?? w.updatedAt),
+      [w.name, w.regression ? [" ", badge("regressed")] : null], w.key ?? "", w.publishedVersionId ? "yes" : "no", w.active ? "yes" : "no", ago(w.draftUpdatedAt ?? w.updatedAt),
     ]), (i) => go(`#/w/${items[i].id}`)));
 }
 
@@ -333,6 +333,7 @@ async function workflowPage(id, cursor) {
   show(
     h("p", null, link(`#/p/${wf.projectId}/workflows`, "← Workflows")),
     h("h1", null, wf.name, wf.key ? h("span", { class: "muted" }, `  ${wf.key}`) : null),
+    wf.regression ? regressionNotice(wf) : null,
     h("div", { class: "panel" }, h("dl", { class: "meta" },
       h("dt", null, "Published"), h("dd", null, wf.publishedVersionId ? h("code", null, wf.publishedVersionId) : "not published"),
       h("dt", null, "Active"), h("dd", null, activeControl(wf)),
@@ -347,6 +348,29 @@ async function workflowPage(id, cursor) {
       badge(e.status), e.mode, when(e.createdAt), e.finishedAt ? ago(e.finishedAt) : "", h("code", null, shortId(e.id)),
     ]), (i) => go(`#/e/${items[i].id}`)),
     execs.nextCursor ? h("p", null, link(`#/w/${id}/${encodeURIComponent(execs.nextCursor)}`, "Older executions →")) : null);
+}
+
+// regressionNotice explains the flag of a failing crystallized workflow
+// (ADR 0045 step 4), with a button to clear it without a new version.
+function regressionNotice(wf) {
+  const { since, executionId, failures } = wf.regression;
+  const status = h("span");
+  const button = h("button", {
+    onclick: async () => {
+      button.disabled = true;
+      try {
+        await api("DELETE", `/v1/workflows/${wf.id}/regression`);
+        route();
+      } catch (e) {
+        status.replaceChildren(errorBox(e));
+        button.disabled = false;
+      }
+    },
+  }, "Clear the flag");
+  return h("div", { class: "notice" },
+    h("p", null, badge("regressed"), ` ${ago(since)}, after ${failures === 1 ? "a failed run" : `${failures} failed runs in a row`}: `, link(`#/e/${executionId}`, shortId(executionId)),
+      `. Agents are told to do “${wf.task}” step by step again. The workflow stays published; publishing a new version clears the flag.`),
+    h("div", { class: "row" }, button, h("span", { class: "muted" }, "if the workflow was not the cause, e.g. after an outage"), status));
 }
 
 // activeControl shows whether the workflow's triggers are live, with a
@@ -419,7 +443,7 @@ async function executionPage(id) {
     detail);
 }
 
-const vias = ["all", "api", "mcp", "approval"];
+const vias = ["all", "api", "mcp", "approval", "engine"];
 
 async function auditPage(pid, via = "all", cursor) {
   const names = await tokenNames(pid);
@@ -429,7 +453,7 @@ async function auditPage(pid, via = "all", cursor) {
   const r = await get(`/v1/projects/${pid}/audit?${q}`);
   const items = r.items ?? [];
   renderTop(currentProject(pid), "audit");
-  const who = (e) => e.tokenKind === "agent" ? `agent ${names.get(e.tokenId) ?? shortId(e.tokenId)}`
+  const who = (e) => e.tokenKind === "system" ? "cocon" : e.tokenKind === "agent" ? `agent ${names.get(e.tokenId) ?? shortId(e.tokenId)}`
     : e.userId === session.me?.id ? "you" : `person ${shortId(e.userId)}`;
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   show(h("h1", null, "Audit log"),

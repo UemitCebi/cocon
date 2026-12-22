@@ -27,6 +27,7 @@ other packages do the work:
 ## Key files
 
 - `internal/audit/audit.go`:
+  - `ViaEngine` marks events that cocon records on its own, without user and token; so far `ActionRegressed` (`workflow.regressed`, [ADR 0045](../../decisions/0045-crystallization.md)), written by [store](store.md).
   - `Begin` and `End` are the two writes of an event.
   - `Recorder` is the store interface: `BeginEvent` and `EndEvent`.
   - `Event` is the running request's event. `SetProject` sets its project; auth calls it once `Authorize` resolves the project.

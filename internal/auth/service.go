@@ -67,6 +67,19 @@ type Project struct {
 	Name      string      `json:"name"`
 	Role      ProjectRole `json:"role"`
 	CreatedAt time.Time   `json:"createdAt"`
+	// NotifyWorkflowID is the workflow started when a workflow of the
+	// project is flagged as regressed (ADR 0045).
+	NotifyWorkflowID *uuid.UUID `json:"notifyWorkflowId"`
+}
+
+// ProjectOf returns a stored project with the caller's role.
+func ProjectOf(p sqlcgen.Project, role ProjectRole) Project {
+	out := Project{ID: p.ID, Name: p.Name, Role: role, CreatedAt: p.CreatedAt}
+	if p.NotifyWorkflowID.Valid {
+		id := uuid.UUID(p.NotifyWorkflowID.Bytes)
+		out.NotifyWorkflowID = &id
+	}
+	return out
 }
 
 // Member is a project membership.
@@ -604,7 +617,7 @@ func (s *Service) CreateProject(ctx context.Context, p Principal, name string) (
 	if err != nil {
 		return Project{}, mapErr(err)
 	}
-	return Project{ID: pr.ID, Name: pr.Name, Role: ProjectAdmin, CreatedAt: pr.CreatedAt}, nil
+	return ProjectOf(pr, ProjectAdmin), nil
 }
 
 // ListProjects lists the projects the caller can read: all for tenant
@@ -615,13 +628,13 @@ func (s *Service) ListProjects(ctx context.Context, p Principal) ([]Project, err
 		if p.IsTenantAdmin() {
 			rows, err := q.ListProjects(ctx)
 			for _, r := range rows {
-				out = append(out, Project{ID: r.ID, Name: r.Name, Role: ProjectAdmin, CreatedAt: r.CreatedAt})
+				out = append(out, ProjectOf(r, ProjectAdmin))
 			}
 			return err
 		}
 		rows, err := q.ListProjectsForMember(ctx, p.UserID)
 		for _, r := range rows {
-			out = append(out, Project{ID: r.ID, Name: r.Name, Role: ProjectRole(r.MemberRole), CreatedAt: r.CreatedAt})
+			out = append(out, ProjectOf(sqlcgen.Project{ID: r.ID, Name: r.Name, CreatedAt: r.CreatedAt, NotifyWorkflowID: r.NotifyWorkflowID}, ProjectRole(r.MemberRole)))
 		}
 		return err
 	})

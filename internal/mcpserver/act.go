@@ -74,7 +74,10 @@ func (t tools) addActTools(s *mcp.Server) {
 				NodeID      string          `json:"nodeId"`
 				Approval    json.RawMessage `json:"approval"`
 				// Workflow already does the task (ADR 0045 step 3).
-				Workflow *workflowSummary `json:"workflow"`
+				Workflow *struct {
+					workflowSummary
+					Regressed bool `json:"regressed"`
+				} `json:"workflow"`
 			}
 			raw, err := t.api.do(ctx, "POST", "/v1/projects/"+t.project+"/actions", body)
 			var ae *apiError
@@ -96,7 +99,7 @@ func (t tools) addActTools(s *mcp.Server) {
 				return nil, nil, err
 			}
 			if started.Workflow != nil {
-				res.Hint = t.taskHint(*started.Workflow, in.Task)
+				res.Hint = t.taskHint(started.Workflow.workflowSummary, in.Task, started.Workflow.Regressed)
 			}
 			return t.json(res)
 		})
@@ -123,7 +126,11 @@ func (t tools) addActTools(s *mcp.Server) {
 
 // taskHint points an agent from step-by-step work to the workflow that does
 // the same task.
-func (t tools) taskHint(w workflowSummary, task string) string {
+func (t tools) taskHint(w workflowSummary, task string, regressed bool) string {
+	if regressed {
+		return fmt.Sprintf("The published workflow %q for the task %s is flagged as regressed: keep going with call_node and close the trace with end_trace. Succeeded traces are the evidence for a fixed version (propose_workflow, with an author token).",
+			workflowLabel(w), task)
+	}
 	if id, err := uuid.Parse(w.ID); err == nil && t.p.Scope.Has(auth.CapInvoke) && t.p.MayInvoke(id) {
 		return fmt.Sprintf("The published workflow %q does the task %s in one call. Next time use %s (or run_workflow) instead of these steps.",
 			workflowLabel(w), task, ToolName(w))

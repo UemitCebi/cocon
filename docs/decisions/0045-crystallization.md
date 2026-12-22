@@ -178,6 +178,23 @@ crystallization (agents ask for it), and generated drafts need it.
   keeps results, never fixture data. The link is `workflows.task`, set by
   publishing and rolling back: one workflow per task and project, the
   latest publish wins, and a version without `crystallizedFrom` lets go.
+- Step 4 (2026-12-22): the flag is set in the transaction that finishes the
+  failed execution, so it cannot be lost. `settings.regressedAfter` (1 to
+  20, default 1) is the number of failures in a row; unlike
+  `crystallizedFrom` it is a setting and makes a new version. Only runs of
+  the currently published version count, in the order they started: no
+  tests, no cancelled runs, no runs from before the last publish, rollback
+  or clearing. The audit event is `workflow.regressed` with the new `via`
+  value `engine`, since no request caused it. The project's notification
+  workflow is a new project setting (`notifyWorkflowId`, `PATCH
+  /v1/projects/{id}`), not the approval policy's: policies are per action,
+  and a project may have none. It is started from an outbox like error
+  workflows (mode `regression`). A later success does not clear the flag,
+  because one good run is no evidence that the cause is gone; another
+  version does, and people who may publish can clear it themselves (an
+  outage was the cause). Agents cannot. While flagged, `run_<key>` still
+  runs when called; its description and answers advise against it, and
+  `call_node` stops pointing to it.
 
 ## Consequences
 

@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Milestone 6, step 3 (ADR 0045 step 4): regression flags. A failed run of a crystallized workflow flags it (`settings.regressedAfter`), writes a `workflow.regressed` audit event and starts the project's notification workflow (`notifyWorkflowId`); `run_<key>` tells agents to fall back to `call_node`; another version or a person clears it.
 - 2026-12-22: Milestone 6, step 2 (ADR 0045 step 3): promotion on evidence. Drafts declare `crystallizedFrom`; `request_publish` takes fixtures, cocon runs them itself, and the approval shows traces, outcomes and results (`/ui/` and `summary.evidence`); publishing links the task, and `call_node` then points the agent to `run_<key>`.
 - 2026-12-22: Milestone 6, step 1 (ADR 0045 step 2): `propose_workflow` and `POST /v1/projects/{id}/proposals` turn at least 3 alike traces of a task into a linear draft with one fixture per trace and a report; values are matched inside URLs and texts too, and every generated expression is checked against the recorded traces. The twelve decisions the ADR left open were taken with the maintainer.
 - 2026-12-21: Docs site and Go vanity path verified live at <https://cocon.xebi.io/>: Workers Builds connected to the repository (every merge to `main` deploys), the go-import tag opens `<head>`, `GOPROXY=direct go list -m cocon.xebi.io@latest` resolves v0.2.0, `vanity-live` green. Repository homepage set to <https://cocon.xebi.io/> (maintainer). The home server no longer serves anything for cocon.
@@ -53,7 +54,7 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Milestone 6: regression flags (ADR 0045 step 4), then the demo scenario.
+- Milestone 6: the demo scenario (`examples/agent-demo/crystallize.sh`).
 
 ## Blocked on the maintainer
 - Nothing.

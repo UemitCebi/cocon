@@ -215,10 +215,11 @@ type NodeRunOutput struct {
 }
 
 type Project struct {
-	ID        uuid.UUID `json:"id"`
-	TenantID  uuid.UUID `json:"tenant_id"`
-	Name      string    `json:"name"`
-	CreatedAt time.Time `json:"created_at"`
+	ID               uuid.UUID   `json:"id"`
+	TenantID         uuid.UUID   `json:"tenant_id"`
+	Name             string      `json:"name"`
+	CreatedAt        time.Time   `json:"created_at"`
+	NotifyWorkflowID pgtype.UUID `json:"notify_workflow_id"`
 }
 
 type ProjectMember struct {
@@ -227,6 +228,18 @@ type ProjectMember struct {
 	UserID    uuid.UUID `json:"user_id"`
 	Role      string    `json:"role"`
 	CreatedAt time.Time `json:"created_at"`
+}
+
+type RegressionNotice struct {
+	ExecutionID       uuid.UUID          `json:"execution_id"`
+	TenantID          uuid.UUID          `json:"tenant_id"`
+	NotifyWorkflowID  uuid.UUID          `json:"notify_workflow_id"`
+	Task              string             `json:"task"`
+	Failures          int32              `json:"failures"`
+	CreatedAt         time.Time          `json:"created_at"`
+	HandledAt         pgtype.Timestamptz `json:"handled_at"`
+	NotifyExecutionID pgtype.UUID        `json:"notify_execution_id"`
+	Failure           pgtype.Text        `json:"failure"`
 }
 
 type Schedule struct {
@@ -292,22 +305,26 @@ type WebhookDelivery struct {
 }
 
 type Workflow struct {
-	ID                 uuid.UUID          `json:"id"`
-	TenantID           uuid.UUID          `json:"tenant_id"`
-	ProjectID          uuid.UUID          `json:"project_id"`
-	Name               string             `json:"name"`
-	PublishedVersionID pgtype.Text        `json:"published_version_id"`
-	CreatedAt          time.Time          `json:"created_at"`
-	UpdatedAt          time.Time          `json:"updated_at"`
-	Draft              []byte             `json:"draft"`
-	DraftRevision      int32              `json:"draft_revision"`
-	DraftUpdatedAt     pgtype.Timestamptz `json:"draft_updated_at"`
-	DraftUpdatedBy     pgtype.UUID        `json:"draft_updated_by"`
-	CreatedBy          pgtype.UUID        `json:"created_by"`
-	Active             bool               `json:"active"`
-	Key                pgtype.Text        `json:"key"`
-	TestOf             pgtype.Text        `json:"test_of"`
-	Task               pgtype.Text        `json:"task"`
+	ID                   uuid.UUID          `json:"id"`
+	TenantID             uuid.UUID          `json:"tenant_id"`
+	ProjectID            uuid.UUID          `json:"project_id"`
+	Name                 string             `json:"name"`
+	PublishedVersionID   pgtype.Text        `json:"published_version_id"`
+	CreatedAt            time.Time          `json:"created_at"`
+	UpdatedAt            time.Time          `json:"updated_at"`
+	Draft                []byte             `json:"draft"`
+	DraftRevision        int32              `json:"draft_revision"`
+	DraftUpdatedAt       pgtype.Timestamptz `json:"draft_updated_at"`
+	DraftUpdatedBy       pgtype.UUID        `json:"draft_updated_by"`
+	CreatedBy            pgtype.UUID        `json:"created_by"`
+	Active               bool               `json:"active"`
+	Key                  pgtype.Text        `json:"key"`
+	TestOf               pgtype.Text        `json:"test_of"`
+	Task                 pgtype.Text        `json:"task"`
+	RegressedAt          pgtype.Timestamptz `json:"regressed_at"`
+	RegressedExecutionID pgtype.UUID        `json:"regressed_execution_id"`
+	RegressedFailures    int32              `json:"regressed_failures"`
+	RegressionSince      pgtype.Timestamptz `json:"regression_since"`
 }
 
 type WorkflowPublication struct {

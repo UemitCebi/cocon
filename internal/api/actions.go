@@ -70,6 +70,8 @@ type TaskWorkflow struct {
 	ID   uuid.UUID `json:"id"`
 	Key  *string   `json:"key"`
 	Name string    `json:"name"`
+	// Regressed: its runs fail; keep doing the task step by step (step 4).
+	Regressed bool `json:"regressed"`
 }
 
 // taskWorkflow looks up the published workflow of a task. It is a hint, so
@@ -82,7 +84,7 @@ func (h *handlers) taskWorkflow(ctx context.Context, tenant, project uuid.UUID, 
 	if err != nil || !ok {
 		return nil
 	}
-	out := &TaskWorkflow{ID: wf.ID, Name: wf.Name}
+	out := &TaskWorkflow{ID: wf.ID, Name: wf.Name, Regressed: wf.RegressedAt.Valid}
 	if wf.Key.Valid {
 		out.Key = &wf.Key.String
 	}
