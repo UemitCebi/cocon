@@ -127,6 +127,7 @@ this way: [decision records](decisions/README.md).
 - [0051 CLI login — a personal token in a 0600 file](decisions/0051-cli-login.md) — cocon login exchanges tenant, email and password for a personal API token named after the machine (the login session is revoked at once) and stores it with the server URL in the user config directory, mode 0600; --url/COCON_URL and COCON_TOKEN take precedence, the stored token is only sent to its own server, and a file readable by others is refused. No OS keychain, no device flow in v1.
 - [0052 Embedded review UI](decisions/0052-review-ui.md) — Replace the minimal view in stages with a static SvelteKit application built with pnpm, committed alongside Go and tested against the public API.
 - [0053 OAuth2 authorization code](decisions/0053-oauth2-authorization-code.md) — Connect a project credential with an authenticated browser session, single-use state and S256 PKCE, then rotate encrypted tokens under a Postgres row lock.
+- [0054 Delegated OAuth2 and next URLs in declarative nodes](decisions/0054-declarative-oauth-pagination.md) — Built-in definitions can reference a shared delegated grant and follow bounded same-origin GET links.
 - [Architecture Decision Records](decisions/README.md) — Index of ADRs — the append-only log of why the system is the way it is.
 
 ### Guides — how to work on it

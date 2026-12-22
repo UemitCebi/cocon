@@ -33,7 +33,8 @@ Package `cocon.xebi.io/internal/nodes/declarative`.
   - `baseUrl` must be https, with no query or user info.
   - `credentialTypes` are offered in the node's `auth` slot. `credentialRequired` makes the slot required.
   - `operations` maps a name to an operation.
-- **Credential types:** each has `type`, `displayName` and `fields` (`sdk.CredentialField`), plus `auth`. The auth scheme is one of:
+- **Delegated OAuth2** ([ADR 0054](../../decisions/0054-declarative-oauth-pagination.md)) uses `"credentialTypes":[{"type":"oauth2AuthorizationCode"}]`. Set `credentialRequired` for operations that need a grant. The vault supplies the token. Each page checks the resource origin and blocks redirects and token echoes.
+- **Inline credential types:** each has `type`, `displayName` and `fields` (`sdk.CredentialField`), plus `auth`. The auth scheme is one of:
   - `bearer` (`field`);
   - `header` (`name`, `field`);
   - `query` (`name`, `field`);
@@ -49,7 +50,7 @@ Package `cocon.xebi.io/internal/nodes/declarative`.
     - `path`: starts with `/`, no query.
     - `query`, `headers`, and `body` with `bodyType` `json` (default) or `form`.
   - `response`: `items`, `errorIf`, `errorMessage`, `retryIf`.
-  - `pagination`: `next`, `param`, and `maxPages` (default 10, at most 100).
+  - `pagination`: either `next` with `param` or `nextUrl` for GET, plus `maxPages` (default 10, at most 100).
 - **Template scope:** `params` holds the operation's parameters, evaluated per item and normalized; parameters that are not set are absent. Templates also see `json` (the item), `item.index` and `execution.id`. Response fields add `response` (`{statusCode, headers, body}`).
 - **Request building:**
   - Each path segment is compiled on its own. A dynamic segment is escaped as a whole (`url.PathEscape`), so `../admin` stays one segment. An empty dynamic segment is an error.
@@ -70,7 +71,9 @@ Package `cocon.xebi.io/internal/nodes/declarative`.
     - null gives none;
     - any other value becomes `{value}`.
   - Lineage points to the input item (perItem).
-- **Pagination:** after each page, `next` is evaluated. A non-empty cursor is sent as the query parameter `param` in the next request. Paging stops at `maxPages` or fails at more than 50,000 items.
+- **Empty responses:** an empty body maps to null. To emit a receipt, use `"items":"{{ {accepted: response.statusCode == 202} }}"` in the response mapping.
+- **URL pagination:** set `"nextUrl":"{{ response.body['@odata.nextLink'] }}"`. A missing, null or empty link ends the scan. The next absolute URL replaces the path and query. Redirects, origin changes, user information, fragments, repeated URLs and further links at the page limit fail the item. The 50,000 item cap applies.
+- **Cursor pagination:** after each page, `next` is evaluated. A non-empty cursor is sent as the query parameter `param` in the next request. Paging stops at `maxPages` or fails at more than 50,000 items.
 - **Node description:** mode `perItem`. The node is idempotent only if every operation is.
 - **`slack.api@1`:**
   - Credential `slackApi` (`token`, a bot token sent as bearer), required.
