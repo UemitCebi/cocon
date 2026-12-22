@@ -68,3 +68,4 @@ The [operator test](../../../web/tests/operator.spec.ts) joins project
 setup, credential entry, policy, token issuance, approval, execution and
 audit in one browser session. Its loopback shop returns 422 for a valid
 credential so the test can distinguish an input error from an auth failure.
+It checks the HTTP status in the same error detail as the refund reason.

@@ -100,7 +100,12 @@ test("operator trial from first login through failure investigation", async ({
     await expect(
       page.getByText(/A refund reason is required/).first(),
     ).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/422/).first()).toBeVisible();
+    await expect(
+      page
+        .locator("pre")
+        .filter({ hasText: /A refund reason is required/ })
+        .first(),
+    ).toContainText("HTTP 422");
     await expect(
       page.getByRole("button", { name: "Retry from refund" }),
     ).toBeVisible();

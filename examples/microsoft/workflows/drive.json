@@ -1,0 +1,15 @@
+{
+  "schemaVersion":2,
+  "name":"Read a CSV from Drive",
+  "settings":{},
+  "nodes":[
+    {"id":"start","name":"Start","type":"core.manualTrigger@1","settings":{}},
+    {"id":"file","name":"Download CSV","type":"microsoft.drive@1","credentials":{"auth":{"name":"drive-reader"}},
+     "params":{"operation":"download","driveId":"{{ json.driveId }}","itemId":"{{ json.itemId }}"},"settings":{}},
+    {"id":"rows","name":"Read rows","type":"util.extractFromFile@1","params":{"format":"csv"},"settings":{}}
+  ],
+  "connections":[
+    {"from":"start","fromPort":"main","to":"file","toPort":"main"},
+    {"from":"file","fromPort":"main","to":"rows","toPort":"main"}
+  ]
+}
