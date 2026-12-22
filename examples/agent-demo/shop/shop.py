@@ -2,6 +2,10 @@
 
 GET  /orders?page=N  orders of the day, 4 per page, 2 pages, Link header to
                      the next page; needs "Authorization: Bearer $SHOP_TOKEN"
+GET  /orders/ID      one order
+POST /refunds        refunds an order: {"order", "amount", "currency"}, and
+                     "reason" once POST /require-reason was called (the API
+                     change that breaks the workflow in crystallize.sh)
 POST /reports        stores a daily report (the workflow's side effect)
 GET  /stats          request counts, for the demo script (no auth)
 """
@@ -22,6 +26,8 @@ ORDERS = [
 PAGE = 4
 stats = {"orders_requests": 0, "reports": 0, "unauthorized": 0}
 reports = []
+refunds = []
+rules = {"reason": False}
 lock = threading.Lock()
 
 
@@ -48,7 +54,12 @@ class Shop(BaseHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path == "/stats":
             with lock:
-                return self._send(200, dict(stats, last_report=reports[-1] if reports else None))
+                return self._send(200, dict(stats, last_report=reports[-1] if reports else None, refunds=refunds))
+        if url.path.startswith("/orders/"):
+            if not self._authorized():
+                return
+            order = next((o for o in ORDERS if str(o["id"]) == url.path[len("/orders/"):]), None)
+            return self._send(200, order) if order else self._send(404, {"error": "no such order"})
         if url.path != "/orders":
             return self._send(404, {"error": "not found"})
         if not self._authorized():
@@ -63,15 +74,32 @@ class Shop(BaseHTTPRequestHandler):
         self._send(200, items, headers)
 
     def do_POST(self):
-        if urlparse(self.path).path != "/reports":
+        path = urlparse(self.path).path
+        if path == "/require-reason" and self.client_address[0] == "127.0.0.1":  # the demo script, in the container
+            rules["reason"] = True
+            return self._send(200, rules)
+        if path not in ("/reports", "/refunds"):
             return self._send(404, {"error": "not found"})
         if not self._authorized():
             return
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or b"{}")
+        if path == "/refunds":
+            return self._refund(body)
         with lock:
             stats["reports"] += 1
             reports.append(body)
         self._send(201, {"stored": True})
+
+    def _refund(self, body):
+        order = next((o for o in ORDERS if o["id"] == body.get("order")), None)
+        if not order or body.get("amount") != order["total"] or body.get("currency") != "EUR":
+            return self._send(422, {"error": "order, amount and currency must match an order"})
+        if rules["reason"] and not body.get("reason"):
+            return self._send(422, {"error": "reason is required"})
+        with lock:
+            refunds.append(body)
+            number = len(refunds)
+        self._send(201, {"refund": "R-%d" % number, "order": order["id"]})
 
     def log_message(self, *args):
         pass

@@ -6,7 +6,7 @@ summary: Vision, scope, data model, node system, access control, AI features, st
 
 # cocon — Workflow Automation Engine
 
-**Status:** Draft v0.7: slices 1 to 4 are built, slice 5a and 5b step 1 are done; launch readiness (deployment, client tooling, demo, README) comes before the rest of slice 5 (D36, [launch-readiness](reference/launch-readiness.md)); positioning revised in [ADR 0026](decisions/0026-positioning.md). Engine design: [ENGINE.md](ENGINE.md)
+**Status:** Draft v0.7: slices 1 to 4 are built, slices 5a and 5b are done; launch readiness (deployment, client tooling, demo, README) comes before 5c (D36, [launch-readiness](reference/launch-readiness.md)); positioning revised in [ADR 0026](decisions/0026-positioning.md). Engine design: [ENGINE.md](ENGINE.md)
 **Date:** 2026-12-20
 **Working name:** `cocon` (work in progress)
 **Team:** solo, pre-1.0, no target date

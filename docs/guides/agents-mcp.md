@@ -260,6 +260,9 @@ curl -X POST "$COCON_URL/v1/projects/$PROJECT/proposals" \
 The answer holds the traces' real data. Replace personal data in the
 fixtures before you store them.
 
+To watch the whole cycle on a real server, run
+[`examples/agent-demo/crystallize.sh`](../../examples/agent-demo/README.md#second-scenario-repeated-work-becomes-a-workflow).
+
 **Publishing on evidence.** The draft names its origin in
 `crystallizedFrom` (the task and the traces). With a
 [publish policy](#4-require-approval-for-some-actions), the agent passes the

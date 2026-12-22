@@ -20,7 +20,8 @@ credentials, asks a person where you want one, and records every call.
 [`examples/agent-demo`](../../examples/agent-demo/README.md): a scripted
 agent builds, tests and deploys a workflow over MCP, cannot run it until a
 person approves, and never sees the API key it uses (checked in every
-answer and the audit log).
+answer and the audit log). A second script, `crystallize.sh`, shows an
+agent's repeated steps become a workflow that a person approves on evidence.
 
 ## 2. Connect your agent
 

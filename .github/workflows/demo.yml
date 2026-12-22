@@ -1,8 +1,8 @@
 name: demo
 
-# Runs the agent demo (examples/agent-demo) end to end on every change, with
-# the image built from this commit: every claim the demo prints is checked
-# by demo.sh, so a regression fails here.
+# Runs both agent demos (examples/agent-demo) end to end on every change, with
+# the image built from this commit: every claim they print is checked by the
+# scripts, so a regression fails here.
 on:
   pull_request:
   push:
@@ -20,3 +20,7 @@ jobs:
         env:
           FORCE_COLOR: "1"
         run: examples/agent-demo/demo.sh --yes
+      - name: Crystallization demo # with the image the step above built
+        env:
+          FORCE_COLOR: "1"
+        run: examples/agent-demo/crystallize.sh --yes --image ghcr.io/uemitcebi/cocon:demo

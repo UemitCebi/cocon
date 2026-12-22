@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Milestone 6 closed. Second demo scenario `examples/agent-demo/crystallize.sh` (CI workflow `demo`; about 35 s after the image build): three refunds by steps, `propose_workflow`, approval with evidence, one call instead of three, then an API change that flags the workflow and the fallback. Milestone questions answered in [launch-readiness §5, milestone 6](../reference/launch-readiness.md#milestone-6-crystallization-steps-24): operator **yes, for a team trial**; engineer **as after milestone 5**, since neither a release nor the README shows crystallization yet.
 - 2026-12-22: Milestone 6, step 3 (ADR 0045 step 4): regression flags. A failed run of a crystallized workflow flags it (`settings.regressedAfter`), writes a `workflow.regressed` audit event and starts the project's notification workflow (`notifyWorkflowId`); `run_<key>` tells agents to fall back to `call_node`; another version or a person clears it.
 - 2026-12-22: Milestone 6, step 2 (ADR 0045 step 3): promotion on evidence. Drafts declare `crystallizedFrom`; `request_publish` takes fixtures, cocon runs them itself, and the approval shows traces, outcomes and results (`/ui/` and `summary.evidence`); publishing links the task, and `call_node` then points the agent to `run_<key>`.
 - 2026-12-22: Milestone 6, step 1 (ADR 0045 step 2): `propose_workflow` and `POST /v1/projects/{id}/proposals` turn at least 3 alike traces of a task into a linear draft with one fixture per trace and a report; values are matched inside URLs and texts too, and every generated expression is checked against the recorded traces. The twelve decisions the ADR left open were taken with the maintainer.
@@ -54,10 +55,10 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Milestone 6: the demo scenario (`examples/agent-demo/crystallize.sh`).
+- Nothing. Next: milestone 7 (review UI, then the OAuth2 authorization code).
 
 ## Blocked on the maintainer
-- Nothing.
+- A release after v0.2.0 (tag): crystallization steps 2 to 4 are only on `main`. The README can show them once it is out.
 
 ## Next
 - Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.
