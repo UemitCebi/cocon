@@ -62,7 +62,7 @@ Package `cocon.xebi.io/internal/nodes/declarative`.
   - `ValidateParams` runs when the workflow is saved. For a literal operation, it checks that the operation exists, that its required parameters are set (not empty), and that no other operation's parameters are given.
   - Required parameters are checked again at run time.
 - **Response:**
-  - HTTP status ≥ 400 fails: 408, 429 and 5xx are retryable, other codes permanent. The message includes up to 512 bytes of the body.
+  - HTTP status ≥ 400 fails: 408, 429 and 5xx are retryable, other codes permanent. The message includes up to 512 bytes of the body unless the definition sets `omitErrorBody` to true for status-only errors.
   - JSON bodies are decoded with exact numbers. Other UTF-8 bodies become text; binary bodies are refused. The limit is 16 MiB.
   - Then `errorIf`: if true, the node fails with `<displayName>: <errorMessage>`, which is retryable if `retryIf` is true.
   - Items come from `items`, or else the body:
@@ -130,3 +130,16 @@ per resource origin in `auth`. See the [examples](../../../examples/google/READM
   above 100 pages. `getMessage` takes `messageId` and returns metadata
   with selected headers. `includeBody` requests the full MIME payload.
   Both operations are idempotent.
+
+## Service tokens
+
+[Service examples](../../../examples/services/README.md) use the required
+`auth` slot with a provider-specific token credential. HTTP errors omit
+provider bodies.
+
+- `stripe.api@1` uses `stripeApi`. `listPaymentIntents` takes optional
+  `createdSince` (Unix seconds, inclusive) and `customerId`. It pages
+  using the last ID while `has_more` is true and fails beyond 100 pages.
+  `getPaymentIntent` takes `paymentIntentId`. Both reads return only
+  id, amount, currency, status and created. Client secrets and metadata
+  are excluded.

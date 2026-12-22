@@ -32,6 +32,7 @@ the [launch progress log](../launch/progress.md).
 | Webhook and schedule triggers, durable waits and approvals, resume API | ✅ |
 | Error workflows, sub-workflows, retention, binary data with a blob store | ✅ |
 | OneDrive and SharePoint document libraries (list, metadata, download, upload) | ✅ |
+| Service connectors (Stripe PaymentIntent reads) | ✅ |
 | Utility nodes (date & time, CSV/JSON/XML files, crypto, compression) and declarative nodes (Slack, Microsoft Teams channel messages, Outlook mail, Excel tables, Google Sheets, Drive metadata and Gmail reads) | ✅ |
 | Workflows as code: `cocon validate`, `plan`, `deploy`, `pull` for a repository of workflow files ([guide](../guides/workflows-as-code.md)) | ✅ |
 | Test fixtures: pinned nodes, assertions, safe by default, `cocon test` ([guide](../guides/workflows-as-code.md#testing)) | ✅ |

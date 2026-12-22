@@ -7,6 +7,7 @@ related_code:
   - .github/workflows/github-action.yml
   - examples/microsoft
   - examples/google
+  - examples/services
   - test/install
   - .github/workflows/install.yml
   - test/helm
@@ -25,7 +26,7 @@ on the disposable server from `test/action/start-server.sh` with
 `COCON_BLOB_DIR` set before startup and its three output variables
 exported. It creates disconnected credentials for name resolution,
 validates the [Microsoft examples](../../examples/microsoft/README.md)
-and [Google examples](../../examples/google/README.md) and runs their pinned fixtures. No provider secrets are used.
+and the [Google](../../examples/google/README.md) and [service](../../examples/services/README.md) examples, then runs their pinned fixtures. No provider secrets are used.
 
 ## Running the tests
 

@@ -1,0 +1,5 @@
+{
+  "input":{"since":100},
+  "pin":{"payments":{"main":[{"id":"a","amount":123,"currency":"usd","status":"succeeded"},{"id":"b","status":"processing"}]}},
+  "expect":{"nodes":{"paid":{"main":{"items":[{"id":"a","amount":123,"currency":"usd","status":"succeeded"}]}}}}
+}

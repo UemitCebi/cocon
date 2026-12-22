@@ -1,0 +1,15 @@
+{
+  "schemaVersion":2,
+  "name":"Find completed payment intents",
+  "settings":{},
+  "nodes":[
+    {"id":"start","name":"Start","type":"core.manualTrigger@1","settings":{}},
+    {"id":"payments","name":"Recent payments","type":"stripe.api@1","credentials":{"auth":{"name":"stripe-reader"}},
+     "params":{"operation":"listPaymentIntents","createdSince":"{{ json.since }}"},"settings":{}},
+    {"id":"paid","name":"Succeeded","type":"core.filter@1","params":{"condition":"{{ json.status == 'succeeded' }}"},"settings":{}}
+  ],
+  "connections":[
+    {"from":"start","fromPort":"main","to":"payments","toPort":"main"},
+    {"from":"payments","fromPort":"main","to":"paid","toPort":"main"}
+  ]
+}

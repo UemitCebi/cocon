@@ -409,7 +409,10 @@ func (n *Node) do(req *http.Request, auth requestAuth, urlPaging bool) (response
 		}
 	}
 	if resp.StatusCode >= 400 {
-		err := fmt.Errorf("%s: HTTP %s: %s", n.def.DisplayName, resp.Status, snippet(raw))
+		err := fmt.Errorf("%s: HTTP %d", n.def.DisplayName, resp.StatusCode)
+		if !n.def.OmitErrorBody {
+			err = fmt.Errorf("%s: HTTP %s: %s", n.def.DisplayName, resp.Status, snippet(raw))
+		}
 		if resp.StatusCode == 408 || resp.StatusCode == 429 || resp.StatusCode >= 500 {
 			return response{}, sdk.Retryable(err)
 		}
