@@ -71,7 +71,7 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-None.
+- 2026-12-22: Milestone 8.1, [declarative OAuth2 and next URLs](../decisions/0054-declarative-oauth-pagination.md). Local provider tests cover delegated calls, page limits and empty acknowledgements. Microsoft Entra presets follow in 8.2.
 
 ## Blocked on the maintainer
 - Nothing.

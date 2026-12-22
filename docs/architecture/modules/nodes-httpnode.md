@@ -45,3 +45,9 @@ Package `cocon.xebi.io/internal/nodes/httpnode`.
 must match the configured resource origin. Redirects and responses that
 echo a raw token are refused. No automatic replay is attempted. See the
 [connection guide](../../guides/oauth2.md).
+
+## Shared delegated requests
+
+The HTTP and declarative nodes share `internal/credential/resource.go`
+for resource origin checks, redirect prevention and detection of reflected
+access tokens before response mapping ([ADR 0054](../../decisions/0054-declarative-oauth-pagination.md)).

@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 
+	"cocon.xebi.io/internal/credential"
 	"cocon.xebi.io/internal/expression"
 	"cocon.xebi.io/pkg/sdk"
 )
@@ -97,8 +98,9 @@ type Response struct {
 	RetryIf      string `json:"retryIf,omitempty"`
 }
 
-// Pagination follows a cursor sent as a query parameter.
+// Pagination follows a query cursor or a complete same-origin GET URL.
 type Pagination struct {
+	NextURL  string `json:"nextUrl,omitempty"`
 	Next     string `json:"next"`
 	Param    string `json:"param"`
 	MaxPages int    `json:"maxPages,omitempty"`
@@ -177,6 +179,12 @@ func (d *Definition) check() error {
 }
 
 func (ct CredentialType) check() error {
+	if ct.Type == credential.OAuthCode {
+		if ct.DisplayName != "" || ct.Fields != nil || ct.Auth != (Auth{}) {
+			return errors.New("delegated OAuth2 must reference the built-in type only")
+		}
+		return nil
+	}
 	if ct.Type == "" || len(ct.Fields) == 0 {
 		return errors.New("type and fields are required")
 	}
@@ -274,7 +282,12 @@ func (op *Operation) compile() error {
 		return errors.New("errorMessage and retryIf need errorIf")
 	}
 	if p := op.Pagination; p != nil {
-		if p.Next == "" || p.Param == "" {
+		if p.NextURL != "" {
+			if p.Next != "" || p.Param != "" || rq.Method != "GET" {
+				return errors.New("nextUrl requires GET without cursor pagination")
+			}
+			compileStr(&c.next, p.NextURL, "pagination.nextUrl")
+		} else if p.Next == "" || p.Param == "" {
 			return errors.New("pagination needs next and param")
 		}
 		if p.MaxPages < 0 || p.MaxPages > maxPagesLimit {
@@ -302,9 +315,11 @@ func (d *Definition) paramSchema() json.RawMessage {
 // SDKCredentialTypes returns the definition's credential types for the
 // registry.
 func (d *Definition) SDKCredentialTypes() []sdk.CredentialType {
-	out := make([]sdk.CredentialType, len(d.CredentialTypes))
-	for i, ct := range d.CredentialTypes {
-		out[i] = sdk.CredentialType{Type: ct.Type, DisplayName: ct.DisplayName, Fields: ct.Fields}
+	var out []sdk.CredentialType
+	for _, ct := range d.CredentialTypes {
+		if ct.Type != credential.OAuthCode {
+			out = append(out, sdk.CredentialType{Type: ct.Type, DisplayName: ct.DisplayName, Fields: ct.Fields})
+		}
 	}
 	return out
 }

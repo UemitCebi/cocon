@@ -18,6 +18,7 @@ Copy [`_template.md`](_template.md) to `NNNN-short-title.md` (next number).
 
 Newest first.
 
+- [0054 Delegated OAuth2 and next URLs in declarative nodes](0054-declarative-oauth-pagination.md) — accepted
 - [0053 OAuth2 authorization code](0053-oauth2-authorization-code.md) — accepted
 
 - [0052 Embedded review UI](0052-review-ui.md) — accepted

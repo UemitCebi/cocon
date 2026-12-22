@@ -48,3 +48,9 @@ the lock, then checks expiry after locking. Refresh starts 30 seconds before
 expiry or halfway through short lifetimes. Only the access token and
 resource origin reach the HTTP node. The worker receives secret strings
 separately for redaction.
+
+## Shared delegated requests
+
+The HTTP and declarative nodes share `internal/credential/resource.go`
+for resource origin checks, redirect prevention and detection of reflected
+access tokens before response mapping ([ADR 0054](../../decisions/0054-declarative-oauth-pagination.md)).

@@ -391,11 +391,7 @@ func (a *authorizer) rejected() bool {
 func applyAuth(req *http.Request, c sdk.Credential) error {
 	switch c.Type {
 	case credential.OAuthCode:
-		origin := req.URL.Scheme + "://" + req.URL.Host
-		if req.URL.User != nil || !strings.EqualFold(origin, strings.TrimSuffix(c.String("resourceOrigin"), "/")) || req.Host != req.URL.Host {
-			return sdk.Permanent(errors.New("OAuth2 resource origin mismatch"))
-		}
-		req.Header.Set("Authorization", "Bearer "+c.String("accessToken"))
+		return credential.ApplyGrant(req, c)
 	case "httpBasic":
 		req.SetBasicAuth(c.String("user"), c.String("password"))
 	case "httpBearer":
@@ -416,9 +412,7 @@ func (r *Request) do(req *http.Request, p params, a *authorizer) (result, error)
 	client := r.client
 	delegated := a != nil && a.cred.Type == credential.OAuthCode
 	if delegated {
-		guarded := *client
-		guarded.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-		client = &guarded
+		client = credential.WithoutRedirects(client)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -441,9 +435,8 @@ func (r *Request) do(req *http.Request, p params, a *authorizer) (result, error)
 		return result{}, sdk.Permanent(fmt.Errorf("response larger than %d MiB", MaxResponseBytes>>20))
 	}
 	if delegated {
-		token := a.cred.String("accessToken")
-		if bytes.Contains(raw, []byte(token)) || strings.Contains(fmt.Sprint(resp.Header), token) || strings.Contains(resp.Status, token) {
-			return result{}, sdk.Permanent(errors.New("OAuth2 resource returned a protected token"))
+		if err := credential.CheckGrantResponse(resp, raw, a.cred.String("accessToken")); err != nil {
+			return result{}, err
 		}
 	}
 	renewed := resp.StatusCode == http.StatusUnauthorized && a.rejected()

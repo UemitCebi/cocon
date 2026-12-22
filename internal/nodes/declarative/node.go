@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"cocon.xebi.io/internal/credential"
 	"cocon.xebi.io/internal/expression"
 	"cocon.xebi.io/internal/netguard"
 	"cocon.xebi.io/pkg/sdk"
@@ -92,7 +93,7 @@ func (n *Node) ValidateParams(params map[string]any) error {
 }
 
 func (n *Node) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error {
-	var auth func(*http.Request)
+	var auth requestAuth
 	if len(n.def.CredentialTypes) > 0 {
 		c, err := in.Credential("auth")
 		switch {
@@ -136,13 +137,21 @@ func (n *Node) Execute(ctx context.Context, in sdk.Input, out sdk.Output) error 
 	})
 }
 
-func (n *Node) authFor(c sdk.Credential) (func(*http.Request), error) {
+type requestAuth struct {
+	apply func(*http.Request)
+	grant *sdk.Credential
+}
+
+func (n *Node) authFor(c sdk.Credential) (requestAuth, error) {
 	i := slices.IndexFunc(n.def.CredentialTypes, func(ct CredentialType) bool { return ct.Type == c.Type })
 	if i < 0 {
-		return nil, sdk.Permanent(fmt.Errorf("credential type %s is not supported by %s", c.Type, n.def.DisplayName))
+		return requestAuth{}, sdk.Permanent(fmt.Errorf("credential type %s is not supported by %s", c.Type, n.def.DisplayName))
+	}
+	if c.Type == credential.OAuthCode {
+		return requestAuth{grant: &c}, nil
 	}
 	a := n.def.CredentialTypes[i].Auth
-	return func(req *http.Request) {
+	return requestAuth{apply: func(req *http.Request) {
 		switch a.Scheme {
 		case "bearer":
 			req.Header.Set("Authorization", "Bearer "+c.String(a.Field))
@@ -155,11 +164,11 @@ func (n *Node) authFor(c sdk.Credential) (func(*http.Request), error) {
 		case "basic":
 			req.SetBasicAuth(c.String(a.UserField), c.String(a.PasswordField))
 		}
-	}, nil
+	}}, nil
 }
 
 // run sends the operation's request, following pagination.
-func (n *Node) run(ctx context.Context, op *Operation, env expression.Env, auth func(*http.Request)) ([]sdk.Item, error) {
+func (n *Node) run(ctx context.Context, op *Operation, env expression.Env, auth requestAuth) ([]sdk.Item, error) {
 	var items []sdk.Item
 	maxPages := 1
 	if op.Pagination != nil {
@@ -168,16 +177,22 @@ func (n *Node) run(ctx context.Context, op *Operation, env expression.Env, auth 
 			maxPages = defaultMaxPages
 		}
 	}
+	urlPaging := op.Pagination != nil && op.Pagination.NextURL != ""
+	seen := map[string]bool{}
 	cursor := ""
 	for page := 0; page < maxPages; page++ {
 		req, cancel, err := n.build(ctx, op, env, cursor)
 		if err != nil {
 			return nil, err
 		}
-		if auth != nil {
-			auth(req)
+		if urlPaging {
+			if seen[req.URL.String()] {
+				cancel()
+				return nil, sdk.Permanent(errors.New("repeated pagination URL"))
+			}
+			seen[req.URL.String()] = true
 		}
-		resp, err := n.do(req)
+		resp, err := n.do(req, auth, urlPaging)
 		cancel()
 		if err != nil {
 			return nil, err
@@ -201,8 +216,16 @@ func (n *Node) run(ctx context.Context, op *Operation, env expression.Env, auth 
 		if err != nil {
 			return nil, sdk.Permanent(err)
 		}
+		if urlPaging && next != nil {
+			if _, ok := next.(string); !ok {
+				return nil, sdk.Permanent(errors.New("nextUrl must be a string"))
+			}
+		}
 		if cursor = expression.Stringify(next); cursor == "" {
 			break
+		}
+		if urlPaging && page+1 == maxPages {
+			return nil, sdk.Permanent(errors.New("pagination exceeded maxPages"))
 		}
 	}
 	return items, nil
@@ -232,10 +255,18 @@ func (n *Node) build(ctx context.Context, op *Operation, env expression.Env, cur
 	if err != nil {
 		return nil, nil, err
 	}
-	if cursor != "" {
-		q.Set(op.Pagination.Param, cursor)
+	if cursor != "" && op.Pagination.NextURL != "" {
+		next, err := url.Parse(cursor)
+		if err != nil || next.User != nil || next.Opaque != "" || strings.Contains(cursor, "#") || next.Scheme != u.Scheme || !strings.EqualFold(next.Host, u.Host) {
+			return nil, nil, sdk.Permanent(errors.New("invalid or cross-origin pagination URL"))
+		}
+		u = next
+	} else {
+		if cursor != "" {
+			q.Set(op.Pagination.Param, cursor)
+		}
+		u.RawQuery = q.Encode()
 	}
-	u.RawQuery = q.Encode()
 	var body io.Reader
 	contentType := ""
 	if op.c.body != nil {
@@ -341,8 +372,19 @@ type response struct {
 	body any            // exact numbers
 }
 
-func (n *Node) do(req *http.Request) (response, error) {
-	resp, err := n.client.Do(req)
+func (n *Node) do(req *http.Request, auth requestAuth, urlPaging bool) (response, error) {
+	if auth.grant != nil {
+		if err := credential.ApplyGrant(req, *auth.grant); err != nil {
+			return response{}, err
+		}
+	} else if auth.apply != nil {
+		auth.apply(req)
+	}
+	client := n.client
+	if auth.grant != nil || urlPaging {
+		client = credential.WithoutRedirects(client)
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		if netguard.IsBlocked(err) {
 			return response{}, sdk.Permanent(err)
@@ -350,12 +392,20 @@ func (n *Node) do(req *http.Request) (response, error) {
 		return response{}, sdk.Retryable(errors.New(redactURL(err.Error(), req.URL)))
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if (auth.grant != nil || urlPaging) && resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return response{}, sdk.Permanent(errors.New("resource redirect blocked"))
+	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
 	if err != nil {
 		return response{}, sdk.Retryable(fmt.Errorf("read response: %w", err))
 	}
 	if len(raw) > maxResponseBytes {
 		return response{}, sdk.Permanent(fmt.Errorf("response larger than %d MiB", maxResponseBytes>>20))
+	}
+	if auth.grant != nil {
+		if err := credential.CheckGrantResponse(resp, raw, auth.grant.String("accessToken")); err != nil {
+			return response{}, err
+		}
 	}
 	if resp.StatusCode >= 400 {
 		err := fmt.Errorf("%s: HTTP %s: %s", n.def.DisplayName, resp.Status, snippet(raw))
