@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "type": "google.gmail",
+  "version": 1,
+  "displayName": "Gmail",
+  "description": "Search the connected user's mailbox and read messages with delegated gmail.readonly access.",
+  "category": "action",
+  "baseUrl": "https://gmail.googleapis.com/gmail/v1",
+  "credentialRequired": true,
+  "credentialTypes": [{"type":"oauth2AuthorizationCode"}],
+  "operations": {
+    "listMessages": {
+      "displayName":"List messages",
+      "description":"Return message and thread IDs for up to 100 pages. Narrow broad searches with a Gmail query.",
+      "idempotent":true,
+      "params":{
+        "query":{"type":"string","description":"Gmail search, e.g. in:inbox newer_than:1d"},
+        "labelIds":{"type":"array","items":{"type":"string"},"description":"Match every listed label ID"}
+      },
+      "request":{
+        "method":"GET",
+        "path":"/users/me/messages",
+        "query":{"q":"{{ params.query }}","labelIds":"{{ params.labelIds }}","maxResults":100,"fields":"messages(id,threadId),nextPageToken"}
+      },
+      "response":{"items":"{{ response.body.messages ?? [] }}"},
+      "pagination":{"next":"{{ response.body.nextPageToken }}","param":"pageToken","maxPages":100,"failOnLimit":true}
+    },
+    "getMessage": {
+      "displayName":"Get message",
+      "description":"Read ID, labels, timestamp and selected headers. Full MIME payload is opt-in and may contain sensitive content.",
+      "idempotent":true,
+      "params":{
+        "messageId":{"type":"string"},
+        "includeBody":{"type":"boolean","default":false}
+      },
+      "required":["messageId"],
+      "request":{
+        "method":"GET",
+        "path":"/users/me/messages/{{ params.messageId }}",
+        "query":{
+          "format":"{{ params.includeBody == true ? 'full' : 'metadata' }}",
+          "metadataHeaders":"{{ params.includeBody == true ? nil : ['From','Subject','Date'] }}",
+          "fields":"{{ params.includeBody == true ? 'id,threadId,labelIds,internalDate,payload' : 'id,threadId,labelIds,internalDate,payload(headers)' }}"
+        }
+      }
+    }
+  }
+}

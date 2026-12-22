@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Milestone 8.11, [Google Drive](../../examples/google/README.md) metadata and bounded file listing. Merged in #144.
 - 2026-12-22: Milestone 8.10, [Google Sheets](../../examples/google/README.md) range reads and literal appends. Merged in #143.
 - 2026-12-22: Milestone 8.9, [Google OAuth](../decisions/0056-google-oauth.md) for Sheets, Drive and Gmail. Merged in #142.
 - 2026-12-22: Milestone 8.8, [community connector template](../guides/contribute-connector.md) tested against a local provider. Merged in #141.
@@ -81,12 +82,12 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- 2026-12-22: Milestone 8.11, [Google Drive](../../examples/google/README.md) metadata and bounded file listing.
+- 2026-12-22: Milestone 8.12, [Gmail](../../examples/google/README.md) message search, metadata and optional MIME payload.
 
 ## Blocked on the maintainer
 - Live Microsoft trial requires a dedicated test tenant, human consent, test destinations and an approver. No credentials in chat.
 
 ## Next
-- Milestone 8.12. Gmail list and get.
+- Milestone 8.13. Stripe, then Notion, Linear and GitHub.
 - Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.
 - Maintainer decision later: Material for MkDocs reaches end of life on 2027-05-05; move the docs site to Zensical (reads the same `mkdocs.yml`; the hooks need a check) before then.

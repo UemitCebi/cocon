@@ -151,3 +151,62 @@ func TestGoogleDrive(t *testing.T) {
 		}
 	}
 }
+
+func TestGmail(t *testing.T) {
+	srv, _ := fakeAPI(t, func(r *http.Request) (int, any) {
+		if r.Method != "GET" || r.Header.Get("Authorization") != "Bearer google-grant" {
+			t.Error("wrong request")
+		}
+		q := r.URL.Query()
+		switch r.URL.Path {
+		case "/gmail/v1/users/me/messages":
+			if q.Get("q") == "empty" {
+				return 200, map[string]any{}
+			}
+			if q.Get("q") != "newer_than:1d" || len(q["labelIds"]) != 2 {
+				t.Error(q)
+			}
+			if q.Get("pageToken") == "" {
+				return 200, map[string]any{"messages": []any{map[string]any{"id": "a"}}, "nextPageToken": "a+b"}
+			}
+			if q.Get("pageToken") != "a+b" {
+				t.Error(q)
+			}
+			return 200, map[string]any{"messages": []any{map[string]any{"id": "b"}}}
+		case "/gmail/v1/users/me/messages/a":
+			if q.Get("format") != "metadata" || len(q["metadataHeaders"]) != 3 || q.Get("fields") != "id,threadId,labelIds,internalDate,payload(headers)" {
+				t.Error(q)
+			}
+			return 200, map[string]any{"id": "a"}
+		case "/gmail/v1/users/me/messages/b":
+			if q.Get("format") != "full" || q.Has("metadataHeaders") {
+				t.Error(q)
+			}
+			return 200, map[string]any{"id": "b"}
+		}
+		return 404, nil
+	})
+	run := func(p map[string]any) ([]sdk.Item, error) {
+		return googleRun(t, srv, "gmail", "https://gmail.googleapis.com", "/gmail/v1", p)
+	}
+	items, err := run(map[string]any{"operation": "listMessages", "query": "newer_than:1d", "labelIds": []any{"INBOX", "UNREAD"}})
+	if err != nil || len(items) != 2 || items[1].JSON["id"] != "b" {
+		t.Fatal(items, err)
+	}
+	if got, err := run(map[string]any{"operation": "listMessages", "query": "empty"}); err != nil || len(got) != 0 {
+		t.Fatal(got, err)
+	}
+	for _, id := range []string{"a", "b"} {
+		p := map[string]any{"operation": "getMessage", "messageId": id}
+		if id == "b" {
+			p["includeBody"] = true
+		}
+		got, err := run(p)
+		if err != nil || len(got) != 1 || got[0].JSON["id"] != id {
+			t.Fatal(got, err)
+		}
+	}
+	if _, err := run(map[string]any{"operation": "getMessage", "messageId": "missing"}); err == nil || sdk.IsRetryable(err) {
+		t.Fatal(err)
+	}
+}

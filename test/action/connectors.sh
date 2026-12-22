@@ -29,5 +29,6 @@ google_grant() {
 }
 google_grant sheets-reader https://sheets.googleapis.com spreadsheets.readonly
 google_grant google-drive-reader https://www.googleapis.com drive.metadata.readonly
+google_grant gmail-reader https://gmail.googleapis.com gmail.readonly
 "$COCON_BIN" validate examples/google
 "$COCON_BIN" test examples/google
