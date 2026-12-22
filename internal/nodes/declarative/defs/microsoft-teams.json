@@ -1,0 +1,32 @@
+{
+  "format": 1,
+  "type": "microsoft.teams",
+  "version": 1,
+  "displayName": "Microsoft Teams",
+  "description": "Post plain text to a Teams channel as the connected user. Requires delegated ChannelMessage.Send.",
+  "category": "action",
+  "baseUrl": "https://graph.microsoft.com/v1.0",
+  "credentialRequired": true,
+  "credentialTypes": [{"type": "oauth2AuthorizationCode"}],
+  "operations": {
+    "postMessage": {
+      "displayName": "Post channel message",
+      "description": "Returns the created message ID and web link. Retrying can post twice.",
+      "idempotent": false,
+      "params": {
+        "teamId": {"type": "string", "description": "Team ID"},
+        "channelId": {"type": "string", "description": "Channel ID, decoded"},
+        "text": {"type": "string", "description": "Plain text message"}
+      },
+      "required": ["teamId", "channelId", "text"],
+      "request": {
+        "method": "POST",
+        "path": "/teams/{{ params.teamId }}/channels/{{ params.channelId }}/messages",
+        "body": {"body": {"contentType": "text", "content": "{{ params.text }}"}}
+      },
+      "response": {
+        "items": "{{ {id: response.body.id, webUrl: response.body.webUrl} }}"
+      }
+    }
+  }
+}

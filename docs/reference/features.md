@@ -31,7 +31,7 @@ the [launch progress log](../launch/progress.md).
 | Inferred output schemas per node and port (`GET /v1/workflows/{id}/schemas`) | ✅ |
 | Webhook and schedule triggers, durable waits and approvals, resume API | ✅ |
 | Error workflows, sub-workflows, retention, binary data with a blob store | ✅ |
-| Utility nodes (date & time, CSV/JSON/XML files, crypto, compression) and declarative nodes (Slack) | ✅ |
+| Utility nodes (date & time, CSV/JSON/XML files, crypto, compression) and declarative nodes (Slack, Microsoft Teams channel messages) | ✅ |
 | Workflows as code: `cocon validate`, `plan`, `deploy`, `pull` for a repository of workflow files ([guide](../guides/workflows-as-code.md)) | ✅ |
 | Test fixtures: pinned nodes, assertions, safe by default, `cocon test` ([guide](../guides/workflows-as-code.md#testing)) | ✅ |
 | Agent tokens (invoke, diagnose, author) and an MCP server for agents ([guide](../guides/agents-mcp.md)) | ✅ |
