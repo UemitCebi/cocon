@@ -190,7 +190,7 @@ Agents build real incremental syncs that people can review and approve in a brow
 Slice 4 is done. Slice 5 starts with the gaps the 4d session found, then builds the differentiator before the UI ([ADR 0026](decisions/0026-positioning.md): agents come first, people review).
 - **5a Binary data in tests and transforms:** one change per PR, in this order: fixtures pin and assert binary data; Split Out keeps binary data; the Code node reads binary data. Afterwards an agent can cover attachment parsing (like the invoice-mail workflow) with fixtures.
 - **5b Crystallization** (§10.3, [ADR 0045](decisions/0045-crystallization.md)): step 0 `nodes["<id>"]` in expressions; step 1 agents act through cocon (`act` capability, `call_node`, traces by task); step 2 `propose_workflow` (linear drafts with fixtures from traces); step 3 promotion through the publish approval with traces as evidence; step 4 regression flags and fallback to `call_node`.
-- **5c Review UI and OAuth2 authorization code:** the SvelteKit UI (D15) replaces the 4b view; then the authorization-code flow and Microsoft 365, which need it.
+- **5c Review UI and OAuth2 authorization code:** the SvelteKit UI (D15, [ADR 0052](decisions/0052-review-ui.md)) replaces the 4b view in stages. Login, project switching and themes are available at `/ui/next/`. Authorization code follows the UI. Microsoft 365 connectors follow in milestone 8.
 - The OpenAPI-to-node generator is dropped from slice 5: in both agent sessions agents wrote HTTP Request nodes without trouble. It comes back only if a session shows that they need it.
 
 #### Definition of Done (5a)
@@ -527,7 +527,7 @@ One binary, roles via flag: `cocon serve --role=api|worker|scheduler|all`. Slice
 | Sandbox | Code node: `modernc.org/quickjs` (ADR 0015); plugins: `wazero` (ADR 0010) |
 | CLI | `cobra` |
 | Observability | OpenTelemetry (traces per execution/node), Prometheus metrics |
-| Frontend [LATER] | SvelteKit + Svelte 5 (runes), Svelte Flow, TypeScript, typed API client generated from OpenAPI, Tailwind |
+| Frontend | SvelteKit + Svelte 5 (runes), Svelte Flow, TypeScript, typed API client generated from OpenAPI, Tailwind |
 | Dev env | Docker Compose (cocon, Postgres, MinIO later), `Taskfile`/`make`, testcontainers-go for integration tests |
 | Deploy [LATER] | Container image, Helm chart for Kubernetes |
 
@@ -543,7 +543,7 @@ internal/auth/      users, tokens, RBAC
 internal/crypto/    envelope encryption
 pkg/sdk/            public node SDK
 api/openapi.yaml    API contract
-web/                SvelteKit app [LATER]
+web/                SvelteKit app (pnpm)
 deploy/             docker-compose, helm [LATER]
 docs/               specs, ADRs
 ```

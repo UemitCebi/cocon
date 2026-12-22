@@ -4,6 +4,7 @@ status: current
 summary: The minimal review view (ADR 0033) — a static app embedded in the binary and served at /ui/ (index.html, app.css, plain JavaScript modules, no build step) that logs in through the API and shows approvals with diffs and decisions, workflows with state and executions with node outputs, and the audit log; strict CSP, DOM built from text only.
 related_code:
   - internal/ui
+  - web
 ---
 
 # ui
@@ -15,6 +16,20 @@ did, in a browser ([ADR 0033](../../decisions/0033-review-view.md)). It has no
 server logic: the app calls the public `/v1` API with the person's session
 token, so permissions, auditing and approval rules are the API's. The
 SvelteKit UI of slice 5 replaces or absorbs it.
+
+## Review preview
+
+[ADR 0052](../../decisions/0052-review-ui.md) introduces `/ui/next/`.
+The user signs in once in either view. The preview loads identity, tenant
+and projects from /v1 and links to classic pages for the selected project.
+The server checks permissions on every request. On 401 the client discards
+the matching session and reloads. Only tenant and appearance persist across tabs.
+
+`web/src/routes/+page.svelte` owns the shell. `web/src/lib/api.ts` wraps
+the generated schema. `web/embed.mjs` externalizes the static bootstrap,
+and the Vite transform moves Kit’s live-region style to an external class.
+Go embeds `all:dist` so underscore-prefixed assets ship in every build.
+See the [build and test guide](../../guides/development.md#review-ui).
 
 ## Key files
 
@@ -40,5 +55,5 @@ Package `cocon.xebi.io/internal/ui`.
 
 ## Gotchas
 
-- Pages are checked by hand against a running server (headless Chrome over the DevTools protocol worked well); there is no browser test in CI.
+- Pages are checked by hand against a running server (headless Chrome over the DevTools protocol worked well); CI exercises the preview in three browsers.
 - Diffs compare key-sorted JSON: publish diffs use stored (resolved) definitions, deploy diffs the export (portable) form, so both sides of each diff use the same form.

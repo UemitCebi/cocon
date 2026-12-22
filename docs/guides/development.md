@@ -62,3 +62,28 @@ Before opening a PR: `maat sync && maat check` must pass, and docs are updated i
 - **Module path:** `cocon.xebi.io` (vanity import path, served from [`deploy/vanity/`](../../deploy/vanity/README.md)); the repository lives at `github.com/UemitCebi/cocon`. Moving the repository only changes the URLs in `deploy/vanity/index.html`; import paths stay. Never import the GitHub path.
 - Layout: `cmd/` entry points, `internal/` private packages, `pkg/` (later) public SDK only. See the [module index](../architecture/overview.md#module-index).
 - `gofmt`/`goimports` formatting and `golangci-lint` (`.golangci.yml`) must pass.
+
+## Review UI
+
+Go builds, images and `go install` use the committed assets. To change
+the preview use Node from `web/.node-version` and pnpm from
+`web/package.json`. From the repository root run
+
+```sh
+cd web
+pnpm install --frozen-lockfile
+pnpm generate
+pnpm check && pnpm lint && pnpm test && pnpm build
+pnpm exec playwright install chromium firefox webkit
+cd ..
+work=$(mktemp -d)
+test/action/start-server.sh "$work" >/dev/null
+pnpm --dir web e2e
+test/action/start-server.sh "$work" stop
+```
+
+The test helper owns the disposable Docker container `cocon-action-test-pg`
+and ports 15433 and 18090. Do not run the Action test concurrently.
+Commit the schema and `internal/ui/dist` with source changes. Rebuild the
+Go binary before inspecting `/ui/next/` in both themes. Browser tests save
+screenshots in `web/test-results/`.

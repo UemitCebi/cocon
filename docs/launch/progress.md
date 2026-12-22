@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Milestone 7 step 1 ([ADR 0052](../decisions/0052-review-ui.md)). Embedded SvelteKit preview, typed API, shared login, project switch and themes. CI checks the pnpm build and browser flows.
 - 2026-12-22: Second README GIF `docs/assets/crystallize-demo.gif` (`examples/agent-demo/crystallize.tape`, `task demo:gif`, recorded on the v0.3.0 image). Release notes start with handwritten highlights (`.github/release-notes/<tag>.md`, required for stable tags) and list only `feat` and `fix` commits that reach users.
 - 2026-12-22: Release v0.3.0 verified (tagged by the maintainer): `release` and `image` workflows green, signature checked in the release job, cask at 0.3.0, amd64 and arm64 image, `install.sh` installs v0.3.0 on macOS and Debian 12, `go list -m cocon.xebi.io@v0.3.0` resolves, `demo.sh` and `crystallize.sh --yes --image ghcr.io/uemitcebi/cocon:0.3.0` pass. The README names crystallization as the fourth differentiator.
 - 2026-12-22: Release v0.3.0 prepared: `scripts/set-version.sh 0.3.0` pins compose, Helm and systemd defaults; the GitHub Action, `install.sh` and demo examples point at v0.3.0. It brings crystallization steps 2 to 4 (ADR 0045), migrations 00029 and 00030.
@@ -58,7 +59,7 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Nothing. Next: milestone 7 (review UI, then the OAuth2 authorization code).
+- Milestone 7. Next up are approvals, evidence and diffs.
 
 ## Blocked on the maintainer
 - Nothing.

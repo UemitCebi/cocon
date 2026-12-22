@@ -9,3 +9,4 @@ docs
 .maat
 *.md
 !go.mod
+web
