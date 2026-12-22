@@ -32,3 +32,13 @@ google_grant google-drive-reader https://www.googleapis.com drive.metadata.reado
 google_grant gmail-reader https://gmail.googleapis.com gmail.readonly
 "$COCON_BIN" validate examples/google
 "$COCON_BIN" test examples/google
+
+service_token() {
+  local data
+  data=$(jq -nc --arg name "$1" --arg type "$2" '{name:$name,type:$type,data:{token:"fixture-only"}}')
+  curl -fsS -o /dev/null -H "$auth" -H 'Content-Type: application/json' \
+    "$COCON_URL/v1/projects/$pid/credentials" -d "$data"
+}
+service_token stripe-reader stripeApi
+"$COCON_BIN" validate examples/services
+"$COCON_BIN" test examples/services

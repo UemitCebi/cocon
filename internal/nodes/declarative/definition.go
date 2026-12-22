@@ -42,6 +42,7 @@ type Definition struct {
 	// "auth" slot; CredentialRequired makes the slot required.
 	CredentialTypes    []CredentialType      `json:"credentialTypes"`
 	CredentialRequired bool                  `json:"credentialRequired"`
+	OmitErrorBody      bool                  `json:"omitErrorBody,omitempty"`
 	Operations         map[string]*Operation `json:"operations"`
 }
 
