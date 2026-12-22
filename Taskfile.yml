@@ -63,6 +63,10 @@ tasks:
     desc: Run the agent demo (examples/agent-demo; Docker, curl, jq, ports 80/443); you approve in the browser
     cmds: [examples/agent-demo/demo.sh]
 
+  demo:crystallize:
+    desc: Run the crystallization demo (repeated agent work becomes a reviewed workflow; same needs as demo); you approve in the browser
+    cmds: [examples/agent-demo/crystallize.sh]
+
   demo:gif:
     desc: Record docs/assets/agent-demo.gif from a real demo run (needs VHS 2 — go install charm.land/vhs/v2@latest — ttyd, ffmpeg, Docker)
     cmds:

@@ -43,7 +43,7 @@ is none of that:
 | Client install | No binaries; needs Go 1.27 (`go install cocon.xebi.io/cmd/cocon@latest` resolves, untagged) or a clone | 🟠 engineers only |
 | First-run UX | Bootstrap prints a 24 h token; owner password, projects, members and agent tokens only via `curl` | 🟠 friction |
 | Agent story | `/mcp` with scoped tokens, approvals, audit; guide exists; `claude mcp add` one-liner | 🟢 strong, but undemoed |
-| Differentiator | Governance done; crystallization step 1 of 4 done (ADR 0045) | 🟡 half-shown |
+| Differentiator | Governance done; crystallization step 1 of 4 done (ADR 0045); all steps and a demo since 2026-12-22 (milestone 6) | 🟡 half-shown |
 | UI | Minimal review view at `/ui/` (ADR 0033), stopgap | 🟠 not screenshot-worthy |
 | Connectors | HTTP (+pagination, OAuth2 CC), Postgres, Code, Slack, SMTP, IMAP, S3, SFTP, LLM, utilities | 🟡 glue-work core; no SaaS OAuth apps |
 | Trust signals | CI, chaos/golden tests, engine benchmarks with a script; no SECURITY.md, threat model, CONTRIBUTING, templates, Scorecard, coverage | 🟠 strong substance, no signals |
@@ -389,12 +389,33 @@ threat model or contribution docs (milestone 9), and a working name.
 The docs site goes live once the Cloudflare Worker serves `cocon.xebi.io`.
 
 ### Milestone 6: crystallization steps 2–4
-Steps 1 to 3 of 4 ✅ `propose_workflow` (ADR step 2), promotion on
-evidence (ADR step 3), regression flags (ADR step 4).
 Per [ADR 0045](../decisions/0045-crystallization.md): `propose_workflow`,
 promotion with traces as evidence, regression flags and fallback, each
 with fixtures, docs and a demo scenario on the deployed bundle. Can
 interleave with milestones 3–5 when they wait on you.
+- ✅ `propose_workflow` (ADR step 2, #118): at least 3 alike traces of a task become a linear draft with one fixture per trace and a report.
+- ✅ Promotion on evidence (ADR step 3, #119): the approval shows the traces and the fixture results cocon ran itself; the published workflow owns the task.
+- ✅ Regression flags (ADR step 4, #120): a failing workflow is flagged, the project is notified, agents fall back to `call_node`.
+- ✅ `examples/agent-demo/crystallize.sh` ([README](../../examples/agent-demo/README.md#second-scenario-repeated-work-becomes-a-workflow); CI workflow `demo`): the whole cycle on the Compose bundle, every claim checked.
+
+**Exit check (2026-12-22).** *Would an operator deploy this for their
+team after 10 minutes?* **Yes, for a team trial, with one more reason
+to.** The install is unchanged. New is what it gives an operator over
+time: agent work that repeats turns into workflows a person has
+approved on evidence, and a workflow that stops working says so in the
+audit log, in `/ui/` and through a notification. Limits they will meet:
+only linear workflows are proposed (loops and branches are reported, not
+built), agents have to work through `call_node` with stable task names,
+and v0.2.0 does not have any of this yet: it needs the next release.
+
+*Would a senior engineer star it after 60 seconds?* **Same answer as
+after milestone 5, the reason is stronger but not yet visible.** The
+second differentiator now exists and can be checked in one command:
+three refunds by hand, a proposed workflow, an approval, then 1 tool call
+instead of 3. But the README's first screen and its GIF do not show it, so
+the first 60 seconds are the same. Showing it there makes sense once a
+release has it. Still open: no full UI (milestone 7), no benchmarks,
+threat model or contribution docs (milestone 9), the working name.
 
 ### Milestone 7: review UI, then OAuth2 authorization code
 SvelteKit UI per D15 replacing the 4b view (executions, diffs, approvals,

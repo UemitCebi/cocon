@@ -1,4 +1,4 @@
-# Added to deploy/compose/compose.yaml by demo.sh (docker compose -f … -f …):
+# Added to deploy/compose/compose.yaml by lib.sh (docker compose -f … -f …):
 # a fake shop API on the workers' egress network at a fixed address, which
 # is the only internal address nodes may reach (COCON_HTTP_ALLOWED_CIDRS in
 # .env), and short leases so a killed worker's run is taken over within

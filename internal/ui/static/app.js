@@ -460,13 +460,13 @@ async function auditPage(pid, via = "all", cursor) {
     h("div", { class: "tabs" }, vias.map((v) => h("a", { href: `#/p/${pid}/audit/${v}`, class: v === via ? "active" : "" }, v))),
     table(["Time", "Who", "Via", "Action", "Targets", "Result"], items.map((e) => [
       h("span", { class: "nowrap" }, when(e.createdAt)), h("span", { class: "nowrap" }, who(e)), e.via, e.action,
-      Object.entries(e.targets ?? {}).map(([k, v]) => `${k}=${uuid.test(v) ? shortId(v) : v}`).join(" "),
+      Object.entries(e.targets ?? {}).map(([k, v]) => `${k}=${uuid.test(v) ? shortId(v) : v.startsWith("sha256:") ? v.slice(0, 19) : v}`).join(" "),
       e.status === 202 && (e.targets?.location ?? "").startsWith("/v1/approvals/")
         ? [h("span", { class: "badge s-pending" }, "held"), " for approval"]
         : e.status ? [badge(e.status < 400 ? "succeeded" : "failed"), ` ${e.status}${e.errorCode ? ` ${e.errorCode}` : ""}`] : e.finishedAt ? "" : badge("running"),
     ])),
     r.nextCursor ? h("p", null, link(`#/p/${pid}/audit/${via}/${encodeURIComponent(r.nextCursor)}`, "Older entries →")) : null,
-    h("p", { class: "muted" }, "Every agent request and every change by a person, written before it runs (ADR 0030). Request bodies are not stored."));
+    h("p", { class: "muted" }, "Every agent request and every change by a person, written before it runs, and what cocon flags on its own (via engine). Request bodies are not stored (ADR 0030)."));
 }
 
 // --- router -----------------------------------------------------------------
