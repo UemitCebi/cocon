@@ -18,6 +18,7 @@ Copy [`_template.md`](_template.md) to `NNNN-short-title.md` (next number).
 
 Newest first.
 
+- [0056 Google Workspace delegated OAuth2](0056-google-oauth.md) — accepted
 - [0055 Microsoft Drive downloads](0055-drive-downloads.md) — accepted
 - [0054 Delegated OAuth2 and next URLs in declarative nodes](0054-declarative-oauth-pagination.md) — accepted
 - [0053 OAuth2 authorization code](0053-oauth2-authorization-code.md) — accepted

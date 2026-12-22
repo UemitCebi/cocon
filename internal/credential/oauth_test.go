@@ -42,7 +42,7 @@ func TestOAuthBinding(t *testing.T) {
 			t.Fatal(err)
 		}
 		q := u.Query()
-		if q.Get("code_challenge_method") != "S256" || len(q.Get("code_challenge")) != 43 || q.Has("client_secret") || q.Has("code_verifier") {
+		if q.Has("access_type") || q.Has("prompt") || q.Get("code_challenge_method") != "S256" || len(q.Get("code_challenge")) != 43 || q.Has("client_secret") || q.Has("code_verifier") {
 			t.Fatal("unexpected authorization parameters")
 		}
 		return q.Get("state")
@@ -81,5 +81,30 @@ func TestOAuthBinding(t *testing.T) {
 	wf := workflow(t, st, tenant, storetest.Project(t, st, tenant, "other"))
 	if _, err := v.ForWorkflow(ctx, tenant, wf, meta.ID); !errors.Is(err, credential.ErrNotFound) {
 		t.Fatalf("other project: %v", err)
+	}
+}
+
+func TestGoogleAuthorizationRequest(t *testing.T) {
+	ctx := t.Context()
+	st := storetest.Setup(t)
+	v := credential.NewVault(st, masterKey(t, 1), registry.New().RegisterCredentialTypes(credential.OAuthType()))
+	tenant := storetest.Tenant(t, st, "google")
+	project := storetest.Project(t, st, tenant, "ops")
+	data := map[string]any{"authorizationUrl": "https://accounts.google.com/o/oauth2/v2/auth", "tokenUrl": "https://oauth2.googleapis.com/token", "resourceOrigin": "https://sheets.googleapis.com", "clientId": "client", "clientSecret": "secret", "scope": "https://www.googleapis.com/auth/spreadsheets.readonly"}
+	meta, err := v.Create(ctx, tenant, project, "sheets", credential.OAuthCode, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := v.Begin(ctx, credential.Connection{Tenant: tenant, ID: meta.ID, Session: uuid.New(), User: uuid.New(), Redirect: "https://cocon.example/v1/oauth2/callback"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	if q.Get("prompt") != "consent" || q.Get("access_type") != "offline" || q.Get("code_challenge_method") != "S256" || q.Get("state") == "" || q.Has("client_secret") || q.Get("scope") != data["scope"] {
+		t.Fatal("incorrect Google authorization request")
 	}
 }

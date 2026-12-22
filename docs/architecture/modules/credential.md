@@ -54,3 +54,11 @@ separately for redaction.
 The HTTP and declarative nodes share `internal/credential/resource.go`
 for resource origin checks, redirect prevention and detection of reflected
 access tokens before response mapping ([ADR 0054](../../decisions/0054-declarative-oauth-pagination.md)).
+
+## Google Workspace
+
+`grant.googleWorkspace` checks the exact endpoint pair and one allowed
+resource origin for [ADR 0056](../../decisions/0056-google-oauth.md).
+Validation and authorization use the same predicate. Only matching
+configurations request offline consent. Grant exchange and refresh use
+the standard vault path.

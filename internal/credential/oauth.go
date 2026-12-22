@@ -50,6 +50,19 @@ func OAuthURL(raw string) (*url.URL, error) {
 	return nil, fmt.Errorf("%w: expected an HTTPS URL without user information, query or fragment", ErrInvalidData)
 }
 
+// ADR 0056 allows only this exact cross-origin pair and these resource origins.
+func (g grant) googleWorkspace() bool {
+	if g.field("authorizationUrl") != "https://accounts.google.com/o/oauth2/v2/auth" ||
+		g.field("tokenUrl") != "https://oauth2.googleapis.com/token" {
+		return false
+	}
+	switch g.field("resourceOrigin") {
+	case "https://sheets.googleapis.com", "https://www.googleapis.com", "https://gmail.googleapis.com":
+		return true
+	}
+	return false
+}
+
 func validateCode(data map[string]any) error {
 	for _, field := range OAuthType().Fields {
 		if s, ok := data[field.Name].(string); !ok || strings.TrimSpace(s) == "" {
@@ -64,7 +77,7 @@ func validateCode(data map[string]any) error {
 	if err != nil {
 		return err
 	}
-	if a.Scheme != t.Scheme || a.Host != t.Host {
+	if (a.Scheme != t.Scheme || a.Host != t.Host) && !grant(data).googleWorkspace() {
 		return fmt.Errorf("%w: provider endpoints must share an origin", ErrInvalidData)
 	}
 	r, err := OAuthURL(data["resourceOrigin"].(string))
@@ -161,10 +174,15 @@ func (v *Vault) Begin(ctx context.Context, c Connection) (string, error) {
 		g["state"], g["verifier"], g["until"] = state, verifier, time.Now().Add(5*time.Minute).Format(time.RFC3339Nano)
 		g["user"], g["session"], g["redirect"] = c.User.String(), c.Session.String(), c.Redirect
 		sum := sha256.Sum256([]byte(verifier))
-		target = g.field("authorizationUrl") + "?" + url.Values{
+		q := url.Values{
 			"client_id": {g.field("clientId")}, "response_type": {"code"}, "scope": {g.field("scope")}, "redirect_uri": {c.Redirect}, "state": {state},
 			"code_challenge_method": {"S256"}, "code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])},
-		}.Encode()
+		}
+		if g.googleWorkspace() {
+			q.Set("access_type", "offline")
+			q.Set("prompt", "consent")
+		}
+		target = g.field("authorizationUrl") + "?" + q.Encode()
 		return true, nil
 	})
 	return target, err

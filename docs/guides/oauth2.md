@@ -91,9 +91,37 @@ This is a manual smoke test for the generic HTTP node. The Microsoft
 See Microsoft's [authorization code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow)
 and [Get a user](https://learn.microsoft.com/en-us/graph/api/user-get).
 
+## Google Workspace
+
+Enable the relevant API in the Google Cloud project, configure consent
+and register a Web application with the exact cocon callback above.
+Choose **Manual OAuth2** under OAuth2 authorization code. Enter the
+client ID and secret, then use these exact endpoints.
+
+| Field | Value |
+|---|---|
+| Authorization URL | `https://accounts.google.com/o/oauth2/v2/auth` |
+| Token URL | `https://oauth2.googleapis.com/token` |
+
+Create one credential per origin. Choose the narrowest applicable scope.
+
+| Service | Resource origin | Scope |
+|---|---|---|
+| Sheets read | `https://sheets.googleapis.com` | `https://www.googleapis.com/auth/spreadsheets.readonly` |
+| Sheets append | `https://sheets.googleapis.com` | `https://www.googleapis.com/auth/spreadsheets` |
+| Drive metadata | `https://www.googleapis.com` | `https://www.googleapis.com/auth/drive.metadata.readonly` |
+| Gmail read | `https://gmail.googleapis.com` | `https://www.googleapis.com/auth/gmail.readonly` |
+
+Save, verify the redirect URL, then **Connect**. Confirm the provider
+origin is `https://accounts.google.com` and review the permissions.
+cocon requests [offline consent](https://developers.google.com/identity/protocols/oauth2/web-server)
+on each connection. Leave query parameters off the configured URLs.
+For the [Google exception](../decisions/0056-google-oauth.md) use the
+literal values above, without trailing slashes or explicit ports.
+
 ## Troubleshooting
 
-The authorization and token endpoints must share an origin. This client
+Outside the exact Google configuration the authorization and token endpoints must share an origin. This client
 uses S256 PKCE, client credentials in the POST body, a query response and
 a bearer token with numeric expires_in. Resource requests cannot redirect.
 A missing refresh token means a new connection is required after expiry.
