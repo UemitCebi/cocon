@@ -143,3 +143,9 @@ provider bodies.
   `getPaymentIntent` takes `paymentIntentId`. Both reads return only
   id, amount, currency, status and created. Client secrets and metadata
   are excluded.
+- `notion.api@1` uses `notionApi` and API version `2026-12-01`.
+  `getPage` takes `pageId` and returns id, url, lastEditedTime and inTrash.
+  `listBlocks` takes a page or block ID in `blockId` and reads immediate
+  children (up to 100 pages). It emits id, type, hasChildren and the
+  concatenated plain text of rich text spans. Both operations are
+  idempotent and exclude file objects.

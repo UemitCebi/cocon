@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 2,
+  "name": "Keep text blocks",
+  "settings": {},
+  "nodes": [
+    {
+      "id": "start",
+      "name": "Start",
+      "type": "core.manualTrigger@1",
+      "settings": {}
+    },
+    {
+      "id": "read",
+      "name": "listBlocks",
+      "type": "notion.api@1",
+      "credentials": {
+        "auth": {
+          "name": "notion-reader"
+        }
+      },
+      "params": {
+        "operation": "listBlocks",
+        "blockId": "{{ json.pageId }}"
+      },
+      "settings": {}
+    },
+    {
+      "id": "select",
+      "name": "Keep text blocks",
+      "type": "core.filter@1",
+      "params": {
+        "condition": "{{ json.text != '' }}"
+      },
+      "settings": {}
+    }
+  ],
+  "connections": [
+    {
+      "from": "start",
+      "fromPort": "main",
+      "to": "read",
+      "toPort": "main"
+    },
+    {
+      "from": "read",
+      "fromPort": "main",
+      "to": "select",
+      "toPort": "main"
+    }
+  ]
+}

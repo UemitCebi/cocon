@@ -40,5 +40,6 @@ service_token() {
     "$COCON_URL/v1/projects/$pid/credentials" -d "$data"
 }
 service_token stripe-reader stripeApi
+service_token notion-reader notionApi
 "$COCON_BIN" validate examples/services
 "$COCON_BIN" test examples/services

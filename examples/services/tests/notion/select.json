@@ -1,0 +1,39 @@
+{
+  "input": {
+    "pageId": "p"
+  },
+  "pin": {
+    "read": {
+      "main": [
+        {
+          "id": "a",
+          "type": "paragraph",
+          "text": "A note",
+          "hasChildren": false
+        },
+        {
+          "id": "b",
+          "type": "file",
+          "text": "",
+          "hasChildren": false
+        }
+      ]
+    }
+  },
+  "expect": {
+    "nodes": {
+      "select": {
+        "main": {
+          "items": [
+            {
+              "id": "a",
+              "type": "paragraph",
+              "text": "A note",
+              "hasChildren": false
+            }
+          ]
+        }
+      }
+    }
+  }
+}
