@@ -20,7 +20,7 @@ restore.
 
 ```sh
 git clone --depth 1 https://github.com/UemitCebi/cocon.git && cd cocon
-examples/agent-demo/demo.sh --image ghcr.io/uemitcebi/cocon:0.2.0
+examples/agent-demo/demo.sh --image ghcr.io/uemitcebi/cocon:0.3.0
 ```
 
 It starts the production Compose bundle (Caddy with TLS, api, two workers,

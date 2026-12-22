@@ -9,7 +9,7 @@ API key it uses.
 ```sh
 examples/agent-demo/demo.sh          # you approve in the browser at https://localhost/ui/
 examples/agent-demo/demo.sh --yes    # approves through the API (CI, recordings)
-examples/agent-demo/demo.sh --image ghcr.io/uemitcebi/cocon:0.2.0   # a release: no Go, no build
+examples/agent-demo/demo.sh --image ghcr.io/uemitcebi/cocon:0.3.0   # a release: no Go, no build
 ```
 
 Needs Docker with Compose v2.24 or later, `curl`, `jq` and free ports 80 and 443 on 127.0.0.1. By
@@ -41,7 +41,7 @@ examples/agent-demo/crystallize.sh --yes   # approves through the API (CI)
 ```
 
 Same server, same shop, about 35 seconds after the image is built. It needs
-a cocon newer than 0.2.0, so without a newer release leave out `--image`.
+cocon 0.3.0 or later (`--image ghcr.io/uemitcebi/cocon:0.3.0`).
 
 | Step | Who | What | What it shows |
 |---|---|---|---|
