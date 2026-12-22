@@ -130,6 +130,7 @@ this way: [decision records](decisions/README.md).
 - [0053 OAuth2 authorization code](decisions/0053-oauth2-authorization-code.md) — Connect a project credential with an authenticated browser session, single-use state and S256 PKCE, then rotate encrypted tokens under a Postgres row lock.
 - [0054 Delegated OAuth2 and next URLs in declarative nodes](decisions/0054-declarative-oauth-pagination.md) — Built-in definitions can reference a shared delegated grant and follow bounded same-origin GET links.
 - [0055 Microsoft Drive downloads](decisions/0055-drive-downloads.md) — Resolve temporary download URLs in Graph metadata and fetch bytes separately over guarded HTTPS without OAuth headers.
+- [0056 Google Workspace delegated OAuth2](decisions/0056-google-oauth.md) — Permit one exact Google authorization and token endpoint pair for three Workspace resource origins and request offline consent.
 - [Architecture Decision Records](decisions/README.md) — Index of ADRs — the append-only log of why the system is the way it is.
 
 ### Guides — how to work on it
