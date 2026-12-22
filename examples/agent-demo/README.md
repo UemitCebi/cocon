@@ -62,20 +62,20 @@ How it works: [From repeated work to a workflow](../../docs/guides/agents-mcp.md
 | `lib.sh` | shared by both: options, output, REST and MCP calls, starting the server |
 | `compose.demo.yaml` | adds the shop to the bundle at a fixed address (the only internal address nodes may reach) and shortens worker leases to 3 s so a takeover happens within seconds (production: 30 s) |
 | `shop/shop.py` | the fake shop API: paginated orders behind a bearer token, `POST /reports`, `POST /refunds`, request counts |
-| `demo.tape` | the [VHS](https://github.com/charmbracelet/vhs) recording of the demo that becomes the README GIF |
+| `demo.tape`, `crystallize.tape` | the [VHS](https://github.com/charmbracelet/vhs) recordings of both scripts that become the README GIFs |
 | `repo/` | what the agent writes: `workflows/shop/daily-revenue.json` and its fixture, a normal [workflows-as-code](../../docs/guides/workflows-as-code.md) repository (`cocon validate examples/agent-demo/repo`) |
 
 CI runs both on every change (`.github/workflows/demo.yml`).
 
-## Recording the GIF
+## Recording the GIFs
 
-`docs/assets/agent-demo.gif` is generated, never edited by hand. After a
-change to the demo, re-record it and commit the result:
+`docs/assets/agent-demo.gif` and `docs/assets/crystallize-demo.gif` are
+generated, never edited by hand. After a change to a demo, re-record them and commit the result:
 
 ```sh
 go install charm.land/vhs/v2@latest   # VHS 2; Homebrew's vhs 0.12 writes no GIF with ffmpeg 9
-task demo:gif                          # builds ghcr.io/uemitcebi/cocon:demo, runs demo.tape
+task demo:gif                          # builds ghcr.io/uemitcebi/cocon:demo, runs both tapes
 ```
 
-The tape runs `demo.sh --yes` against that image (`COCON_DEMO_IMAGE`), so
+The tapes run the scripts with `--yes` against that image (`COCON_DEMO_IMAGE`), so
 the image build is not part of the recording.

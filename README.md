@@ -32,7 +32,12 @@ credentials, asks a person where you want one, and records every call.
   it with those runs and test results as evidence, and the next time is one
   call. If it starts failing, cocon flags it and the agent goes back to
   single steps
-  ([demo](examples/agent-demo/README.md#second-scenario-repeated-work-becomes-a-workflow)).
+  ([how it works](docs/guides/agents-mcp.md#from-repeated-work-to-a-workflow)).
+
+[![An AI agent refunds three orders step by step, cocon proposes a workflow, a person approves it with the evidence, the next refund is one call, and a failing workflow is flagged](docs/assets/crystallize-demo.gif)](examples/agent-demo/README.md#second-scenario-repeated-work-becomes-a-workflow)
+
+<sub>Recorded from `examples/agent-demo/crystallize.sh`, checked in CI on
+every change, too.</sub>
 
 One Go binary plus Postgres. Multi-tenant, projects and roles,
 workflows as code with test fixtures, and an MCP server, all in the

@@ -53,6 +53,13 @@ git switch -c chore/release-0.2.0
 scripts/set-version.sh 0.2.0   # compose.yaml + .env.example, Chart.yaml version + appVersion, systemd README
 ```
 
+In the same pull request, write `.github/release-notes/v0.2.0.md`: what is
+new in a few sentences, and what to know before upgrading (migrations,
+breaking changes). It becomes the top of the GitHub release;
+`release.yml` refuses a stable tag without it. Below it GoReleaser lists
+the `feat` and `fix` commits; merges, docs, chores and fixes of CI, tests
+and the docs site are left out.
+
 Then check the release build:
 
 ```sh
@@ -61,8 +68,8 @@ task test:release       # install.sh installs from dist/, a wrong checksum is re
 ```
 
 CI's `release-snapshot` job runs the same on every change, with SBOMs.
-Check that `main` is green and that the changelog (pull request titles
-since the last tag) reads well.
+Check that `main` is green and that the changelog (`feat` and `fix`
+commits since the last tag) reads well.
 
 ## Create the release
 
