@@ -1656,6 +1656,76 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/oauth2/callback:
+    get:
+      operationId: oauthCallback
+      summary: Hand a provider response to the initiating browser for authenticated completion
+      security: []
+      parameters:
+        - { name: state, in: query, required: true, schema: { type: string } }
+        - { name: code, in: query, schema: { type: string } }
+        - { name: error, in: query, schema: { type: string } }
+      responses:
+        "303": { description: Fixed redirect to the UI with a short-lived HttpOnly handoff cookie }
+        "400": { $ref: "#/components/responses/Invalid" }
+  /v1/oauth2/{id}:
+    get:
+      operationId: oauthStatus
+      summary: Read connection status and callback URL (session and credential:write)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: OAuth connection
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [redirectUrl, connected]
+                properties:
+                  redirectUrl: { type: string }
+                  connected: { type: boolean }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/oauth2/{id}/start:
+    post:
+      operationId: oauthStart
+      summary: Start authorization with PKCE (session and credential:write)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: OAuth connection
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authorizationUrl]
+                properties:
+                  authorizationUrl: { type: string }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/oauth2/{id}/finish:
+    post:
+      operationId: oauthFinish
+      summary: Consume the handoff and exchange the authorization code (session and credential:write)
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200":
+          description: OAuth connection
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [connected]
+                properties:
+                  connected: { type: boolean }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/credential-types:
     get:
       summary: Installed credential types and their fields

@@ -12,6 +12,34 @@
     busy = $state(false),
     open = $state(false);
   let type = $derived(types.find((t) => t.type === kind));
+  let connections = $state<
+    Record<string, { connected: boolean; redirectUrl: string }>
+  >({});
+  async function connect(id: string) {
+    busy = true;
+    error = "";
+    try {
+      const data = await result(
+        api.POST("/v1/oauth2/{id}/start", { params: { path: { id } } }),
+      );
+      const provider = new URL(data.authorizationUrl);
+      if (
+        !["http:", "https:"].includes(provider.protocol) ||
+        !confirm(
+          "Authorize this project at " +
+            provider.origin +
+            "? Only continue if you trust this provider and credential configuration.",
+        )
+      )
+        return;
+      sessionStorage.setItem("cocon.connect", JSON.stringify({ id, pid }));
+      location.assign(provider.href);
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
   async function load() {
     const [list, metadata] = await Promise.all([
       result(api.GET("/v1/projects/{id}/credentials", { params })),
@@ -19,6 +47,16 @@
     ]);
     rows = list.items ?? [];
     types = metadata.items ?? [];
+    connections = {};
+    await Promise.all(
+      rows
+        .filter((r) => r.type === "oauth2AuthorizationCode")
+        .map(async (r) => {
+          connections[r.id] = await result(
+            api.GET("/v1/oauth2/{id}", { params: { path: { id: r.id } } }),
+          );
+        }),
+    );
   }
   onMount(() => {
     void load().catch((e) => (error = String(e)));
@@ -127,10 +165,26 @@
       Add credential
     </button>
     {#each rows as row}<div class="item">
-        <strong>{row.name}</strong><code>{row.type}</code><button
-          onclick={() => edit(row)}
+        <strong>{row.name}</strong><code>{row.type}</code>
+        {#if connections[row.id]}
+          <span class="tag">
+            {connections[row.id].connected
+              ? "Connected"
+              : "Connection required"}
+          </span>
+          <button disabled={busy} onclick={() => connect(row.id)}>
+            {connections[row.id].connected ? "Reconnect" : "Connect"}
+          </button>
+          <details>
+            <summary>Redirect URL</summary><code>
+              {connections[row.id].redirectUrl}
+            </code>
+          </details>
+        {/if}
+        <button onclick={() => edit(row)}> Replace </button><button
+          onclick={() => remove(row)}
         >
-          Replace
-        </button><button onclick={() => remove(row)}>Delete</button>
+          Delete
+        </button>
       </div>{:else}<p>No credentials in this project.</p>{/each}
   </div>{/if}

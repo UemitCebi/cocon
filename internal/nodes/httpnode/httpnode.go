@@ -19,6 +19,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"cocon.xebi.io/internal/credential"
 	"cocon.xebi.io/internal/netguard"
 	"cocon.xebi.io/pkg/sdk"
 )
@@ -46,11 +47,11 @@ func CredentialTypes() []sdk.CredentialType {
 		{Type: "httpQuery", DisplayName: "Query Auth", Fields: []sdk.CredentialField{
 			{Name: "name", DisplayName: "Parameter name", Required: true},
 			{Name: "value", DisplayName: "Parameter value", Secret: true, Required: true}}},
-		oauth2CredentialType(),
+		oauth2CredentialType(), credential.OAuthType(),
 	}
 }
 
-var authTypes = []string{"httpBasic", "httpBearer", "httpHeader", "httpQuery", oauth2Type}
+var authTypes = []string{"httpBasic", "httpBearer", "httpHeader", "httpQuery", oauth2Type, credential.OAuthCode}
 
 // Request is the http.request@1 node.
 type Request struct {
@@ -389,6 +390,12 @@ func (a *authorizer) rejected() bool {
 
 func applyAuth(req *http.Request, c sdk.Credential) error {
 	switch c.Type {
+	case credential.OAuthCode:
+		origin := req.URL.Scheme + "://" + req.URL.Host
+		if req.URL.User != nil || !strings.EqualFold(origin, strings.TrimSuffix(c.String("resourceOrigin"), "/")) || req.Host != req.URL.Host {
+			return sdk.Permanent(errors.New("OAuth2 resource origin mismatch"))
+		}
+		req.Header.Set("Authorization", "Bearer "+c.String("accessToken"))
 	case "httpBasic":
 		req.SetBasicAuth(c.String("user"), c.String("password"))
 	case "httpBearer":
@@ -406,7 +413,14 @@ func applyAuth(req *http.Request, c sdk.Credential) error {
 }
 
 func (r *Request) do(req *http.Request, p params, a *authorizer) (result, error) {
-	resp, err := r.client.Do(req)
+	client := r.client
+	delegated := a != nil && a.cred.Type == credential.OAuthCode
+	if delegated {
+		guarded := *client
+		guarded.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		client = &guarded
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		if netguard.IsBlocked(err) {
 			return result{}, sdk.Permanent(err)
@@ -416,12 +430,21 @@ func (r *Request) do(req *http.Request, p params, a *authorizer) (result, error)
 		return result{}, sdk.Retryable(errors.New(redactURL(err.Error(), req.URL)))
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if delegated && resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return result{}, sdk.Permanent(errors.New("OAuth2 resource redirect blocked"))
+	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, MaxResponseBytes+1))
 	if err != nil {
 		return result{}, sdk.Retryable(fmt.Errorf("read response: %w", err))
 	}
 	if len(raw) > MaxResponseBytes {
 		return result{}, sdk.Permanent(fmt.Errorf("response larger than %d MiB", MaxResponseBytes>>20))
+	}
+	if delegated {
+		token := a.cred.String("accessToken")
+		if bytes.Contains(raw, []byte(token)) || strings.Contains(fmt.Sprint(resp.Header), token) || strings.Contains(resp.Status, token) {
+			return result{}, sdk.Permanent(errors.New("OAuth2 resource returned a protected token"))
+		}
 	}
 	renewed := resp.StatusCode == http.StatusUnauthorized && a.rejected()
 	if resp.StatusCode >= 400 && !p.NeverError {

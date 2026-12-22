@@ -105,3 +105,8 @@ once on a fresh database. The test starts a fake receipt service on
 their fixtures, approves the draft and runs it. Only this test environment
 needs loopback access. The two PNGs under `docs/assets/` include real run
 IDs and timestamps, so regeneration changes the files.
+
+The OAuth browser suite uses a second loopback service on port 18092.
+It checks PKCE, consent, denial, concurrent runs and refresh-token
+rotation without a cloud account. Run `pnpm --dir web e2e oauth.spec.ts`
+with the same disposable test server.

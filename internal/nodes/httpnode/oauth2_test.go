@@ -239,3 +239,29 @@ func TestOAuth2ClientCredentials(t *testing.T) {
 		}
 	})
 }
+
+func TestDelegatedOrigin(t *testing.T) {
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Header.Get("Authorization") != "Bearer delegated-secret" {
+			t.Error("wrong bearer")
+		}
+		if r.URL.Path == "/redirect" {
+			http.Redirect(w, r, "/other", http.StatusFound)
+			return
+		}
+		fmt.Fprint(w, "delegated-secret")
+	}))
+	defer server.Close()
+	node := httpnode.New(loopbackClient())
+	cred := sdk.NewCredential("credential", "oauth2AuthorizationCode", map[string]any{"resourceOrigin": server.URL, "accessToken": "delegated-secret"})
+	for _, target := range []string{"https://example.org", server.URL + "/redirect", server.URL + "/echo"} {
+		if _, err := runWith(node, target, cred); err == nil || strings.Contains(err.Error(), "delegated-secret") {
+			t.Errorf("unexpected result for %s", target)
+		}
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("expected two same-origin requests, got %d", calls.Load())
+	}
+}

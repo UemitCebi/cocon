@@ -48,3 +48,11 @@ as the outcome, even when the decision endpoint itself returned 200.
 ## Project governance
 
 `Access.svelte` handles token scope and policy changes. `Settings.svelte` handles membership, password and regression notifications. `Credentials.svelte` creates and replaces data from write-only form fields. `Audit.svelte` lists events with source and token filters. The shell checks project roles for navigation and the API enforces access.
+
+## OAuth2 consent
+
+`Credentials.svelte` displays connection status and the registered
+callback URL. It saves only project and credential IDs in the tab.
+On the fixed return hash the shell submits the handoff with the original
+bearer session. The provider tokens stay on the server. See the
+[connection guide](../../guides/oauth2.md).

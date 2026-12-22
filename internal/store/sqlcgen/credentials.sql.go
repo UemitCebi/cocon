@@ -268,6 +268,31 @@ func (q *Queries) ListCredentials(ctx context.Context, projectID uuid.UUID) ([]L
 	return items, nil
 }
 
+const lockOAuthCredential = `-- name: LockOAuthCredential :one
+SELECT id, tenant_id, project_id, name, type, tenant_key_id, ciphertext, wrapped_key, created_at, updated_at FROM credentials
+WHERE id = $1 AND type = 'oauth2AuthorizationCode'
+FOR UPDATE
+`
+
+// Re-read the grant under a row lock before rotating a refresh token.
+func (q *Queries) LockOAuthCredential(ctx context.Context, id uuid.UUID) (Credential, error) {
+	row := q.db.QueryRow(ctx, lockOAuthCredential, id)
+	var i Credential
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ProjectID,
+		&i.Name,
+		&i.Type,
+		&i.TenantKeyID,
+		&i.Ciphertext,
+		&i.WrappedKey,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const renameCredential = `-- name: RenameCredential :execrows
 UPDATE credentials SET name = $2, updated_at = now() WHERE id = $1
 `

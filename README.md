@@ -108,8 +108,8 @@ Spotted something out of date? Please open an issue.
 project, and `cocon` is a working name.** Proven in CI: the engine and its
 chaos tests, the MCP server, approvals and audit, and every install path
 (Compose, Helm, systemd, `install.sh`, the GitHub Action). Not there yet:
-OAuth2 authorization-code
-connectors, plugins. Formats may change between minor versions; pin
+Microsoft 365 connectors and plugins. The HTTP node on main supports
+[OAuth2 authorization code](docs/guides/oauth2.md). Formats may change between minor versions; pin
 versions and read the release notes. What works today:
 [features](docs/reference/features.md); what comes next:
 [roadmap](docs/reference/launch-readiness.md#5-roadmap).

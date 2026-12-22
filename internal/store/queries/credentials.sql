@@ -48,3 +48,9 @@ SELECT * FROM tenant_keys WHERE tenant_id = $1 FOR UPDATE;
 -- name: RewrapTenantKey :execrows
 -- Master key rotation: the tenant key itself (and so every credential) is unchanged.
 UPDATE tenant_keys SET wrapped_key = $2, master_key_id = $3 WHERE id = $1;
+
+-- name: LockOAuthCredential :one
+-- Re-read the grant under a row lock before rotating a refresh token.
+SELECT * FROM credentials
+WHERE id = $1 AND type = 'oauth2AuthorizationCode'
+FOR UPDATE;

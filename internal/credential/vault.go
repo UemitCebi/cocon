@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"cocon.xebi.io/internal/crypto"
+	"cocon.xebi.io/internal/netguard"
 	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/store/sqlcgen"
 	"cocon.xebi.io/pkg/sdk"
@@ -53,6 +55,7 @@ type Meta struct {
 
 // Vault encrypts, stores and decrypts credentials.
 type Vault struct {
+	oauth  *http.Client
 	st     *store.Store
 	master *crypto.MasterKey // nil: credentials unavailable
 	// previous is the master key being rotated away from (ADR 0048): tenant
@@ -64,7 +67,7 @@ type Vault struct {
 // NewVault creates a vault. master may be nil; every operation then fails
 // with ErrNoMasterKey.
 func NewVault(st *store.Store, master *crypto.MasterKey, types TypeResolver) *Vault {
-	return &Vault{st: st, master: master, types: types}
+	return (&Vault{st: st, master: master, types: types}).WithOAuthPolicy(netguard.Policy{})
 }
 
 // WithPreviousMasterKey lets the vault read tenant keys still wrapped by the
@@ -202,10 +205,15 @@ func (v *Vault) ForWorkflow(ctx context.Context, tenantID, workflowID, id uuid.U
 		return Resolved{}, ErrNoMasterKey
 	}
 	var res Resolved
+	var delegated bool
 	err := v.st.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) error {
 		c, err := q.GetCredentialForWorkflow(ctx, sqlcgen.GetCredentialForWorkflowParams{ID: id, ID_2: workflowID})
 		if err != nil {
 			return mapErr(err)
+		}
+		if c.Type == OAuthCode {
+			delegated = true
+			return nil
 		}
 		key, err := v.openTenantKey(ctx, q, tenantID, c.TenantKeyID)
 		if err != nil {
@@ -225,6 +233,9 @@ func (v *Vault) ForWorkflow(ctx context.Context, tenantID, workflowID, id uuid.U
 		}
 		return nil
 	})
+	if err == nil && delegated {
+		return v.resolveCode(ctx, tenantID, id)
+	}
 	return res, err
 }
 
@@ -238,6 +249,9 @@ func (v *Vault) validate(typ string, data map[string]any) error {
 	}
 	if err := t.Validate(data); err != nil {
 		return fmt.Errorf("%w for %s: %w", ErrInvalidData, typ, err)
+	}
+	if typ == OAuthCode {
+		return validateCode(data)
 	}
 	return nil
 }

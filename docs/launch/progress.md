@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Milestone 7 step 6. [OAuth2 authorization code](../guides/oauth2.md) with PKCE, encrypted grants and serialized refresh. CI uses a fake provider. No live Entra account was used.
 - 2026-12-22: Milestone 7 step 5. The SvelteKit build replaces the minimal app at /ui/. Browser tests exercise old links and generate the two README images with real trace evidence.
 - 2026-12-22: Milestone 7 step 4. Project governance. Tokens, policy coverage, credentials, members, project notifications, password and audit. All six governance browser cases passed.
 - 2026-12-22: Milestone 7 step 3. Workflow versions, execution recovery and regression flags. Svelte Flow, publish, rollback, manual runs, cancel, resume and retry. The local browser suite passed all 24 cases.
@@ -63,7 +64,7 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Milestone 7. Next up is OAuth2 authorization code.
+- Milestone 7. Next up is the operator and engineer assessment.
 
 ## Blocked on the maintainer
 - Nothing.

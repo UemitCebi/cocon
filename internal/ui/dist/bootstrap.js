@@ -9,7 +9,7 @@
 
 					Promise.all([
 						import("/ui/_app/immutable/entry/start.ClnOA0xL.js"),
-						import("/ui/_app/immutable/entry/app.V-rSLV1u.js")
+						import("/ui/_app/immutable/entry/app.Cl04dGCy.js")
 					]).then(([kit, app]) => {
 						kit.start(app, element);
 					});
