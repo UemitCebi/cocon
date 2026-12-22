@@ -1,0 +1,12 @@
+{
+  "trigger":"poll",
+  "description":"Keep distinct messages at the boundary, advance to the latest receipt",
+  "state":{"since":"2026-12-01T00:00:00Z"},
+  "pin":{"list":{"main":[
+    {"id":"a","receivedDateTime":"2026-12-01T00:00:00Z"},
+    {"id":"a","receivedDateTime":"2026-12-01T00:00:00Z"},
+    {"id":"b","receivedDateTime":"2026-12-01T00:00:00Z"},
+    {"id":"c","receivedDateTime":"2026-12-02T10:00:00Z"}
+  ]}},
+  "expect":{"nodes":{"fresh":{"main":{"count":3}}},"state":{"since":"2026-12-02T10:00:00Z"}}
+}

@@ -1,6 +1,8 @@
 package declarative
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -68,6 +70,70 @@ func TestTeamsPost(t *testing.T) {
 		}
 		if got := out.Ports["main"]; len(got) != 1 || len(got[0].JSON) != 2 || got[0].JSON["id"] != "123" || got[0].JSON["webUrl"] != "https://example.com/message" {
 			t.Fatal(got)
+		}
+	}
+}
+
+func TestOutlook(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer graph-grant" {
+			t.Error("grant missing")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1.0/me/sendMail":
+			var data any
+			if err := json.NewDecoder(r.Body).Decode(&data); err != nil {
+				t.Error(err)
+			}
+			raw, _ := json.Marshal(data)
+			if r.Method != "POST" || string(raw) != `{"message":{"body":{"content":"Hello","contentType":"Text"},"subject":"Update","toRecipients":[{"emailAddress":{"address":"to@example.com"}}]}}` {
+				t.Error(string(raw))
+			}
+			w.WriteHeader(http.StatusAccepted)
+		case "/v1.0/me/mailFolders/inbox/messages":
+			if r.URL.Query().Get("$filter") != "receivedDateTime ge 2026-01-01T00:00:00Z" || r.Header.Get("Prefer") != `IdType="ImmutableId"` {
+				t.Error(r.URL)
+			}
+			fmt.Fprintf(w, `{"value":[{"id":"a"}],"@odata.nextLink":"http://%s/next"}`, r.Host)
+		case "/next":
+			if r.Header.Get("Prefer") != `IdType="ImmutableId"` {
+				t.Error("lost preference")
+			}
+			fmt.Fprint(w, `{"value":[{"id":"b"}]}`)
+		case "/v1.0/me/messages/b":
+			fmt.Fprint(w, `{"id":"b","body":{"content":"Hello"}}`)
+		default:
+			t.Error(r.URL)
+			w.WriteHeader(404)
+		}
+	}))
+	defer srv.Close()
+	for op, params := range map[string]map[string]any{
+		"listMessages": {"folderId": "inbox", "since": "2026-01-01T00:00:00Z"},
+		"getMessage":   {"messageId": "b"},
+		"sendMail":     {"to": "to@example.com", "subject": "Update", "text": "Hello"},
+	} {
+		params["operation"] = op
+		n, in := graphNode(t, "outlook", srv, params)
+		out, err := sdktest.Run(t.Context(), n, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items := out.Ports["main"]
+		switch op {
+		case "listMessages":
+			if len(items) != 2 || items[1].JSON["id"] != "b" {
+				t.Fatal(items)
+			}
+		case "getMessage":
+			if len(items) != 1 || items[0].JSON["body"] == nil {
+				t.Fatal(items)
+			}
+		case "sendMail":
+			if len(items) != 1 || items[0].JSON["accepted"] != true || n.Describe().Idempotent {
+				t.Fatal(items)
+			}
 		}
 	}
 }

@@ -20,3 +20,22 @@ as the connected person. Inspect the returned message ID and link.
 
 The [channel post](https://learn.microsoft.com/en-us/graph/api/channel-post-messages)
 is non-idempotent. Check the channel before retrying an interrupted run.
+
+## Outlook inbox polling
+
+Create `outlook-reader` using the Outlook basic message preset
+(`Mail.ReadBasic`). Choose a recent UTC `vars.start` in
+`workflows/outlook.json` before activation. Every 15 minutes the workflow
+[lists messages](https://learn.microsoft.com/en-us/graph/api/user-list-messages)
+received since the saved timestamp, including ties. It keeps the maximum
+timestamp and deduplicates by immutable ID for 90 days. Attach processing
+to `fresh`. A failed run commits neither the new keys nor the timestamp.
+Late arrivals older than the watermark can be missed. If the folder needs
+more than 100 pages, narrow the initial interval before running.
+
+For message bodies use `getMessage` with `messageId` and `Mail.Read`.
+Treat message content as untrusted and limit execution retention.
+To send plain text use `sendMail` with `to`, `subject`, `text` and a
+separate `Mail.Send` grant. [HTTP 202](https://learn.microsoft.com/en-us/graph/api/user-sendmail)
+produces `{"accepted":true}`. Delivery may still fail. Check Sent Items
+before retrying an interrupted send.

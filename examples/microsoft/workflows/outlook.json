@@ -1,0 +1,17 @@
+{
+  "schemaVersion":2,
+  "name":"New inbox messages",
+  "settings":{"vars":{"start":"2026-12-01T00:00:00Z"}},
+  "nodes":[
+    {"id":"poll","name":"Every 15 minutes","type":"core.scheduleTrigger@1","params":{"interval":"15m"},"settings":{}},
+    {"id":"list","name":"Inbox headers","type":"microsoft.outlook@1","credentials":{"auth":{"name":"outlook-reader"}},
+     "params":{"operation":"listMessages","folderId":"inbox","since":"{{ state.since ?? vars.start }}"},"settings":{}},
+    {"id":"fresh","name":"Unseen messages","type":"core.dedupe@1","params":{"key":"{{ json.id }}"},"settings":{}},
+    {"id":"mark","name":"Last received","type":"core.setState@1","params":{"max":{"since":"{{ json.receivedDateTime }}"}},"settings":{}}
+  ],
+  "connections":[
+    {"from":"poll","fromPort":"main","to":"list","toPort":"main"},
+    {"from":"list","fromPort":"main","to":"fresh","toPort":"main"},
+    {"from":"list","fromPort":"main","to":"mark","toPort":"main"}
+  ]
+}
