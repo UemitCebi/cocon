@@ -110,3 +110,9 @@ The OAuth browser suite uses a second loopback service on port 18092.
 It checks PKCE, consent, denial, concurrent runs and refresh-token
 rotation without a cloud account. Run `pnpm --dir web e2e oauth.spec.ts`
 with the same disposable test server.
+
+With the disposable server above running, use
+`pnpm --dir web e2e operator.spec.ts --project=chromium` for the
+operator trial. It needs loopback port 18093 for a shop that deliberately
+rejects a refund. The printed time measures browser automation after
+bootstrap and excludes installation.

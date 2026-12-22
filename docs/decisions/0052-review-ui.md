@@ -79,3 +79,8 @@ The agent token secret appears once at issuance, with an MCP configuration that 
 The SvelteKit build now owns /ui/. The old files and temporary navigation
 are gone. Bookmarked approval, workflow and execution IDs resolve through
 the authenticated API. The preview path redirects to the new root.
+
+The [operator trial](../../web/tests/operator.spec.ts) checks the API
+boundary from the user's side. After bootstrap the person uses the UI
+throughout. Only the scripted agent makes direct API calls. See the
+[milestone 7 assessment](../reference/launch-readiness.md#milestone-7-review-ui-then-oauth2-authorization-code).

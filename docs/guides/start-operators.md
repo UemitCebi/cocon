@@ -30,6 +30,11 @@ you to approve it at `https://localhost/ui/`, then kills every worker
 mid-run and shows the run finishing exactly once. Details:
 [agent demo](../../examples/agent-demo/README.md).
 
+The pinned v0.3.0 image shows the earlier review view. To try the new
+UI, run `examples/agent-demo/crystallize.sh` from the checkout instead.
+Allow extra time for the image build. Compare the three recorded calls
+with the test results before approving.
+
 ## 2. Install it
 
 | Where | Guide | Proven in CI by |

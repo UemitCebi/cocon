@@ -80,17 +80,17 @@ test("legacy links and README screenshots", async ({ page, request }, info) => {
   await page.getByRole("button", { name: "Approve publish" }).click();
   await expect(page.getByText("Decision · approved")).toBeVisible();
   await page.getByLabel("Appearance").selectOption("dark");
-  await page.goto("/ui/");
+  // Open bookmarks as new documents, without a competing home redirect.
+  await page.goto("about:blank");
   await page.goto("/ui/#/w/" + wid);
-  await page.reload();
   await expect(
     page.getByRole("heading", { name: "Draft graph" }),
   ).toBeVisible();
   const started = await call("POST", "/workflows/" + wid + "/executions", {
     input: { [report.inputs[0]]: 1007 },
   });
+  await page.goto("about:blank");
   await page.goto("/ui/#/e/" + started.executionId);
-  await page.reload();
   await expect(
     page.getByRole("button", { name: /Retry from/ }).first(),
   ).toBeVisible();
