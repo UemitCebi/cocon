@@ -53,7 +53,8 @@ tasks:
 
   release:snapshot:
     desc: Build the CLI release as a snapshot into dist/ (all platforms, archives, checksums, cask; nothing signed or published; needs goreleaser)
-    cmds: [goreleaser release --snapshot --clean --skip=sign,sbom,publish]
+    cmds:
+      - goreleaser release --snapshot --clean --skip=sign,sbom,publish
 
   test:release:
     desc: Install the snapshot in dist/ with install.sh and check that a wrong checksum is refused (run release:snapshot first)

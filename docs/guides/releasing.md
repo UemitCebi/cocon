@@ -67,7 +67,7 @@ task release:snapshot   # all six archives, checksums and the cask in dist/
 task test:release       # install.sh installs from dist/, a wrong checksum is refused
 ```
 
-CI's `release-snapshot` job runs the same on every change, with SBOMs.
+The local snapshot skips signing, SBOMs and publishing. CI installs Syft and generates SBOMs in the `release-snapshot` job on every change.
 Check that `main` is green and that the changelog (`feat` and `fix`
 commits since the last tag) reads well.
 
