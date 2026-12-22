@@ -248,7 +248,7 @@ func TestDelegatedOrigin(t *testing.T) {
 			t.Error("wrong bearer")
 		}
 		if r.URL.Path == "/redirect" {
-			http.Redirect(w, r, "/other", 302)
+			http.Redirect(w, r, "/other", http.StatusFound)
 			return
 		}
 		fmt.Fprint(w, "delegated-secret")
