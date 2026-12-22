@@ -19,6 +19,7 @@ import (
 	"cocon.xebi.io/internal/credential"
 	"cocon.xebi.io/internal/expression"
 	"cocon.xebi.io/internal/netguard"
+	"cocon.xebi.io/internal/nodes/internal/linkheader"
 	"cocon.xebi.io/pkg/sdk"
 )
 
@@ -177,7 +178,7 @@ func (n *Node) run(ctx context.Context, op *Operation, env expression.Env, auth 
 			maxPages = defaultMaxPages
 		}
 	}
-	urlPaging := op.Pagination != nil && op.Pagination.NextURL != ""
+	urlPaging := op.Pagination != nil && (op.Pagination.LinkHeader || op.Pagination.NextURL != "")
 	graphPaging := op.Pagination != nil && op.Pagination.GraphQLVariable != ""
 	strictPaging := urlPaging || graphPaging || (op.Pagination != nil && op.Pagination.FailOnLimit)
 	seen := map[string]bool{}
@@ -215,10 +216,15 @@ func (n *Node) run(ctx context.Context, op *Operation, env expression.Env, auth 
 		if len(items) > maxItems {
 			return nil, sdk.Permanent(fmt.Errorf("more than %d items", maxItems))
 		}
-		if op.c.next == nil {
+		if op.Pagination == nil {
 			break
 		}
-		next, err := op.c.next.Eval(env)
+		var next any
+		if op.Pagination.LinkHeader {
+			next = linkheader.Next(resp.link)
+		} else {
+			next, err = op.c.next.Eval(env)
+		}
 		if err != nil {
 			return nil, sdk.Permanent(err)
 		}
@@ -261,7 +267,7 @@ func (n *Node) build(ctx context.Context, op *Operation, env expression.Env, cur
 	if err != nil {
 		return nil, nil, err
 	}
-	if cursor != "" && op.Pagination.NextURL != "" {
+	if cursor != "" && (op.Pagination.LinkHeader || op.Pagination.NextURL != "") {
 		next, err := url.Parse(cursor)
 		if err != nil || next.User != nil || next.Opaque != "" || strings.Contains(cursor, "#") || next.Scheme != u.Scheme || !strings.EqualFold(next.Host, u.Host) {
 			return nil, nil, sdk.Permanent(errors.New("invalid or cross-origin pagination URL"))
@@ -383,6 +389,7 @@ func prune(v any) any {
 }
 
 type response struct {
+	link string
 	env  map[string]any // {statusCode, headers, body} normalized
 	body any            // exact numbers
 }
@@ -450,7 +457,7 @@ func (n *Node) do(req *http.Request, auth requestAuth, urlPaging bool) (response
 	for k, v := range resp.Header {
 		headers[strings.ToLower(k)] = strings.Join(v, ", ")
 	}
-	return response{body: body, env: map[string]any{"statusCode": resp.StatusCode, "headers": headers, "body": expression.Normalize(body)}}, nil
+	return response{body: body, link: strings.Join(resp.Header.Values("Link"), ", "), env: map[string]any{"statusCode": resp.StatusCode, "headers": headers, "body": expression.Normalize(body)}}, nil
 }
 
 // check applies errorIf, errorMessage and retryIf.

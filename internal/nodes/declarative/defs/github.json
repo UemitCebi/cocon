@@ -1,0 +1,43 @@
+{
+  "format":1,
+  "type":"github.api",
+  "version":1,
+  "displayName":"GitHub",
+  "description":"Read repository issues, including pull requests, with a fine-grained token.",
+  "category":"action",
+  "baseUrl":"https://api.github.com",
+  "credentialRequired":true,
+  "omitErrorBody":true,
+  "credentialTypes":[{
+    "type":"githubApi","displayName":"GitHub personal access token",
+    "fields":[{"name":"token","displayName":"Fine-grained token","secret":true,"required":true}],
+    "auth":{"scheme":"bearer","field":"token"}
+  }],
+  "operations":{
+    "listIssues":{
+      "displayName":"List repository issues",
+      "description":"Open issues by default. Pull requests are marked with isPullRequest.",
+      "idempotent":true,
+      "params":{"owner":{"type":"string"},"repo":{"type":"string"},"state":{"enum":["open","closed","all"]},"since":{"type":"string","description":"ISO 8601 timestamp for updates"}},
+      "required":["owner","repo"],
+      "request":{
+        "method":"GET","path":"/repos/{{ params.owner }}/{{ params.repo }}/issues",
+        "headers":{"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2026-03-10"},
+        "query":{"state":"{{ params.state ?? 'open' }}","since":"{{ params.since }}","per_page":100}
+      },
+      "response":{"items":"{{ map(response.body, ({id: #.id, number: #.number, title: #.title, state: #.state, url: #.html_url, updatedAt: #.updated_at, isPullRequest: #.pull_request != nil})) }}"},
+      "pagination":{"linkHeader":true,"maxPages":100}
+    },
+    "getIssue":{
+      "displayName":"Get repository issue",
+      "idempotent":true,
+      "params":{"owner":{"type":"string"},"repo":{"type":"string"},"number":{"type":"integer","minimum":1}},
+      "required":["owner","repo","number"],
+      "request":{
+        "method":"GET","path":"/repos/{{ params.owner }}/{{ params.repo }}/issues/{{ params.number }}",
+        "headers":{"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2026-03-10"}
+      },
+      "response":{"items":"{{ {id: response.body.id, number: response.body.number, title: response.body.title, state: response.body.state, url: response.body.html_url, updatedAt: response.body.updated_at, isPullRequest: response.body.pull_request != nil} }}"}
+    }
+  }
+}

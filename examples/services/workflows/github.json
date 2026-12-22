@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 2,
+  "name": "Keep issues only",
+  "settings": {},
+  "nodes": [
+    {
+      "id": "start",
+      "name": "Start",
+      "type": "core.manualTrigger@1",
+      "settings": {}
+    },
+    {
+      "id": "read",
+      "name": "listIssues",
+      "type": "github.api@1",
+      "credentials": {
+        "auth": {
+          "name": "github-reader"
+        }
+      },
+      "params": {
+        "operation": "listIssues",
+        "owner": "{{ json.owner }}",
+        "repo": "{{ json.repo }}"
+      },
+      "settings": {}
+    },
+    {
+      "id": "select",
+      "name": "Keep issues only",
+      "type": "core.filter@1",
+      "params": {
+        "condition": "{{ json.isPullRequest == false }}"
+      },
+      "settings": {}
+    }
+  ],
+  "connections": [
+    {
+      "from": "start",
+      "fromPort": "main",
+      "to": "read",
+      "toPort": "main"
+    },
+    {
+      "from": "read",
+      "fromPort": "main",
+      "to": "select",
+      "toPort": "main"
+    }
+  ]
+}

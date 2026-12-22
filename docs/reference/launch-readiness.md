@@ -465,6 +465,16 @@ remain unverified. Keep the Microsoft launch assessment open until the
 [trial](../../examples/microsoft/README.md#drive-to-teams-approval-trial)
 has evidence.
 
+**Connector assessment (2026-12-22).** [Google Workspace](../../examples/google/README.md)
+covers Sheets reads and appends, Drive metadata and Gmail reads using
+[ADR 0056](../decisions/0056-google-oauth.md). The [service connectors](../../examples/services/README.md)
+read Stripe PaymentIntents, Notion pages and child blocks, and Linear
+and GitHub issues. The [contribution guide](../guides/contribute-connector.md)
+includes a tested template. All 13 pinned fixtures across 12 workflows
+passed locally. CI runs them against a disposable server. Local provider
+tests verify requests and response mapping. Real provider behavior,
+consent and account-specific permissions remain unverified.
+
 ### Milestone 9: trust signals
 Reproducible benchmarks (throughput, latency, crash recovery,
 multi-tenant isolation) with scripts; threat model; CONTRIBUTING,

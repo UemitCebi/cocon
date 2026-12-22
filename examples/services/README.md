@@ -38,3 +38,14 @@ For an individual issue use `getIssue` with `issueId` such as `ENG-7`.
 The [paged query](https://linear.app/developers/pagination) reads at
 most 100 pages of 50. Larger result sets fail without returning a partial
 inventory. Limit access to the relevant teams.
+
+## GitHub
+
+Create `github-reader` (GitHub personal access token) with a fine-grained
+token restricted to a test repository and Issues read access. Run
+`github` manually with `{"owner":"…","repo":"…"}`. GitHub's
+[repository issues list](https://docs.github.com/en/rest/issues/issues#list-repository-issues)
+includes pull requests. The example filters those out using
+`isPullRequest`. Set `state` to `all` for closed issues too, or `since`
+to an ISO 8601 timestamp to narrow the results. Use `getIssue` with
+`owner`, `repo` and a numeric `number` for one record.

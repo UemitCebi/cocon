@@ -113,9 +113,14 @@ Spotted something out of date? Please open an issue.
 **Pre-1.0 ([latest release](https://github.com/UemitCebi/cocon/releases)), a solo
 project, and `cocon` is a working name.** Proven in CI: the engine and its
 chaos tests, the MCP server, approvals and audit, and every install path
-(Compose, Helm, systemd, `install.sh`, the GitHub Action). Not there yet:
-Microsoft 365 connectors and plugins. The HTTP node supports
-[OAuth2 authorization code](docs/guides/oauth2.md). Formats may change between minor versions; pin
+(Compose, Helm, systemd, `install.sh`, the GitHub Action).
+
+On main, try [Microsoft 365](examples/microsoft/README.md),
+[Google Workspace](examples/google/README.md) or
+[Stripe, Notion, Linear and GitHub](examples/services/README.md).
+The examples use pinned fixtures. Live Microsoft validation is pending.
+See [delegated OAuth2 setup](docs/guides/oauth2.md) for connected runs.
+Plugins are still planned. Formats may change between minor versions. Pin
 versions and read the release notes. What works today:
 [features](docs/reference/features.md); what comes next:
 [roadmap](docs/reference/launch-readiness.md#5-roadmap).

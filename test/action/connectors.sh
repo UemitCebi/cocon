@@ -42,5 +42,6 @@ service_token() {
 service_token stripe-reader stripeApi
 service_token notion-reader notionApi
 service_token linear-reader linearApi
+service_token github-reader githubApi
 "$COCON_BIN" validate examples/services
 "$COCON_BIN" test examples/services
