@@ -201,7 +201,7 @@ Slice 4 is done. Slice 5 starts with the gaps the 4d session found, then builds 
 #### Definition of Done (5b)
 - [x] Step 0: expressions read earlier nodes' paired items (`nodes["<id>"].json`, `.items`), checked at save time. *`TestNodesExpression` (`internal/engine/runner`), `TestNodeRefs` (`internal/engine/graph`), conformance corpus.*
 - [x] Step 1: agents act through cocon (`act`, `call_node`, traces). *`act` with `actTypes`/`actCredentials`, `POST /v1/projects/{id}/actions` and `call_node` as mode `agent` executions of a hidden workflow, traces with `end_trace` and 24-hour abandoning, `act` approval policies by node type; `TestAgentActions` (`internal/api`), `TestActScope` (`internal/auth`).*
-- [ ] Step 2: `propose_workflow` turns traces into a draft with fixtures.
+- [x] Step 2: `propose_workflow` turns traces into a draft with fixtures. *Linear drafts from at least 3 alike traces, `POST /v1/projects/{id}/proposals`; `TestProposeWorkflow` (`internal/api`), `internal/crystallize`.*
 - [ ] Step 3: promotion through the publish approval with traces as evidence.
 - [ ] Step 4: regression flags and fallback.
 

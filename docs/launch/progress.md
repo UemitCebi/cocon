@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Milestone 6, step 1 (ADR 0045 step 2): `propose_workflow` and `POST /v1/projects/{id}/proposals` turn at least 3 alike traces of a task into a linear draft with one fixture per trace and a report; values are matched inside URLs and texts too, and every generated expression is checked against the recorded traces. The twelve decisions the ADR left open were taken with the maintainer.
 - 2026-12-21: Docs site and Go vanity path verified live at <https://cocon.xebi.io/>: Workers Builds connected to the repository (every merge to `main` deploys), the go-import tag opens `<head>`, `GOPROXY=direct go list -m cocon.xebi.io@latest` resolves v0.2.0, `vanity-live` green. Repository homepage set to <https://cocon.xebi.io/> (maintainer). The home server no longer serves anything for cocon.
 - 2026-12-21: `cocon.xebi.io` serves the docs from the Cloudflare Worker (maintainer connected Workers Builds). Fix: `go list` failed on the home page (`XML syntax error on line 54`) because Material's inline script came before the go-import tag, and the go command stops there; the tag now opens `<head>`, and CI checks the built pages with the go command's parsing rules (`test/vanity/goimport.go`).
 - 2026-12-21: The docs site deploys as a Cloudflare Worker with static assets (`wrangler.jsonc`; new projects get Workers rather than Pages): same build, `_redirects` checked under `wrangler dev`, `wrangler deploy --dry-run` in CI. The Cloudflare challenge on `cocon.xebi.io` is gone (maintainer); the custom domain wins over the `*.xebi.io` tunnel record, so the tunnel stays.
@@ -51,12 +52,11 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Nothing.
+- Milestone 6: promotion on evidence (ADR 0045 step 3), then regression flags (step 4), then the demo scenario.
 
 ## Blocked on the maintainer
 - Nothing.
 
 ## Next
-- Milestone 6: crystallization steps 2–4 ([ADR 0045](../decisions/0045-crystallization.md)): `propose_workflow` first.
 - Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.
 - Maintainer decision later: Material for MkDocs reaches end of life on 2027-05-05; move the docs site to Zensical (reads the same `mkdocs.yml`; the hooks need a check) before then.

@@ -26,7 +26,7 @@ Package `cocon.xebi.io/internal/testrun`.
 - `prepare.go`: `Prepare` builds the test copy; `HasSideEffects`.
 - `assert.go`: `Observed`, `Check`, `Failure`.
 - `runner.go`: `Case`/`NewCase` (prepare and compile), `Runner.Run`, `Result`.
-- `record.go`: `Record` (loads an execution) and `RecordRuns` (pure), `Recording`, `ErrNotRecordable`.
+- `record.go`: `Record` (loads an execution), `LoadRuns` (its node runs with outputs, also used for proposals) and `RecordRuns` (pure), `Recording`, `ErrNotRecordable`.
 - `testrun_test.go`: parsing, preparation and the side-effect rule, assertions. The end-to-end path is tested in the api (`TestRunTests`) and cli (`TestTestCommand`).
 
 ## Interfaces / contracts

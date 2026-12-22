@@ -41,17 +41,32 @@ type Recording struct {
 // items become the input, nodes with side effects are pinned with what
 // they emitted, and every other node is expected to do what it did.
 func Record(ctx context.Context, st *store.Store, reg *registry.Registry, tenantID uuid.UUID, ex sqlcgen.Execution) (*Recording, error) {
-	switch {
-	case ex.Mode == Mode:
+	if ex.Mode == Mode {
 		return nil, fmt.Errorf("%w: it is a test run; record a real execution", ErrNotRecordable)
-	case ex.Status != "succeeded" && ex.Status != "failed":
-		return nil, fmt.Errorf("%w: it is %s; only succeeded and failed executions can be recorded", ErrNotRecordable, ex.Status)
-	case ex.DataPrunedAt.Valid:
-		return nil, fmt.Errorf("%w: its data was removed by retention", ErrNotRecordable)
 	}
 	def, err := st.LoadDefinition(ctx, tenantID, ex.WorkflowID, ex.VersionID)
 	if err != nil {
 		return nil, err
+	}
+	runs, err := LoadRuns(ctx, st, tenantID, ex)
+	if err != nil {
+		return nil, err
+	}
+	rec, err := RecordRuns(def, reg, ex.Status, runs)
+	if err != nil {
+		return nil, err
+	}
+	rec.Fixture.Description = "recorded from execution " + ex.ID.String()
+	return rec, nil
+}
+
+// LoadRuns loads the node runs of a finished execution with their outputs.
+func LoadRuns(ctx context.Context, st *store.Store, tenantID uuid.UUID, ex sqlcgen.Execution) ([]RecordedRun, error) {
+	switch {
+	case ex.Status != "succeeded" && ex.Status != "failed":
+		return nil, fmt.Errorf("%w: it is %s; only succeeded and failed executions can be recorded", ErrNotRecordable, ex.Status)
+	case ex.DataPrunedAt.Valid:
+		return nil, fmt.Errorf("%w: its data was removed by retention", ErrNotRecordable)
 	}
 	summaries, err := st.NodeRuns(ctx, tenantID, ex.ID)
 	if err != nil {
@@ -77,12 +92,7 @@ func Record(ctx context.Context, st *store.Store, reg *registry.Registry, tenant
 		}
 		runs = append(runs, run)
 	}
-	rec, err := RecordRuns(def, reg, ex.Status, runs)
-	if err != nil {
-		return nil, err
-	}
-	rec.Fixture.Description = "recorded from execution " + ex.ID.String()
-	return rec, nil
+	return runs, nil
 }
 
 // RecordRuns builds the fixture from a workflow version and its runs.

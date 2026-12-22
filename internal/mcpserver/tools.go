@@ -77,6 +77,10 @@ type (
 		Workflows []workflowItem `json:"workflows" jsonschema:"the workflows in source form, including those the tested ones reference"`
 		Fixtures  []fixtureItem  `json:"fixtures" jsonschema:"the fixtures to run"`
 	}
+	proposeIn struct {
+		Task   string   `json:"task" jsonschema:"the task name the attempts were recorded under with call_node, e.g. refund-order"`
+		Traces []string `json:"traces,omitempty" jsonschema:"IDs of succeeded traces of the task to use (at most 20); default: the latest 10"`
+	}
 	runWorkflowIn struct {
 		Key        string `json:"key,omitempty" jsonschema:"the workflow key, e.g. billing/sync-invoices"`
 		WorkflowID string `json:"workflowId,omitempty" jsonschema:"the workflow ID, for workflows without a key"`
@@ -212,6 +216,22 @@ func (t tools) addAuthorTools(s *mcp.Server) {
 				return t.errorResult("some workflows have validation errors; nothing was saved", ae.Body)
 			}
 			return t.result(raw, err)
+		})
+	addTool(t, s, &mcp.Tool{Name: "propose_workflow", Annotations: readOnly,
+		Description: "Turns repeated work into a workflow: compares the succeeded traces of a task (at least 3 with the same steps, recorded with call_node and end_trace) and returns a linear draft with a suggested key, one fixture per trace and a report. " +
+			"Values that never changed are literals, values that came from an earlier step are references, the rest is the workflow's input. " +
+			"Nothing is saved. Fix what report.unexplained names, check report.notCovered, then run_tests with the fixtures, deploy and request_publish as usual."},
+		func(ctx context.Context, _ *mcp.CallToolRequest, in proposeIn) (*mcp.CallToolResult, any, error) {
+			body := map[string]any{"task": in.Task}
+			for _, id := range in.Traces {
+				if _, err := uuid.Parse(id); err != nil {
+					return nil, nil, fmt.Errorf("trace %q is not a UUID", id)
+				}
+			}
+			if len(in.Traces) > 0 {
+				body["traces"] = in.Traces
+			}
+			return t.result(t.api.do(ctx, "POST", "/v1/projects/"+t.project+"/proposals", body))
 		})
 	addTool(t, s, &mcp.Tool{Name: "request_publish",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false)},

@@ -1281,6 +1281,38 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /v1/projects/{id}/proposals:
+    post:
+      summary: Propose a workflow from the succeeded traces of a task (workflow:write and execution:read; ADR 0045)
+      description: >-
+        Compares succeeded traces of the task (default: the latest 10) and
+        builds a linear draft from the largest group with the same steps. Needs
+        at least 3 such traces; with fewer, definition is null and the report
+        says why. Nothing is saved. The answer holds the traces' real data.
+      operationId: proposeWorkflow
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [task]
+              additionalProperties: false
+              properties:
+                task: { type: string, example: "refund-order" }
+                traces: { type: array, maxItems: 20, items: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: The proposal
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Proposal" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/traces/{id}:
     get:
       summary: A trace with its executions in call order (execution:read; ADR 0045)
@@ -1988,6 +2020,70 @@ components:
         createdAt: { type: string, format: date-time }
         lastCallAt: { type: string, format: date-time }
         endedAt: { type: string, format: date-time }
+    Proposal:
+      type: object
+      required: [task, key, definition, fixtures, report, issues]
+      properties:
+        task: { type: string }
+        key: { type: string, description: "a free key derived from the task" }
+        definition: { allOf: [{ $ref: "#/components/schemas/Definition" }], nullable: true, description: "source form; null without enough alike traces" }
+        fixtures:
+          type: array
+          description: one per used trace
+          items:
+            type: object
+            required: [key, name, fixture]
+            properties:
+              key: { type: string }
+              name: { type: string, example: "trace-0f3a9c1b2d4e" }
+              fixture: { $ref: "#/components/schemas/Fixture" }
+        issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+        report:
+          type: object
+          required: [used, params, inputs, unexplained, notCovered, ignoredCalls, warnings]
+          properties:
+            used: { type: array, items: { type: string, format: uuid } }
+            params:
+              type: array
+              items:
+                type: object
+                required: [nodeId, path, kind]
+                properties:
+                  nodeId: { type: string }
+                  path: { type: string, example: "body.amount" }
+                  kind: { type: string, enum: [literal, input, reference] }
+                  expression: { type: string, example: "{{ json.body.total }}" }
+            inputs: { type: array, items: { type: string }, description: "fields of the workflow's input" }
+            unexplained:
+              type: array
+              items:
+                type: object
+                required: [nodeId, path, reason]
+                properties:
+                  nodeId: { type: string }
+                  path: { type: string }
+                  reason: { type: string }
+            notCovered:
+              type: array
+              items:
+                type: object
+                required: [traces, reason]
+                properties:
+                  shape: { type: array, items: { type: string } }
+                  traces: { type: array, items: { type: string, format: uuid } }
+                  reason: { type: string }
+            ignoredCalls:
+              type: array
+              description: calls that failed inside a succeeded trace
+              items:
+                type: object
+                required: [traceId, executionId, type]
+                properties:
+                  traceId: { type: string, format: uuid }
+                  executionId: { type: string, format: uuid }
+                  type: { type: string }
+                  error: { type: string }
+            warnings: { type: array, items: { type: string } }
     Project:
       type: object
       required: [id, name, role, createdAt]

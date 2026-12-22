@@ -104,6 +104,53 @@ func (q *Queries) InsertTrace(ctx context.Context, arg InsertTraceParams) error 
 	return err
 }
 
+const succeededTraces = `-- name: SucceededTraces :many
+SELECT id, tenant_id, project_id, task, token_id, user_id, status, note, calls, created_at, last_call_at, ended_at FROM agent_traces
+WHERE project_id = $1 AND task = $2 AND status = 'succeeded'
+ORDER BY id DESC LIMIT $3
+`
+
+type SucceededTracesParams struct {
+	ProjectID uuid.UUID `json:"project_id"`
+	Task      string    `json:"task"`
+	Limit     int32     `json:"limit"`
+}
+
+// The latest succeeded traces of a task, newest first (evidence for a
+// proposal).
+func (q *Queries) SucceededTraces(ctx context.Context, arg SucceededTracesParams) ([]AgentTrace, error) {
+	rows, err := q.db.Query(ctx, succeededTraces, arg.ProjectID, arg.Task, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentTrace
+	for rows.Next() {
+		var i AgentTrace
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ProjectID,
+			&i.Task,
+			&i.TokenID,
+			&i.UserID,
+			&i.Status,
+			&i.Note,
+			&i.Calls,
+			&i.CreatedAt,
+			&i.LastCallAt,
+			&i.EndedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const touchTrace = `-- name: TouchTrace :one
 UPDATE agent_traces SET calls = calls + 1, last_call_at = now()
 WHERE id = $1 AND project_id = $2 AND token_id = $3 AND status = 'open'
@@ -146,6 +193,48 @@ func (q *Queries) TraceExecutions(ctx context.Context, traceID pgtype.UUID) ([]T
 	for rows.Next() {
 		var i TraceExecutionsRow
 		if err := rows.Scan(&i.ID, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tracesByID = `-- name: TracesByID :many
+SELECT id, tenant_id, project_id, task, token_id, user_id, status, note, calls, created_at, last_call_at, ended_at FROM agent_traces WHERE project_id = $1 AND id = ANY($2::uuid[]) ORDER BY id DESC
+`
+
+type TracesByIDParams struct {
+	ProjectID uuid.UUID   `json:"project_id"`
+	Ids       []uuid.UUID `json:"ids"`
+}
+
+func (q *Queries) TracesByID(ctx context.Context, arg TracesByIDParams) ([]AgentTrace, error) {
+	rows, err := q.db.Query(ctx, tracesByID, arg.ProjectID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentTrace
+	for rows.Next() {
+		var i AgentTrace
+		if err := rows.Scan(
+			&i.ID,
+			&i.TenantID,
+			&i.ProjectID,
+			&i.Task,
+			&i.TokenID,
+			&i.UserID,
+			&i.Status,
+			&i.Note,
+			&i.Calls,
+			&i.CreatedAt,
+			&i.LastCallAt,
+			&i.EndedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
