@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Milestone 8.5, [Drive](../architecture/modules/nodes-drive.md) for OneDrive and SharePoint libraries. Merged in #138.
 - 2026-12-22: Milestone 8.4, [Outlook](../../examples/microsoft/README.md) send, list and get with scheduled inbox polling. Merged in #137.
 - 2026-12-22: Milestone 8.3, [Teams channel messages](../../examples/microsoft/README.md) with a pinned notification workflow. Merged in #136.
 - 2026-12-22: Milestone 8.2, [Microsoft Entra presets](../guides/oauth2.md#microsoft-entra-id-presets) in the credential editor. Merged in #135.
@@ -75,12 +76,12 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- 2026-12-22: Milestone 8.5, [Drive](../architecture/modules/nodes-drive.md) for OneDrive and SharePoint libraries.
+- 2026-12-22: Milestone 8.6, [Excel tables](../../examples/microsoft/README.md) with a pinned ingestion workflow.
 
 ## Blocked on the maintainer
 - Nothing.
 
 ## Next
-- Milestone 8.6. Excel tables, followed by live Microsoft validation.
+- Milestone 8.7. Cross-connector workflow and live Microsoft validation.
 - Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.
 - Maintainer decision later: Material for MkDocs reaches end of life on 2027-05-05; move the docs site to Zensical (reads the same `mkdocs.yml`; the hooks need a check) before then.

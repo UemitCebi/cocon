@@ -137,3 +137,48 @@ func TestOutlook(t *testing.T) {
 		}
 	}
 }
+
+func TestExcel(t *testing.T) {
+	const base = "/v1.0/me/drive/items/book/workbook/tables"
+	srv, calls := fakeAPI(t, func(r *http.Request) (int, any) {
+		if r.Header.Get("Authorization") != "Bearer graph-grant" {
+			t.Error("grant missing")
+		}
+		switch r.URL.Path {
+		case base:
+			return 200, map[string]any{"value": []any{map[string]any{"name": "Sales"}}}
+		case base + "/Sales/rows":
+			if r.URL.Query().Get("$skip") != "1" || r.URL.Query().Get("$top") != "2" {
+				t.Error(r.URL)
+			}
+			return 200, map[string]any{"value": []any{map[string]any{"index": 1, "values": [][]any{{"A", 2}}}}}
+		case base + "/Sales/rows/add":
+			return 200, map[string]any{"index": 2, "values": [][]any{{"B", 3}}}
+		}
+		t.Error(r.URL)
+		return 404, nil
+	})
+	for _, tc := range []struct {
+		op, key string
+		params  map[string]any
+	}{
+		{"listTables", "name", map[string]any{}},
+		{"readRows", "values", map[string]any{"tableId": "Sales", "skip": 1, "top": 2}},
+		{"appendRows", "index", map[string]any{"tableId": "Sales", "values": []any{[]any{"B", 3}, []any{"C", 4}}}},
+	} {
+		tc.params["itemId"] = "book"
+		tc.params["operation"] = tc.op
+		n, in := graphNode(t, "excel", srv, tc.params)
+		out, err := sdktest.Run(t.Context(), n, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := out.Ports["main"]; len(got) != 1 || got[0].JSON[tc.key] == nil || n.Describe().Idempotent {
+			t.Fatal(got)
+		}
+	}
+	b, _ := json.Marshal((*calls)[2].Body)
+	if (*calls)[2].Method != "POST" || string(b) != `{"values":[["B",3],["C",4]]}` {
+		t.Error(string(b))
+	}
+}

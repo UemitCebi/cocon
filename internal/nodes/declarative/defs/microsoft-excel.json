@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "type": "microsoft.excel",
+  "version": 1,
+  "displayName": "Microsoft Excel",
+  "description": "Work with tables in a workbook in the connected user's OneDrive. Requires delegated Files.ReadWrite.",
+  "category": "action",
+  "baseUrl": "https://graph.microsoft.com/v1.0",
+  "credentialRequired": true,
+  "credentialTypes": [{"type":"oauth2AuthorizationCode"}],
+  "operations": {
+    "listTables": {
+      "displayName": "List workbook tables",
+      "idempotent": true,
+      "params": {"itemId":{"type":"string","description":"Workbook item ID"}},
+      "required":["itemId"],
+      "request":{"method":"GET","path":"/me/drive/items/{{ params.itemId }}/workbook/tables"},
+      "response":{"items":"{{ response.body.value }}"},
+      "pagination":{"nextUrl":"{{ response.body['@odata.nextLink'] }}","maxPages":100}
+    },
+    "readRows": {
+      "displayName": "Read table rows",
+      "description":"Returns one item per row, including index and the two-dimensional values array.",
+      "idempotent":true,
+      "params":{
+        "itemId":{"type":"string","description":"Workbook item ID"},
+        "tableId":{"type":"string","description":"Table name or ID"},
+        "skip":{"type":"integer","minimum":0},
+        "top":{"type":"integer","minimum":1}
+      },
+      "required":["itemId","tableId"],
+      "request":{
+        "method":"GET",
+        "path":"/me/drive/items/{{ params.itemId }}/workbook/tables/{{ params.tableId }}/rows",
+        "query":{"$skip":"{{ params.skip }}","$top":"{{ params.top }}"}
+      },
+      "response":{"items":"{{ response.body.value }}"},
+      "pagination":{"nextUrl":"{{ response.body['@odata.nextLink'] }}","maxPages":100}
+    },
+    "appendRows": {
+      "displayName": "Append table rows",
+      "description":"Append an array of rows in column order. Retrying can duplicate rows.",
+      "idempotent":false,
+      "params":{
+        "itemId":{"type":"string","description":"Workbook item ID"},
+        "tableId":{"type":"string","description":"Table name or ID"},
+        "values":{"type":"array","items":{"type":"array"},"description":"Two-dimensional array of cell values"}
+      },
+      "required":["itemId","tableId","values"],
+      "request":{
+        "method":"POST",
+        "path":"/me/drive/items/{{ params.itemId }}/workbook/tables/{{ params.tableId }}/rows/add",
+        "body":{"values":"{{ params.values }}"}
+      },
+      "response":{"items":"{{ {index: response.body.index, values: response.body.values} }}"}
+    }
+  }
+}
