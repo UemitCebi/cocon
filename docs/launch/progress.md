@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Milestone 8.14, [Notion](../../examples/services/README.md) page metadata and child blocks. Merged in #147.
 - 2026-12-22: Milestone 8.13, [Stripe](../../examples/services/README.md) PaymentIntent reads. Merged in #146.
 - 2026-12-22: Milestone 8.12, [Gmail](../../examples/google/README.md) message search, metadata and optional MIME payload. Merged in #145.
 - 2026-12-22: Milestone 8.11, [Google Drive](../../examples/google/README.md) metadata and bounded file listing. Merged in #144.
@@ -84,12 +85,12 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- 2026-12-22: Milestone 8.14, [Notion](../../examples/services/README.md) page metadata and child blocks.
+- 2026-12-22: Milestone 8.15, [Linear](../../examples/services/README.md) issue queries and GraphQL pagination.
 
 ## Blocked on the maintainer
 - Live Microsoft trial requires a dedicated test tenant, human consent, test destinations and an approver. No credentials in chat.
 
 ## Next
-- Milestone 8.15. Linear and GitHub.
+- Milestone 8.16. GitHub issues and milestone assessment.
 - Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.
 - Maintainer decision later: Material for MkDocs reaches end of life on 2027-05-05; move the docs site to Zensical (reads the same `mkdocs.yml`; the hooks need a check) before then.

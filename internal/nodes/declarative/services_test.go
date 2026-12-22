@@ -121,3 +121,67 @@ func TestNotion(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestLinear(t *testing.T) {
+	type obj = map[string]any
+	srv, calls := fakeAPI(t, func(r *http.Request) (int, any) {
+		if r.Method != "POST" || r.URL.RequestURI() != "/graphql" || r.Header.Get("Authorization") != "test-key" {
+			t.Error("wrong GraphQL request")
+		}
+		return 200, obj{"data": obj{"issues": obj{"nodes": []any{obj{"id": "a"}}, "pageInfo": obj{"hasNextPage": true, "endCursor": "cursor"}}}}
+	})
+	run := func(s *httptest.Server, p obj) ([]sdk.Item, error) {
+		return serviceRun(t, s, "linear", "https://api.linear.app", p)
+	}
+	if _, err := run(srv, obj{"operation": "listIssues"}); err == nil || len(*calls) != 2 {
+		t.Fatal(err)
+	}
+	for i, c := range *calls {
+		vars, ok := c.Body["variables"].(map[string]any)
+		if !ok || (i == 0 && len(vars) != 0) || (i == 1 && vars["after"] != "cursor") {
+			t.Fatal(c)
+		}
+	}
+	for _, errors := range []bool{false, true} {
+		server, requests := fakeAPI(t, func(*http.Request) (int, any) {
+			data := obj{"data": obj{"issue": obj{"id": "x"}, "issues": obj{"nodes": []any{obj{"id": "x"}}, "pageInfo": obj{"hasNextPage": false}}}}
+			if errors {
+				data["errors"] = []any{obj{"message": "private"}}
+			}
+			return 200, data
+		})
+		for _, p := range []obj{{"operation": "getIssue", "issueId": "ENG-7"}, {"operation": "listIssues"}} {
+			items, err := run(server, p)
+			if errors {
+				if err == nil || strings.Contains(err.Error(), "private") {
+					t.Fatal(err)
+				}
+			} else if err != nil || len(items) != 1 || items[0].JSON["id"] != "x" {
+				t.Fatal(items, err)
+			}
+		}
+		c := (*requests)[0]
+		if c.Body["variables"].(map[string]any)["id"] != "ENG-7" || strings.Contains(c.Body["query"].(string), "ENG-7") {
+			t.Fatal(c)
+		}
+	}
+}
+
+func TestGraphQLPaginationValidation(t *testing.T) {
+	const def = `{"format":1,"type":"example.api","version":1,"displayName":"Example","baseUrl":"https://example.invalid",
+ "operations":{"list":{"displayName":"List","idempotent":true,"request":{"method":"POST","path":"/graphql","body":{"variables":{}}},
+ "pagination":{"next":"{{ response.body.next }}","graphqlVariable":"after"}}}}`
+	if _, err := Load([]byte(def)); err != nil {
+		t.Fatal(err)
+	}
+	for from, to := range map[string]string{
+		`"idempotent":true`:         `"idempotent":false`,
+		`"variables":{}`:            `"variables":{"after":"unsafe"}`,
+		`"graphqlVariable":"after"`: `"graphqlVariable":"after","param":"after"`,
+		`"variables"`:               `"other"`,
+	} {
+		if _, err := Load([]byte(strings.Replace(def, from, to, 1))); err == nil {
+			t.Errorf("accepted %s", to)
+		}
+	}
+}

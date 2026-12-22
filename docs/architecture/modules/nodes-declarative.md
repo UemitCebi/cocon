@@ -149,3 +149,17 @@ provider bodies.
   children (up to 100 pages). It emits id, type, hasChildren and the
   concatenated plain text of rich text spans. Both operations are
   idempotent and exclude file objects.
+- `linear.api@1` uses `linearApi` with a personal key in Authorization.
+  `getIssue` accepts `issueId`. `listIssues` requests 50 records per page
+  in updated order. Both queries are idempotent and reject partial data
+  when GraphQL returns errors, including HTTP 200 responses.
+
+### GraphQL pagination
+
+Set `pagination.graphqlVariable` to an unused variable name, such as
+`after`, and `next` to the response cursor expression. This mode requires
+an idempotent JSON POST with a `variables` object and cannot be combined
+with query or URL pagination. The first request uses the template.
+Subsequent requests add the cursor to a fresh copy of the variables,
+keeping the query unchanged. Repeated cursors and continuations beyond
+`maxPages` fail. See [Linear](../../../internal/nodes/declarative/defs/linear.json).

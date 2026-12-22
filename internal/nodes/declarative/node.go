@@ -178,7 +178,8 @@ func (n *Node) run(ctx context.Context, op *Operation, env expression.Env, auth 
 		}
 	}
 	urlPaging := op.Pagination != nil && op.Pagination.NextURL != ""
-	strictPaging := urlPaging || (op.Pagination != nil && op.Pagination.FailOnLimit)
+	graphPaging := op.Pagination != nil && op.Pagination.GraphQLVariable != ""
+	strictPaging := urlPaging || graphPaging || (op.Pagination != nil && op.Pagination.FailOnLimit)
 	seen := map[string]bool{}
 	cursor := ""
 	for page := 0; page < maxPages; page++ {
@@ -187,11 +188,15 @@ func (n *Node) run(ctx context.Context, op *Operation, env expression.Env, auth 
 			return nil, err
 		}
 		if strictPaging {
-			if seen[req.URL.String()] {
-				cancel()
-				return nil, sdk.Permanent(errors.New("repeated pagination URL"))
+			key := req.URL.String()
+			if graphPaging {
+				key = cursor
 			}
-			seen[req.URL.String()] = true
+			if seen[key] {
+				cancel()
+				return nil, sdk.Permanent(errors.New("repeated pagination URL or cursor"))
+			}
+			seen[key] = true
 		}
 		resp, err := n.do(req, auth, urlPaging)
 		cancel()
@@ -263,7 +268,7 @@ func (n *Node) build(ctx context.Context, op *Operation, env expression.Env, cur
 		}
 		u = next
 	} else {
-		if cursor != "" {
+		if cursor != "" && op.Pagination.Param != "" {
 			q.Set(op.Pagination.Param, cursor)
 		}
 		u.RawQuery = q.Encode()
@@ -276,6 +281,15 @@ func (n *Node) build(ctx context.Context, op *Operation, env expression.Env, cur
 			return nil, nil, sdk.Permanent(err)
 		}
 		v = prune(v)
+		if cursor != "" && op.Pagination.GraphQLVariable != "" {
+			// prune made a fresh object. Keep the query and all other variables intact.
+			obj, _ := v.(map[string]any)
+			vars, ok := obj["variables"].(map[string]any)
+			if !ok {
+				return nil, nil, sdk.Permanent(errors.New("missing GraphQL variables"))
+			}
+			vars[op.Pagination.GraphQLVariable] = cursor
+		}
 		if op.Request.BodyType == "form" {
 			form, err := values(v)
 			if err != nil {

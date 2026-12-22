@@ -101,11 +101,12 @@ type Response struct {
 
 // Pagination follows a query cursor or a complete same-origin GET URL.
 type Pagination struct {
-	FailOnLimit bool   `json:"failOnLimit,omitempty"`
-	NextURL     string `json:"nextUrl,omitempty"`
-	Next        string `json:"next"`
-	Param       string `json:"param"`
-	MaxPages    int    `json:"maxPages,omitempty"`
+	GraphQLVariable string `json:"graphqlVariable,omitempty"`
+	FailOnLimit     bool   `json:"failOnLimit,omitempty"`
+	NextURL         string `json:"nextUrl,omitempty"`
+	Next            string `json:"next"`
+	Param           string `json:"param"`
+	MaxPages        int    `json:"maxPages,omitempty"`
 }
 
 type compiled struct {
@@ -284,7 +285,14 @@ func (op *Operation) compile() error {
 		return errors.New("errorMessage and retryIf need errorIf")
 	}
 	if p := op.Pagination; p != nil {
-		if p.NextURL != "" {
+		if p.GraphQLVariable != "" {
+			body, _ := rq.Body.(map[string]any)
+			variables, ok := body["variables"].(map[string]any)
+			_, used := variables[p.GraphQLVariable]
+			if p.Next == "" || p.NextURL != "" || p.Param != "" || !identRe.MatchString(p.GraphQLVariable) || rq.Method != "POST" || rq.BodyType == "form" || !op.Idempotent || !ok || used {
+				return errors.New("graphqlVariable requires an unused variable in an idempotent JSON POST with next and no other pagination target")
+			}
+		} else if p.NextURL != "" {
 			if p.Next != "" || p.Param != "" || rq.Method != "GET" {
 				return errors.New("nextUrl requires GET without cursor pagination")
 			}
