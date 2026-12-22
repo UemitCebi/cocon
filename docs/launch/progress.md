@@ -11,6 +11,11 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Verified [v0.4.0](https://github.com/UemitCebi/cocon/releases/tag/v0.4.0) at `94ffb4d` after the maintainer pushed the tag.
+  - [Release](https://github.com/UemitCebi/cocon/actions/runs/51080674648) and [image](https://github.com/UemitCebi/cocon/actions/runs/51080674559) passed. Cosign verified the checksum file and image against their respective tag workflows. All six archives and six SPDX SBOMs matched the signed checksums. All four Homebrew cask hashes matched. A fresh cask install in an isolated prefix produced the same binary as the signed macOS arm64 archive.
+  - `install.sh` installed `cocon v0.4.0 (94ffb4d)` on macOS and Debian 12 (both arm64). The macOS run selected the latest release and verified its signature. Image tags `0.4` and `0.4.0` share the amd64/arm64 index `sha256:204adc0e0ec83066bbbf1a682fa8d09e3aeca513d1da997648cd047679995a65`.
+  - Both demos passed with `--yes --image ghcr.io/uemitcebi/cocon:0.4.0` on isolated ports. Worker loss led to one recovery and one report. Crystallization passed three fixtures, reduced three calls to one and flagged the changed shop API. The served review page matched the tagged build.
+  - Source installation caveat, also present in v0.3.0. `go list -m cocon.xebi.io@v0.4.0` resolves, but Go rejects `go install cocon.xebi.io/cmd/cocon@v0.4.0` because of the local SDK replacement. Verified [installation from a tagged checkout](../guides/install-cli.md#from-source) with `go install ./cmd/cocon`.
 - 2026-12-22: Prepared v0.4.0 for the review UI and delegated OAuth2. Compose, Helm, systemd and pinned examples target 0.4.0. No new migrations. See the [upgrade notes](../../.github/release-notes/v0.4.0.md).
 - 2026-12-22: Milestone 7 closed. The [milestone 7 assessment](../reference/launch-readiness.md#milestone-7-review-ui-then-oauth2-authorization-code) answers yes for a team trial from main and yes for engineers putting agents near production systems. The browser trial covers setup through failure diagnosis. Human timings remain unmeasured. The pinned v0.3.0 image still has the earlier view.
 - 2026-12-22: Milestone 7 step 6. [OAuth2 authorization code](../guides/oauth2.md) with PKCE, encrypted grants and serialized refresh. CI uses a fake provider. No live Entra account was used.
@@ -69,7 +74,7 @@ what happened against it. Newest first within each section.
 None.
 
 ## Blocked on the maintainer
-- Tag v0.4.0 after the preparation PR is merged and main is green. Then verify the signed image, CLI archives, cask and pinned demos.
+- Nothing.
 
 ## Next
 - Milestone 8. Microsoft 365 connectors first, then Google (D17), with fixtures and examples.

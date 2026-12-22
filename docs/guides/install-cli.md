@@ -61,8 +61,16 @@ is not notarized by Apple. Remove the flag once:
 ## From source
 
 ```sh
-go install cocon.xebi.io/cmd/cocon@latest   # Go 1.27; `cocon version` then prints "dev"
+git clone --depth 1 --branch v0.4.0 https://github.com/UemitCebi/cocon.git
+cd cocon
+go install ./cmd/cocon
 ```
+
+Use Go 1.27. The source build reports `cocon dev (none)`. The SDK lives
+in a separate module under `pkg/sdk`. The local `replace` directive in
+`go.mod` requires the checkout, so Go rejects a versioned `go install`
+from outside the repository. Use a release archive for a version-stamped
+binary.
 
 ## Verifying a release
 
