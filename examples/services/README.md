@@ -16,3 +16,14 @@ a large list. Use `getPaymentIntent` with `paymentIntentId` for one
 [record](https://docs.stripe.com/api/payment_intents/retrieve).
 Amounts are in the currency's minor unit. The connector cannot create
 charges or issue refunds.
+
+## Notion
+
+Create `notion-reader` (Notion connection) with an internal token
+and read content access. Share a test page with that connection.
+Run `notion` with `{"pageId":"…"}` to [list its immediate children](https://developers.notion.com/reference/get-block-children)
+and keep nonempty rich text as plain text. The workflow skips files
+and blocks without rich text. Pass a child ID as `blockId` to explore
+a nested level. For the page URL and edit time, use
+[`getPage`](https://developers.notion.com/reference/retrieve-a-page)
+with `pageId`. Restrict access to stored outputs containing page text.

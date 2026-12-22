@@ -1,0 +1,36 @@
+{
+  "format":1,
+  "type":"notion.api",
+  "version":1,
+  "displayName":"Notion",
+  "description":"Read page metadata and immediate child blocks with a Notion connection.",
+  "category":"action",
+  "baseUrl":"https://api.notion.com/v1",
+  "credentialRequired":true,
+  "omitErrorBody":true,
+  "credentialTypes":[{
+    "type":"notionApi","displayName":"Notion connection",
+    "fields":[{"name":"token","displayName":"Internal connection token","secret":true,"required":true}],
+    "auth":{"scheme":"bearer","field":"token"}
+  }],
+  "operations":{
+    "getPage":{
+      "displayName":"Get page metadata",
+      "idempotent":true,
+      "params":{"pageId":{"type":"string"}},
+      "required":["pageId"],
+      "request":{"method":"GET","path":"/pages/{{ params.pageId }}","headers":{"Notion-Version":"2026-12-01"}},
+      "response":{"items":"{{ {id: response.body.id, url: response.body.url, lastEditedTime: response.body.last_edited_time, inTrash: response.body.in_trash} }}"}
+    },
+    "listBlocks":{
+      "displayName":"List child blocks",
+      "description":"Read one level. Supply a page or block ID and follow hasChildren for nested content.",
+      "idempotent":true,
+      "params":{"blockId":{"type":"string"}},
+      "required":["blockId"],
+      "request":{"method":"GET","path":"/blocks/{{ params.blockId }}/children","headers":{"Notion-Version":"2026-12-01"},"query":{"page_size":100}},
+      "response":{"items":"{{ map(response.body.results, ({id: #.id, type: #.type, hasChildren: #.has_children, text: join(map(#[#.type]?.rich_text ?? [], #.plain_text), '')})) }}"},
+      "pagination":{"next":"{{ response.body.next_cursor }}","param":"start_cursor","maxPages":100,"failOnLimit":true}
+    }
+  }
+}

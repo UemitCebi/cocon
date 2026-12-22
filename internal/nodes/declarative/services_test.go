@@ -86,3 +86,38 @@ func TestStripe(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestNotion(t *testing.T) {
+	type obj = map[string]any
+	srv, _ := fakeAPI(t, func(r *http.Request) (int, any) {
+		if r.Method != "GET" || r.Header.Get("Authorization") != "Bearer test-key" || r.Header.Get("Notion-Version") != "2026-12-01" {
+			t.Error("wrong request")
+		}
+		switch r.URL.Path {
+		case "/pages/p":
+			return 200, obj{"id": "p", "in_trash": false, "cover": "private"}
+		case "/blocks/p/children":
+			if r.URL.Query().Get("start_cursor") == "" {
+				return 200, obj{"results": []any{obj{"id": "a", "type": "paragraph", "has_children": true, "paragraph": obj{"rich_text": []any{obj{"plain_text": "One "}, obj{"plain_text": "two", "href": "private"}}}}}, "next_cursor": "opaque+"}
+			}
+			if r.URL.Query().Get("start_cursor") != "opaque+" {
+				t.Error(r.URL)
+			}
+			return 200, obj{"results": []any{obj{"id": "b", "type": "file", "has_children": false, "file": obj{"url": "private"}}}, "next_cursor": nil}
+		}
+		return 404, nil
+	})
+	run := func(p obj) ([]sdk.Item, error) { return serviceRun(t, srv, "notion", "https://api.notion.com/v1", p) }
+	page, err := run(obj{"operation": "getPage", "pageId": "p"})
+	if err != nil || len(page) != 1 || page[0].JSON["inTrash"] != false || page[0].JSON["cover"] != nil {
+		t.Fatal(page, err)
+	}
+	blocks, err := run(obj{"operation": "listBlocks", "blockId": "p"})
+	b, _ := json.Marshal(blocks)
+	if err != nil || len(blocks) != 2 || blocks[0].JSON["text"] != "One two" || blocks[1].JSON["text"] != "" || strings.Contains(string(b), "private") {
+		t.Fatal(blocks, err)
+	}
+	if _, err := run(obj{"operation": "getPage", "pageId": "missing"}); err == nil || sdk.IsRetryable(err) {
+		t.Fatal(err)
+	}
+}
