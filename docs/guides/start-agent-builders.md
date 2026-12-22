@@ -58,7 +58,8 @@ Details and the tools each capability lists:
 ## 5. From agent work to workflows
 
 Agents that `act` group their calls into traces per task. Repeated
-successful traces are the evidence from which cocon will propose a
-reviewed, deterministic workflow, so routine work stops costing tokens
-([crystallization, ADR 0045](../decisions/0045-crystallization.md); the
-first step ships, proposals are next).
+successful traces are the evidence from which `propose_workflow` builds a
+workflow draft with fixtures, which a person reviews and publishes, so
+routine work stops costing tokens
+([guide](agents-mcp.md#from-repeated-work-to-a-workflow),
+[ADR 0045](../decisions/0045-crystallization.md)).

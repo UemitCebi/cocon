@@ -200,6 +200,18 @@ With the `act` capability you can do work in other systems one step at a time, w
 - Not available as actions: triggers, Loop, Wait, approvals, sub-workflows, Respond to Webhook, workflow state and deduplication. Build a workflow for those.
 - An `act` approval policy can make actions wait for a person, for all node types or some (`list_approval_policies` shows them): `call_node` then returns an approval. Once approved, the action runs; `get_approval` shows its `executionId` and `traceId`.
 
+## From traces to a workflow (propose_workflow)
+
+After a task has succeeded at least three times with the same steps, `propose_workflow` with the `task` (needs `author`) compares those traces and returns a linear draft. Nothing is saved.
+
+- `definition` and `key`: the draft in source form. The trigger is `start`, the calls are `step1`, `step2`, …; helper nodes such as `step2-input` rebuild a step's input where it differed from the output before it. A value that was the same every time is a literal; a value found in the input or an earlier output is an expression; the rest is a field of the workflow's input.
+- `fixtures`: one per trace, ready for `run_tests` with the definition. Nodes that reach other systems are pinned with what they returned, so the fixtures do not check those nodes' parameters; cocon has compared the parameters with the traces for you and lists differences in the report. They hold real data: replace personal data before you store them.
+- `report.unexplained`: look here first. Each entry is a value that changed and matches nothing earlier. If you computed it (a total, a formatted date), add a Set or Code node that computes it and remove the input; if a person or another system gave it to you, it is rightly an input.
+- `report.params` with kind `literal`: check that a value that happened to be equal in all traces is really constant.
+- `report.notCovered` and `report.ignoredCalls`: traces with other steps (loops over items, branches) and calls that failed. Add a Split Out, If or Switch if the workflow must handle them.
+
+Then `validate_workflow`, `run_tests`, `deploy` and `request_publish` as for any workflow. If you rename nodes or inputs, change the fixtures too.
+
 ## Repository layout
 
 When you keep workflows in files (the `cocon` CLI deploys them):

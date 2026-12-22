@@ -23,3 +23,13 @@ RETURNING *;
 -- name: TraceExecutions :many
 -- The calls of a trace in order.
 SELECT id, status FROM executions WHERE trace_id = $1 ORDER BY id;
+
+-- name: SucceededTraces :many
+-- The latest succeeded traces of a task, newest first (evidence for a
+-- proposal).
+SELECT * FROM agent_traces
+WHERE project_id = $1 AND task = $2 AND status = 'succeeded'
+ORDER BY id DESC LIMIT $3;
+
+-- name: TracesByID :many
+SELECT * FROM agent_traces WHERE project_id = $1 AND id = ANY(sqlc.arg('ids')::uuid[]) ORDER BY id DESC;

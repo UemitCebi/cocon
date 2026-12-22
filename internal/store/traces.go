@@ -123,6 +123,37 @@ func (s *Store) Trace(ctx context.Context, tenantID, id uuid.UUID) (Trace, []uui
 	return toTrace(t), ids, nil
 }
 
+// SucceededTraces returns the latest succeeded traces of a task, newest
+// first.
+func (s *Store) SucceededTraces(ctx context.Context, tenantID, projectID uuid.UUID, task string, limit int) ([]Trace, error) {
+	return s.traces(ctx, tenantID, func(q *sqlcgen.Queries) ([]sqlcgen.AgentTrace, error) {
+		return q.SucceededTraces(ctx, sqlcgen.SucceededTracesParams{ProjectID: projectID, Task: task, Limit: int32(limit)}) //nolint:gosec // bounded by the caller
+	})
+}
+
+// TracesByID returns the given traces of a project, newest first; unknown
+// IDs are left out.
+func (s *Store) TracesByID(ctx context.Context, tenantID, projectID uuid.UUID, ids []uuid.UUID) ([]Trace, error) {
+	return s.traces(ctx, tenantID, func(q *sqlcgen.Queries) ([]sqlcgen.AgentTrace, error) {
+		return q.TracesByID(ctx, sqlcgen.TracesByIDParams{ProjectID: projectID, Ids: nonNilIDs(ids)})
+	})
+}
+
+func (s *Store) traces(ctx context.Context, tenantID uuid.UUID, query func(*sqlcgen.Queries) ([]sqlcgen.AgentTrace, error)) ([]Trace, error) {
+	var rows []sqlcgen.AgentTrace
+	if err := s.InTenant(ctx, tenantID, func(q *sqlcgen.Queries) (err error) {
+		rows, err = query(q)
+		return err
+	}); err != nil {
+		return nil, fmt.Errorf("store: traces: %w", err)
+	}
+	out := make([]Trace, len(rows))
+	for i, r := range rows {
+		out[i] = toTrace(r)
+	}
+	return out, nil
+}
+
 // EndTrace closes an open trace of the token with an outcome (succeeded
 // or failed).
 func (s *Store) EndTrace(ctx context.Context, tenantID, projectID, tokenID, id uuid.UUID, outcome string, note *string) (Trace, error) {

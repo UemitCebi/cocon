@@ -226,8 +226,39 @@ cocon agent-token create --project default --name "support agent" \
 The agent names each kind of work with a stable `task` (`refund-order`)
 and groups the calls of one attempt into a trace, which it closes with
 `end_trace` as succeeded or failed. Traces without a call for 24 hours are
-closed as abandoned. Succeeded traces of a task are the evidence from
-which cocon will propose a workflow ([ADR 0045](../decisions/0045-crystallization.md)).
+closed as abandoned.
+
+### From repeated work to a workflow
+
+Once a task has succeeded at least three times with the same steps, an
+`author` agent calls `propose_workflow` with the task
+([ADR 0045](../decisions/0045-crystallization.md)). cocon compares the
+traces and answers with a linear workflow draft, one fixture per trace and
+a report. For three refunds the agent did step by step, the second step of
+the draft reads:
+
+```json
+{"id": "step2", "type": "http.request@1", "credentials": {"auth": {"name": "shop-api"}},
+ "params": {"method": "POST", "url": "https://shop.example.com/orders/{{ nodes[\"start\"].json.orderId }}/refund",
+            "body": {"amount": "{{ json.body.total }}", "currency": "EUR"}}}
+```
+
+`EUR` was the same every time, the amount came out of step 1, and the order
+number is the workflow's input. The report names values it could not
+explain, traces with other steps (loops, branches) and calls that failed.
+
+Nothing is saved: the agent fixes the draft, runs the fixtures and deploys
+it, and a person publishes it, as with every workflow. The same works
+without MCP:
+
+```sh
+curl -X POST "$COCON_URL/v1/projects/$PROJECT/proposals" \
+  -H "Authorization: Bearer $COCON_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"task": "refund-order"}'
+```
+
+The answer holds the traces' real data. Replace personal data in the
+fixtures before you store them.
 
 ## 4. Require approval for some actions
 

@@ -39,7 +39,7 @@ Package `cocon.xebi.io/internal/mcpserver`.
 - **Tools by capability:**
   - **All tokens:** `get_execution`, `get_node_output`, `get_approval`.
   - **`diagnose` or `author`:** `get_authoring_guide`, `list_approval_policies`, `list_workflows`, `get_workflow`, `list_executions`, `get_workflow_state`, `describe_node_types` (a summary, or full descriptions for the named types), `record_fixture`.
-  - **`author`:** `export_workflows`, `validate_workflow` (a dry-run deploy of one workflow; the plan with issues is the answer), `deploy` (drafts by key, optional `dryRun`; it has no publish parameter), `request_publish` (needs a publish approval policy), `run_tests`.
+  - **`author`:** `export_workflows`, `validate_workflow` (a dry-run deploy of one workflow; the plan with issues is the answer), `deploy` (drafts by key, optional `dryRun`; it has no publish parameter), `propose_workflow` (a draft from the traces of a task, `POST /v1/projects/{id}/proposals`; [crystallize](crystallize.md)), `request_publish` (needs a publish approval policy), `run_tests`.
   - **`invoke`:** `run_workflow` (by key or ID, resolved at call time) and one `run_<key>` tool per published workflow the token may invoke. `/` becomes `_` (keys contain no `_`, so names stay unique); workflows without a key get `run_<id>`.
   - **`act`:** `call_node` (one node by type with params, credentials by name, input items, a `task` and an optional `traceId`; `POST /v1/projects/{id}/actions`, then it waits like `run_<key>` and returns the outputs of node `action` with the `traceId`), `end_trace` (`succeeded` or `failed`, with a note), `get_trace`, and `describe_node_types`, `get_authoring_guide` and `list_approval_policies` for tokens without `diagnose` or `author`.
 - **`run_<key>`:**

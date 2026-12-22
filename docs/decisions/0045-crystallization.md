@@ -154,6 +154,19 @@ crystallization (agents ask for it), and generated drafts need it.
   result holds the `traceId`. Act-only tokens also get
   `get_authoring_guide`, which has a `call_node` section, and
   `list_approval_policies`, to see which actions will wait.
+- Step 2 (2026-12-22): `POST /v1/projects/{id}/proposals` (`workflow:write`
+  and `execution:read`) and the MCP tool `propose_workflow`; the logic is
+  the pure package `internal/crystallize`. Decisions the text above left
+  open: values are also matched inside texts, word by word, because agents
+  put IDs into URLs and subjects; calls that failed inside a succeeded
+  trace are left out of the shape and reported; where a call's input was
+  not the output before it, helper nodes (Set, Split Out, Aggregate)
+  rebuild it; traces of another shape are listed with a reason (a repeated
+  step is named as a likely loop); fewer than 3 alike traces answer 200
+  with the report and no definition. The input is matched before earlier
+  outputs. Every generated expression is evaluated against the recorded
+  traces, since fixtures pin the action nodes and never use their
+  parameters.
 
 ## Consequences
 
