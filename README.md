@@ -132,6 +132,8 @@ from [`AGENTS.md`](AGENTS.md) and [`docs/llms.txt`](docs/llms.txt).
 
 ## Contributing and license
 
+For a JSON API, start with the [tested connector template](docs/guides/contribute-connector.md).
+
 Issues with feedback, questions and ideas are welcome; please open one
 before a larger pull request. Security reports go through
 [SECURITY.md](SECURITY.md), not public issues.

@@ -57,6 +57,8 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 Before opening a PR: `maat sync && maat check` must pass, and docs are updated in the same change (see AGENTS.md).
 
+For a new JSON API node, follow the [connector contribution guide](contribute-connector.md).
+
 ## Coding conventions
 
 - **Module path:** `cocon.xebi.io` (vanity import path, served from [`deploy/vanity/`](../../deploy/vanity/README.md)); the repository lives at `github.com/UemitCebi/cocon`. Moving the repository only changes the URLs in `deploy/vanity/index.html`; import paths stay. Never import the GitHub path.

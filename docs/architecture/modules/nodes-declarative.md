@@ -1,7 +1,7 @@
 ---
 title: nodes/declarative module
 status: current
-summary: Declarative nodes (ADR 0025) — JSON definitions of HTTP API nodes (base URL, credential types with fixed auth schemes, operations with {{ }} request templates, response mapping, cursor pagination) run by one generic node; Slack (slack.api@1, slackApi) is built in.
+summary: Declarative nodes (ADR 0025) — JSON definitions of HTTP API nodes (base URL, credential types with fixed auth schemes, operations with {{ }} request templates, response mapping, cursor and URL pagination) run by one generic node; Slack and Microsoft Graph definitions are built in.
 related_code:
   - internal/nodes/declarative
 ---
