@@ -1,0 +1,37 @@
+{
+  "input": {},
+  "pin": {
+    "read": {
+      "main": [
+        {
+          "identifier": "ENG-1",
+          "state": {
+            "type": "started"
+          }
+        },
+        {
+          "identifier": "ENG-2",
+          "state": {
+            "type": "completed"
+          }
+        }
+      ]
+    }
+  },
+  "expect": {
+    "nodes": {
+      "select": {
+        "main": {
+          "items": [
+            {
+              "identifier": "ENG-1",
+              "state": {
+                "type": "started"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -27,3 +27,14 @@ and blocks without rich text. Pass a child ID as `blockId` to explore
 a nested level. For the page URL and edit time, use
 [`getPage`](https://developers.notion.com/reference/retrieve-a-page)
 with `pageId`. Restrict access to stored outputs containing page text.
+
+## Linear
+
+Create `linear-reader` (Linear API key) with a read-only personal key
+limited to the teams you need. Run `linear` manually to keep issues whose
+workflow state type is `started`. The [GraphQL API](https://linear.app/developers/graphql)
+uses the personal key directly in Authorization. Enter just the key.
+For an individual issue use `getIssue` with `issueId` such as `ENG-7`.
+The [paged query](https://linear.app/developers/pagination) reads at
+most 100 pages of 50. Larger result sets fail without returning a partial
+inventory. Limit access to the relevant teams.

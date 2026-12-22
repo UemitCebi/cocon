@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 2,
+  "name": "Keep work in progress",
+  "settings": {},
+  "nodes": [
+    {
+      "id": "start",
+      "name": "Start",
+      "type": "core.manualTrigger@1",
+      "settings": {}
+    },
+    {
+      "id": "read",
+      "name": "listIssues",
+      "type": "linear.api@1",
+      "credentials": {
+        "auth": {
+          "name": "linear-reader"
+        }
+      },
+      "params": {
+        "operation": "listIssues"
+      },
+      "settings": {}
+    },
+    {
+      "id": "select",
+      "name": "Keep work in progress",
+      "type": "core.filter@1",
+      "params": {
+        "condition": "{{ json.state.type == 'started' }}"
+      },
+      "settings": {}
+    }
+  ],
+  "connections": [
+    {
+      "from": "start",
+      "fromPort": "main",
+      "to": "read",
+      "toPort": "main"
+    },
+    {
+      "from": "read",
+      "fromPort": "main",
+      "to": "select",
+      "toPort": "main"
+    }
+  ]
+}

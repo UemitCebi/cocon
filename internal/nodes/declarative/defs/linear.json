@@ -1,0 +1,48 @@
+{
+  "format":1,
+  "type":"linear.api",
+  "version":1,
+  "displayName":"Linear",
+  "description":"Read Linear issues through fixed GraphQL queries using a personal API key.",
+  "category":"action",
+  "baseUrl":"https://api.linear.app",
+  "credentialRequired":true,
+  "omitErrorBody":true,
+  "credentialTypes":[{
+    "type":"linearApi","displayName":"Linear API key",
+    "fields":[{"name":"token","displayName":"Personal API key","secret":true,"required":true}],
+    "auth":{"scheme":"header","name":"Authorization","field":"token"}
+  }],
+  "operations":{
+    "getIssue":{
+      "displayName":"Get issue",
+      "idempotent":true,
+      "params":{"issueId":{"type":"string","description":"Issue UUID or identifier, e.g. ENG-123"}},
+      "required":["issueId"],
+      "request":{"method":"POST","path":"/graphql","body":{
+        "query":"query Issue($id: String!) { issue(id: $id) { id identifier title url updatedAt state { name type } } }",
+        "variables":{"id":"{{ params.issueId }}"}
+      }},
+      "response":{
+        "errorIf":"{{ len(response.body.errors ?? []) > 0 || response.body.data?.issue == nil }}",
+        "errorMessage":"Linear issue request failed",
+        "items":"{{ response.body.data.issue }}"
+      }
+    },
+    "listIssues":{
+      "displayName":"List issues",
+      "description":"Read accessible issues, most recently updated first, up to 100 pages.",
+      "idempotent":true,
+      "request":{"method":"POST","path":"/graphql","body":{
+        "query":"query Issues($after: String) { issues(first: 50, after: $after, orderBy: updatedAt) { nodes { id identifier title url updatedAt state { name type } } pageInfo { hasNextPage endCursor } } }",
+        "variables":{}
+      }},
+      "response":{
+        "errorIf":"{{ len(response.body.errors ?? []) > 0 || response.body.data?.issues == nil || (response.body.data.issues.pageInfo.hasNextPage && (response.body.data.issues.pageInfo.endCursor ?? '') == '') }}",
+        "errorMessage":"Linear issue listing failed",
+        "items":"{{ response.body.data.issues.nodes }}"
+      },
+      "pagination":{"next":"{{ response.body.data.issues.pageInfo.hasNextPage ? response.body.data.issues.pageInfo.endCursor : nil }}","graphqlVariable":"after","maxPages":100}
+    }
+  }
+}
