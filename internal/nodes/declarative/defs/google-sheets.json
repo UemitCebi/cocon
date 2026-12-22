@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "type": "google.sheets",
+  "version": 1,
+  "displayName": "Google Sheets",
+  "description": "Read unformatted rows or append literal values in a spreadsheet using delegated Google OAuth2.",
+  "category": "action",
+  "baseUrl": "https://sheets.googleapis.com/v4",
+  "credentialRequired": true,
+  "credentialTypes": [{"type":"oauth2AuthorizationCode"}],
+  "operations": {
+    "readRows": {
+      "displayName": "Read rows",
+      "description": "One item per row with a values array. Trailing empty cells may be omitted.",
+      "idempotent": true,
+      "params": {
+        "spreadsheetId":{"type":"string"},
+        "range":{"type":"string","description":"A1 range, e.g. Sales!A2:B100"}
+      },
+      "required":["spreadsheetId","range"],
+      "request":{
+        "method":"GET",
+        "path":"/spreadsheets/{{ params.spreadsheetId }}/values/{{ params.range }}",
+        "query":{"majorDimension":"ROWS","valueRenderOption":"UNFORMATTED_VALUE"}
+      },
+      "response":{"items":"{{ map(response.body.values ?? [], ({values: #})) }}"}
+    },
+    "appendRows": {
+      "displayName":"Append rows",
+      "description":"Insert rows after the table in the supplied range. Retries may duplicate rows.",
+      "idempotent":false,
+      "params":{
+        "spreadsheetId":{"type":"string"},
+        "range":{"type":"string","description":"A1 range, e.g. Sales!A2:B100"},
+        "values":{"type":"array","items":{"type":"array"},"description":"Array of rows in column order"}
+      },
+      "required":["spreadsheetId","range","values"],
+      "request":{
+        "method":"POST",
+        "path":"/spreadsheets/{{ params.spreadsheetId }}/values/{{ params.range }}:append",
+        "query":{"valueInputOption":"RAW","insertDataOption":"INSERT_ROWS"},
+        "body":{"majorDimension":"ROWS","values":"{{ params.values }}"}
+      },
+      "response":{"items":"{{ response.body.updates }}"}
+    }
+  }
+}

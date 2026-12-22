@@ -1,0 +1,15 @@
+{
+  "schemaVersion":2,
+  "name":"Read a sales range",
+  "settings":{},
+  "nodes":[
+    {"id":"start","name":"Start","type":"core.manualTrigger@1","settings":{}},
+    {"id":"rows","name":"Read Sales","type":"google.sheets@1","credentials":{"auth":{"name":"sheets-reader"}},
+     "params":{"operation":"readRows","spreadsheetId":"{{ json.spreadsheetId }}","range":"Sales!A2:B100"},"settings":{}},
+    {"id":"sale","name":"Name the columns","type":"core.set@1","params":{"fields":{"sku":"{{ json.values[0] }}","units":"{{ json.values[1] }}"}},"settings":{}}
+  ],
+  "connections":[
+    {"from":"start","fromPort":"main","to":"rows","toPort":"main"},
+    {"from":"rows","fromPort":"main","to":"sale","toPort":"main"}
+  ]
+}

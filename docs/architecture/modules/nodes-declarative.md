@@ -109,3 +109,13 @@ See [example workflows](../../../examples/microsoft/README.md).
   Row operations use `tableId` (name or ID). `readRows` accepts `skip`
   and `top`. `appendRows` submits a two-dimensional `values` array per
   input and maps the returned row index and values. The node is non-idempotent.
+
+## Google Workspace
+
+These nodes require a separate [delegated credential](../../guides/oauth2.md#google-workspace)
+per resource origin in `auth`. See the [examples](../../../examples/google/README.md).
+
+- `google.sheets@1` accepts `spreadsheetId` and an A1 `range`. `readRows`
+  emits one `{values: [...]}` per row using unformatted values. An empty
+  range emits nothing. `appendRows` inserts a matrix of `values` as RAW
+  and emits the API's updates object. The mixed node is non-idempotent.

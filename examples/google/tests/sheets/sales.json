@@ -1,0 +1,5 @@
+{
+  "input":{"spreadsheetId":"sales"},
+  "pin":{"rows":{"main":[{"values":["A",2]},{"values":["B",4]}]}},
+  "expect":{"nodes":{"sale":{"main":{"match":"subset","items":[{"sku":"A","units":2},{"sku":"B","units":4}]}}}}
+}
