@@ -28,12 +28,14 @@ func TestServe(t *testing.T) {
 	}
 
 	for path, want := range map[string]string{
-		"/ui/":          "text/html",
-		"/ui/app.js":    "text/javascript",
-		"/ui/diff.js":   "text/javascript",
-		"/ui/app.css":   "text/css",
-		"/ui/format.js": "text/javascript",
-		"/ui/icon.svg":  "image/svg+xml",
+		"/ui/next/":             "text/html",
+		"/ui/next/bootstrap.js": "text/javascript",
+		"/ui/":                  "text/html",
+		"/ui/app.js":            "text/javascript",
+		"/ui/diff.js":           "text/javascript",
+		"/ui/app.css":           "text/css",
+		"/ui/format.js":         "text/javascript",
+		"/ui/icon.svg":          "image/svg+xml",
 	} {
 		res, err := get(path)
 		if err != nil {

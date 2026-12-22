@@ -18,6 +18,8 @@ Copy [`_template.md`](_template.md) to `NNNN-short-title.md` (next number).
 
 Newest first.
 
+- [0052 Embedded review UI](0052-review-ui.md) — accepted
+
 - [0045 Crystallization](0045-crystallization.md) — accepted
 - [0046 Release artifacts — signed multi-arch image](0046-release-artifacts.md) — accepted
 - [0047 Cross-tenant function owners use role policies instead of BYPASSRLS](0047-rls-role-policies.md) — accepted

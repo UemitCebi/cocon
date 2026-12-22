@@ -142,6 +142,7 @@ function renderTop(project, section) {
       nav("approvals", "Approvals", session.pending ? h("span", { class: "count" }, session.pending) : null),
       nav("workflows", "Workflows"),
       nav("audit", "Audit log")) : null,
+    link("/ui/next/", "Preview new UI"),
     h("span", { class: "spacer" }),
     h("span", { class: "muted" }, session.me?.email ?? ""),
     h("button", { onclick: logout }, "Log out"));
