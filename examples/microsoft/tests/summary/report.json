@@ -1,0 +1,8 @@
+{
+  "input":{"driveId":"library","itemId":"report"},
+  "pin":{
+    "file":{"main":[{"id":"report","$binary":{"data":{"fileName":"sales.csv","mimeType":"text/csv","text":"sku,units\nA,12\nB,4\n"}}}]},
+    "post":{"main":[{"id":"42","webUrl":"https://example.com/42"}]}
+  },
+  "expect":{"nodes":{"summary":{"main":{"items":[{"text":"Sales report: 16 units across 2 rows."}]}},"post":{"ran":true}}}
+}

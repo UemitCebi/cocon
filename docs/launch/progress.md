@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Milestone 8.6, [Excel tables](../../examples/microsoft/README.md) with a pinned ingestion workflow. Merged in #139.
 - 2026-12-22: Milestone 8.5, [Drive](../architecture/modules/nodes-drive.md) for OneDrive and SharePoint libraries. Merged in #138.
 - 2026-12-22: Milestone 8.4, [Outlook](../../examples/microsoft/README.md) send, list and get with scheduled inbox polling. Merged in #137.
 - 2026-12-22: Milestone 8.3, [Teams channel messages](../../examples/microsoft/README.md) with a pinned notification workflow. Merged in #136.
@@ -76,12 +77,12 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- 2026-12-22: Milestone 8.6, [Excel tables](../../examples/microsoft/README.md) with a pinned ingestion workflow.
+- 2026-12-22: Milestone 8.7, [Drive to Teams](../../examples/microsoft/README.md) with six pinned CI fixtures passing locally. Live validation remains open.
 
 ## Blocked on the maintainer
-- Nothing.
+- Live Microsoft trial requires a dedicated test tenant, human consent, test destinations and an approver. No credentials in chat.
 
 ## Next
-- Milestone 8.7. Cross-connector workflow and live Microsoft validation.
+- Milestone 8.8. Declarative contribution template.
 - Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.
 - Maintainer decision later: Material for MkDocs reaches end of life on 2027-05-05; move the docs site to Zensical (reads the same `mkdocs.yml`; the hooks need a check) before then.

@@ -23,6 +23,8 @@ jobs:
           go-version-file: go.mod
 
       - name: Start a cocon server
+        env:
+          COCON_BLOB_DIR: ${{ runner.temp }}/cocon/blobs
         run: test/action/start-server.sh "$RUNNER_TEMP/cocon" >> "$GITHUB_ENV"
 
       - name: Validate
@@ -81,6 +83,9 @@ jobs:
         run: |
           [ "$FIRST" = true ] || { echo "::error::the first plan should have changes"; exit 1; }
           [ "$SECOND" = false ] || { echo "::error::the plan after deploy should have no changes"; exit 1; }
+
+      - name: Test pinned Microsoft workflows
+        run: bash test/action/microsoft.sh
 
       - name: Server log
         if: failure()

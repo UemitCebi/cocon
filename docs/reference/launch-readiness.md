@@ -454,6 +454,17 @@ Microsoft 365 then Google (D17), Stripe, Notion, Linear, GitHub, each
 with a fixture and an example; the LLM node already exists (BYOK). The
 community node approach follows the decision in §7.
 
+**Microsoft 365 assessment (2026-12-22).** Teams, Outlook, Drive and
+Excel are implemented on main. The [examples](../../examples/microsoft/README.md)
+include a Drive-to-Teams workflow. Six fixtures passed against a local
+server with disconnected credentials, including rejection of invalid CSV
+data before posting. Fake provider tests cover delegated authorization
+and refresh. No real tenant was used. Live consent, permissions, refresh,
+reads, writes and an agent-authored publication with human approval
+remain unverified. Keep the Microsoft launch assessment open until the
+[trial](../../examples/microsoft/README.md#drive-to-teams-approval-trial)
+has evidence.
+
 ### Milestone 9: trust signals
 Reproducible benchmarks (throughput, latency, crash recovery,
 multi-tenant isolation) with scripts; threat model; CONTRIBUTING,

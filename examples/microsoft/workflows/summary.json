@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 2,
+  "name": "Post a Drive sales summary to Teams",
+  "settings": {
+    "vars": {
+      "teamId": "replace-team-id",
+      "channelId": "replace-channel-id"
+    }
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "name": "Start",
+      "type": "core.manualTrigger@1",
+      "settings": {}
+    },
+    {
+      "id": "file",
+      "name": "Download CSV",
+      "type": "microsoft.drive@1",
+      "credentials": {
+        "auth": {
+          "name": "drive-reader"
+        }
+      },
+      "params": {
+        "operation": "download",
+        "driveId": "{{ json.driveId }}",
+        "itemId": "{{ json.itemId }}"
+      },
+      "settings": {}
+    },
+    {
+      "id": "rows",
+      "name": "Read rows",
+      "type": "util.extractFromFile@1",
+      "params": {
+        "format": "csv"
+      },
+      "settings": {}
+    },
+    {
+      "id": "summary",
+      "name": "Total units",
+      "type": "core.code@1",
+      "params": {
+        "code": "let units = 0;\nfor (const { json } of items) {\n  if (!/^[0-9]+$/.test(json.units)) throw new Error('Invalid units');\n  units += Number(json.units);\n  if (!Number.isSafeInteger(units)) throw new Error('Total out of range');\n}\nreturn [{json: {text: 'Sales report: ' + units + ' units across ' + items.length + ' rows.'}}];"
+      },
+      "settings": {}
+    },
+    {
+      "id": "post",
+      "name": "Post to Teams",
+      "type": "microsoft.teams@1",
+      "credentials": {
+        "auth": {
+          "name": "teams-notify"
+        }
+      },
+      "params": {
+        "operation": "postMessage",
+        "teamId": "{{ vars.teamId }}",
+        "channelId": "{{ vars.channelId }}",
+        "text": "{{ json.text }}"
+      },
+      "settings": {}
+    }
+  ],
+  "connections": [
+    {
+      "from": "start",
+      "fromPort": "main",
+      "to": "file",
+      "toPort": "main"
+    },
+    {
+      "from": "file",
+      "fromPort": "main",
+      "to": "rows",
+      "toPort": "main"
+    },
+    {
+      "to": "summary",
+      "toPort": "main",
+      "fromPort": "main",
+      "from": "rows"
+    },
+    {
+      "to": "post",
+      "toPort": "main",
+      "fromPort": "main",
+      "from": "summary"
+    }
+  ]
+}
