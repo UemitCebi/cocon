@@ -258,14 +258,11 @@ func (a api) loadState(ctx context.Context, ids []string) (running, queued, done
 
 // Hold the noisy requests until the measurement ends, so slower hosts
 // measure the same backlog. Drain all twelve before the next baseline.
-func (a api) loadedRound(ctx context.Context, other api, wid, busy string) (result, error) {
+func (a api) loadedRound(ctx context.Context, other api, wid, busy, round string) (result, error) {
 	gate := os.Getenv("BENCH_GATE")
-	if err := os.WriteFile(gate, nil, 0600); err != nil {
-		return result{}, err
-	}
 	ids := make([]string, busyClients)
 	for i := range ids {
-		id, err := other.start(ctx, busy, "noisy")
+		id, err := other.start(ctx, busy, round)
 		if err != nil {
 			return result{}, err
 		}
@@ -295,7 +292,7 @@ func (a api) loadedRound(ctx context.Context, other api, wid, busy string) (resu
 	if running != noisyCap || queued != busyClients-noisyCap {
 		return r, errors.New("noisy load ended before measurement completed")
 	}
-	if err := os.WriteFile(gate, []byte("release"), 0600); err != nil {
+	if err := os.WriteFile(gate, []byte(round), 0600); err != nil {
 		return r, err
 	}
 	for {
@@ -339,7 +336,7 @@ func (a api) resilience(enc *json.Encoder) error {
 	log.Print("Tenant output and cross-tenant read checks passed")
 	d.Name = "load"
 	d.Nodes[1].Type = "http.request@1"
-	d.Nodes[1].Params = map[string]any{"method": "GET", "url": "http://sink:8080/hold", "timeout": "90s"}
+	d.Nodes[1].Params = map[string]any{"method": "GET", "url": "http://sink:8080/hold/{{ json.marker }}", "timeout": "90s"}
 	busy, err := other.publish(otherProject, d)
 	if err != nil {
 		return err
@@ -353,7 +350,7 @@ func (a api) resilience(enc *json.Encoder) error {
 		if baseline.Succeeded != attempts {
 			return errors.New("baseline failed")
 		}
-		r, err := a.loadedRound(ctx, other, wid, busy)
+		r, err := a.loadedRound(ctx, other, wid, busy, fmt.Sprintf("round-%d", i+1))
 		if err != nil {
 			return err
 		}
