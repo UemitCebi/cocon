@@ -73,3 +73,5 @@ The URL is unchanged. Review diffs compare resolved definitions for
 publication and portable exports for deployment.
 
 The graph uses Svelte Flow with Dagre layout. Browser checks keep CSP enforcement enabled. Capture screenshots in Chromium because Playwright injects a temporary stylesheet for WebKit screenshots.
+
+The agent token secret appears once at issuance, with an MCP configuration that references an environment variable. Credential forms use only the public catalog and never fetch values.

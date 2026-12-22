@@ -3,6 +3,10 @@
   import { poll } from "$lib/poll";
   import Workflows from "$lib/Workflows.svelte";
   import Execution from "$lib/Execution.svelte";
+  import Access from "$lib/Access.svelte";
+  import Credentials from "$lib/Credentials.svelte";
+  import Audit from "$lib/Audit.svelte";
+  import Settings from "$lib/Settings.svelte";
   import Approvals from "$lib/Approvals.svelte";
   import { onMount } from "svelte";
   import { api, key, clearSession, result, type Model } from "$lib/api";
@@ -50,6 +54,24 @@
       stop();
     };
   });
+  function links(role: string): Record<string, string> {
+    return {
+      ...(role === "admin"
+        ? { tokens: "Agent tokens", policies: "Approval policies" }
+        : {}),
+      ...(["admin", "editor"].includes(role)
+        ? { credentials: "Credentials" }
+        : {}),
+      ...(role === "admin"
+        ? {
+            members: "Members",
+            settings: "Project settings",
+            audit: "Audit log",
+          }
+        : {}),
+      password: "Change password",
+    };
+  }
   let logged = $state(!!sessionStorage.getItem(key));
   $effect(() => {
     document.documentElement.dataset.theme = theme;
@@ -93,6 +115,18 @@
   function choose(id: string) {
     selected = id;
     sessionStorage.setItem("cocon.project", id);
+  }
+  async function createProject() {
+    const name = prompt("New project name")?.trim();
+    if (!name) return;
+    try {
+      const data = await result(api.POST("/v1/projects", { body: { name } }));
+      choose(data.id);
+      location.hash = "/";
+      await load();
+    } catch (e) {
+      error = String(e);
+    }
   }
   async function logout() {
     try {
@@ -220,11 +254,18 @@
           >
             Workflows
           </a>
-          {#if current?.role === "admin"}<a href="/ui/#/p/{current.id}/audit">
-              Audit log ↗
-            </a>{/if}
+          {#if current}
+            {#each Object.entries(links(current.role)) as [path, label]}
+              <a
+                href="#/p/{current.id}/{path}"
+                aria-current={route[2] === path ? "page" : undefined}
+              >
+                {label}
+              </a>
+            {/each}{/if}
         </nav>
       {/if}
+      <button onclick={createProject}>New project</button>
       <div class="mt-auto grid gap-3">
         {@render appearance()}
         <p>{me.email}</p>
@@ -232,6 +273,7 @@
       </div>
     </aside>
     <main>
+      {#if error}<p role="alert">{error}</p>{/if}
       <header>
         <span>{tenant} / {current?.name}</span><a href="/ui/">Classic view ↗</a>
       </header>
@@ -247,21 +289,32 @@
           />{/key}
       {:else if current && route[1] === current.id && route[2] === "executions"}
         {#key page.url.hash}<Execution project={current} id={route[3]} />{/key}
+      {:else if current && route[1] === current.id && Object.hasOwn(links(current.role), route[2])}
+        {#key page.url.hash}
+          {#if route[2] === "tokens" || route[2] === "policies"}<Access
+              pid={current.id}
+              policies={route[2] === "policies"}
+            />
+          {:else if route[2] === "credentials"}<Credentials pid={current.id} />
+          {:else if route[2] === "audit"}<Audit
+              pid={current.id}
+              tenantAdmin={me.tenantRole !== "member"}
+            />
+          {:else}<Settings project={current} {me} section={route[2]} />{/if}
+        {/key}
       {:else if project}
         <h1>{project.name}</h1>
         <p>Your role · {project.role}</p>
         <div class="card">
           <h2>Review activity</h2>
           <p>
-            Open the classic view to inspect {project.role === "admin"
+            Inspect {project.role === "admin"
               ? "agent requests, runs and audit events"
               : "workflow runs"} in this project.
           </p>
           <a
             class="primary"
-            href="{project.role === 'admin'
-              ? ''
-              : '/ui/'}#/p/{selected}/{project.role === 'admin'
+            href="#/p/{selected}/{project.role === 'admin'
               ? 'approvals'
               : 'workflows'}"
           >

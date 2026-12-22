@@ -8,8 +8,8 @@
 					const element = document.currentScript.parentElement;
 
 					Promise.all([
-						import("/ui/next/_app/immutable/entry/start.D_xoY2VI.js"),
-						import("/ui/next/_app/immutable/entry/app.DjfFm2Ko.js")
+						import("/ui/next/_app/immutable/entry/start.CI4Yqehg.js"),
+						import("/ui/next/_app/immutable/entry/app.7C8iR4wB.js")
 					]).then(([kit, app]) => {
 						kit.start(app, element);
 					});

@@ -91,3 +91,7 @@ screenshots in `web/test-results/`.
 ### Workflow versions, execution recovery and regression flags
 
 Open **Workflows**, select a draft, compare it against the published version and publish after review. Use **Run published version** for a manual run. Select a node to inspect outputs. Retry starts a new execution on the original version. Downstream effects may repeat. Clear a regression only after ruling out a workflow fault.
+
+### Project governance
+
+Test credential replacement with disposable data. Verify the form starts empty, the token disappears after Done, and the audit log contains no credential data. The browser suite uses the disposable ci tenant.

@@ -1,0 +1,136 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { api, result, type Model } from "./api";
+  let { pid }: { pid: string } = $props();
+  let params = $derived({ path: { id: pid } });
+  let rows = $state<Model["Credential"][]>([]),
+    types = $state<Model["CredentialType"][]>([]);
+  let name = $state(""),
+    kind = $state(""),
+    editing = $state(""),
+    error = $state(""),
+    busy = $state(false),
+    open = $state(false);
+  let type = $derived(types.find((t) => t.type === kind));
+  async function load() {
+    const [list, metadata] = await Promise.all([
+      result(api.GET("/v1/projects/{id}/credentials", { params })),
+      result(api.GET("/v1/credential-types")),
+    ]);
+    rows = list.items ?? [];
+    types = metadata.items ?? [];
+  }
+  onMount(() => {
+    void load().catch((e) => (error = String(e)));
+  });
+  function edit(row?: Model["Credential"]) {
+    editing = row?.id ?? "";
+    name = row?.name ?? "";
+    kind = row?.type ?? types[0]?.type ?? "";
+    open = true;
+    error = "";
+  }
+  async function submit(form: HTMLFormElement) {
+    if (!type || busy) return;
+    const data: Record<string, string> = {};
+    const values = new FormData(form);
+    for (const field of type.fields) {
+      const value = values.get("field-" + field.name);
+      if (typeof value === "string" && value) data[field.name] = value;
+    }
+    busy = true;
+    error = "";
+    try {
+      if (editing)
+        await result(
+          api.PATCH("/v1/credentials/{id}", {
+            params: { path: { id: editing } },
+            body: { name, data },
+          }),
+        );
+      else
+        await result(
+          api.POST("/v1/projects/{id}/credentials", {
+            params,
+            body: { name, type: kind, data },
+          }),
+        );
+      open = false;
+      await load();
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+  async function remove(row: Model["Credential"]) {
+    if (!confirm("Delete " + row.name + "? Workflows that use it may fail."))
+      return;
+    try {
+      await result(
+        api.DELETE("/v1/credentials/{id}", {
+          params: { path: { id: row.id } },
+        }),
+      );
+      await load();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+</script>
+
+<h1>Credentials</h1>
+<p>
+  Workflows reference a credential by name. Stored values are never returned.
+</p>
+{#if error}<p role="alert">{error}</p>{/if}
+{#if open}
+  <form
+    class="card"
+    autocomplete="off"
+    onsubmit={(e) => {
+      e.preventDefault();
+      void submit(e.currentTarget);
+    }}
+  >
+    <h2>{editing ? "Replace all values" : "New credential"}</h2>
+    <label>Name<input bind:value={name} required maxlength="100" /></label>
+    <label>
+      Credential type<select bind:value={kind} disabled={!!editing}>
+        {#each types as t}<option value={t.type}>{t.displayName}</option>{/each}
+      </select>
+    </label>
+    {#key kind}{#each type?.fields ?? [] as field}
+        <label>
+          {field.displayName || field.name}{field.required
+            ? ""
+            : " (optional)"}<input
+            type={field.secret ? "password" : "text"}
+            autocomplete={field.secret ? "new-password" : "off"}
+            required={field.required}
+            name={"field-" + field.name}
+          />
+        </label>
+      {/each}{/key}
+    <div class="item">
+      <button class="primary" disabled={busy}>Save credential</button><button
+        type="button"
+        onclick={() => (open = false)}
+      >
+        Cancel
+      </button>
+    </div>
+  </form>
+{:else}
+  <div class="card">
+    <button class="primary" onclick={() => edit()} disabled={!types.length}>
+      Add credential
+    </button>
+    {#each rows as row}<div class="item">
+        <strong>{row.name}</strong><code>{row.type}</code><button
+          onclick={() => edit(row)}
+        >
+          Replace
+        </button><button onclick={() => remove(row)}>Delete</button>
+      </div>{:else}<p>No credentials in this project.</p>{/each}
+  </div>{/if}
