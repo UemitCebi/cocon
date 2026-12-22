@@ -73,7 +73,7 @@ Package `cocon.xebi.io/internal/nodes/declarative`.
   - Lineage points to the input item (perItem).
 - **Empty responses:** an empty body maps to null. To emit a receipt, use `"items":"{{ {accepted: response.statusCode == 202} }}"` in the response mapping.
 - **URL pagination:** set `"nextUrl":"{{ response.body['@odata.nextLink'] }}"`. A missing, null or empty link ends the scan. The next absolute URL replaces the path and query. Redirects, origin changes, user information, fragments, repeated URLs and further links at the page limit fail the item. The 50,000 item cap applies.
-- **Cursor pagination:** after each page, `next` is evaluated. A non-empty cursor is sent as the query parameter `param` in the next request. Paging stops at `maxPages` or fails at more than 50,000 items.
+- **Cursor pagination:** after each page, `next` is evaluated. A non-empty cursor is sent as the query parameter `param` in the next request. Paging stops at `maxPages` or fails at more than 50,000 items. Set `pagination.failOnLimit` to true to reject repeated request URLs and fail when another cursor remains at the cap.
 - **Node description:** mode `perItem`. The node is idempotent only if every operation is.
 - **`slack.api@1`:**
   - Credential `slackApi` (`token`, a bot token sent as bearer), required.
@@ -119,3 +119,8 @@ per resource origin in `auth`. See the [examples](../../../examples/google/READM
   emits one `{values: [...]}` per row using unformatted values. An empty
   range emits nothing. `appendRows` inserts a matrix of `values` as RAW
   and emits the API's updates object. The mixed node is non-idempotent.
+- `google.drive@1` offers `listFiles` with optional Drive `query` and
+  `getMetadata` with `fileId`. Both request id, name, mimeType,
+  modifiedTime, size and parents. The list follows page tokens through
+  empty pages and fails on incomplete searches, cycles or a continuation
+  after page 100. Both operations are idempotent.

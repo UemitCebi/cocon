@@ -100,10 +100,11 @@ type Response struct {
 
 // Pagination follows a query cursor or a complete same-origin GET URL.
 type Pagination struct {
-	NextURL  string `json:"nextUrl,omitempty"`
-	Next     string `json:"next"`
-	Param    string `json:"param"`
-	MaxPages int    `json:"maxPages,omitempty"`
+	FailOnLimit bool   `json:"failOnLimit,omitempty"`
+	NextURL     string `json:"nextUrl,omitempty"`
+	Next        string `json:"next"`
+	Param       string `json:"param"`
+	MaxPages    int    `json:"maxPages,omitempty"`
 }
 
 type compiled struct {

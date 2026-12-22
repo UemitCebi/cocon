@@ -28,5 +28,6 @@ google_grant() {
     "$COCON_URL/v1/projects/$pid/credentials" -d "$data"
 }
 google_grant sheets-reader https://sheets.googleapis.com spreadsheets.readonly
+google_grant google-drive-reader https://www.googleapis.com drive.metadata.readonly
 "$COCON_BIN" validate examples/google
 "$COCON_BIN" test examples/google

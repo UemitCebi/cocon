@@ -1,0 +1,5 @@
+{
+  "input":{},
+  "pin":{"files":{"main":[{"id":"A","name":"Orders"},{"id":"A","name":"Orders"},{"id":"B","name":"Forecast"}]}},
+  "expect":{"nodes":{"newFiles":{"main":{"items":[{"id":"A","name":"Orders"},{"id":"B","name":"Forecast"}]}}}}
+}

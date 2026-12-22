@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "type": "google.drive",
+  "version": 1,
+  "displayName": "Google Drive",
+  "description": "List files and read file metadata using delegated drive.metadata.readonly.",
+  "category": "action",
+  "baseUrl": "https://www.googleapis.com/drive/v3",
+  "credentialRequired": true,
+  "credentialTypes": [{"type":"oauth2AuthorizationCode"}],
+  "operations": {
+    "listFiles": {
+      "displayName":"List files",
+      "description":"List up to 100 pages. The default query excludes trash.",
+      "idempotent":true,
+      "params":{"query":{"type":"string","description":"Drive search query replacing the default trashed = false"}},
+      "request":{
+        "method":"GET",
+        "path":"/files",
+        "query":{
+          "q":"{{ params.query ?? 'trashed = false' }}",
+          "fields":"nextPageToken,incompleteSearch,files(id,name,mimeType,modifiedTime,size,parents)",
+          "pageSize":100
+        }
+      },
+      "response":{
+        "items":"{{ response.body.files ?? [] }}",
+        "errorIf":"{{ response.body.incompleteSearch == true }}",
+        "errorMessage":"Drive search incomplete, narrow the query"
+      },
+      "pagination":{"next":"{{ response.body.nextPageToken }}","param":"pageToken","maxPages":100,"failOnLimit":true}
+    },
+    "getMetadata": {
+      "displayName":"Get file metadata",
+      "idempotent":true,
+      "params":{"fileId":{"type":"string"}},
+      "required":["fileId"],
+      "request":{
+        "method":"GET",
+        "path":"/files/{{ params.fileId }}",
+        "query":{"fields":"id,name,mimeType,modifiedTime,size,parents","supportsAllDrives":true}
+      }
+    }
+  }
+}

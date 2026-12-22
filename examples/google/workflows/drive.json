@@ -1,0 +1,15 @@
+{
+  "schemaVersion":2,
+  "name":"New spreadsheet inventory",
+  "settings":{},
+  "nodes":[
+    {"id":"start","name":"Start","type":"core.manualTrigger@1","settings":{}},
+    {"id":"files","name":"Find spreadsheets","type":"google.drive@1","credentials":{"auth":{"name":"google-drive-reader"}},
+     "params":{"operation":"listFiles","query":"trashed = false and mimeType = 'application/vnd.google-apps.spreadsheet'"},"settings":{}},
+    {"id":"newFiles","name":"First sight of each ID","type":"core.dedupe@1","params":{"key":"{{ json.id }}"},"settings":{}}
+  ],
+  "connections":[
+    {"from":"start","fromPort":"main","to":"files","toPort":"main"},
+    {"from":"files","fromPort":"main","to":"newFiles","toPort":"main"}
+  ]
+}
