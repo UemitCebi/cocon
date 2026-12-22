@@ -98,3 +98,9 @@ See [example workflows](../../../examples/microsoft/README.md).
 - `microsoft.teams@1` offers `postMessage` with `teamId`, `channelId` and
   plain `text`. It returns `id` and `webUrl`. A post may be duplicated
   by a retry. The node is non-idempotent.
+- `microsoft.outlook@1` uses the connected mailbox. `listMessages` reads
+  metadata from `folderId` with optional inclusive UTC `since`, ascending
+  by receipt time, up to 100 pages. `getMessage` requests a text body by
+  `messageId`. Both reads request immutable IDs. `sendMail` sends plain
+  `text` and `subject` to one `to` address, returning an acceptance flag.
+  The mixed node is non-idempotent.

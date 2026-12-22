@@ -1,0 +1,60 @@
+{
+  "format": 1,
+  "type": "microsoft.outlook",
+  "version": 1,
+  "displayName": "Microsoft Outlook",
+  "description": "Read or send messages in the connected user's mailbox.",
+  "category": "action",
+  "baseUrl": "https://graph.microsoft.com/v1.0",
+  "credentialRequired": true,
+  "credentialTypes": [{"type":"oauth2AuthorizationCode"}],
+  "operations": {
+    "listMessages": {
+      "displayName": "List messages",
+      "description": "List folder metadata oldest first, including the since timestamp. Requires Mail.ReadBasic.",
+      "idempotent": true,
+      "params": {
+        "folderId":{"type":"string","description":"Folder ID or well-known name such as inbox"},
+        "since":{"type":"string","description":"Inclusive receivedDateTime threshold in UTC, e.g. 2026-12-01T00:00:00Z"}
+      },
+      "required":["folderId"],
+      "request":{
+        "method":"GET",
+        "path":"/me/mailFolders/{{ params.folderId }}/messages",
+        "headers":{"Prefer":"IdType=\"ImmutableId\""},
+        "query":{
+          "$select":"id,subject,from,receivedDateTime,hasAttachments",
+          "$top":100,
+          "$orderby":"receivedDateTime asc",
+          "$filter":"{{ params.since != nil ? 'receivedDateTime ge ' + params.since : nil }}"
+        }
+      },
+      "response":{"items":"{{ response.body.value }}"},
+      "pagination":{"nextUrl":"{{ response.body['@odata.nextLink'] }}","maxPages":100}
+    },
+    "getMessage":{
+      "displayName":"Get message",
+      "description":"Fetch one message including its text body. Requires Mail.Read.",
+      "idempotent":true,
+      "params":{"messageId":{"type":"string"}},
+      "required":["messageId"],
+      "request":{
+        "method":"GET","path":"/me/messages/{{ params.messageId }}",
+        "headers":{"Prefer":"IdType=\"ImmutableId\", outlook.body-content-type=\"text\""},
+        "query":{"$select":"id,subject,from,receivedDateTime,hasAttachments,body"}
+      }
+    },
+    "sendMail":{
+      "displayName":"Send mail",
+      "description":"Send plain text to one address. Mail.Send required. Acceptance does not confirm delivery. Retries may duplicate mail.",
+      "idempotent":false,
+      "params":{"to":{"type":"string"},"subject":{"type":"string"},"text":{"type":"string"}},
+      "required":["to","subject","text"],
+      "request":{
+        "method":"POST","path":"/me/sendMail",
+        "body":{"message":{"toRecipients":[{"emailAddress":{"address":"{{ params.to }}"}}],"subject":"{{ params.subject }}","body":{"contentType":"Text","content":"{{ params.text }}"}}}
+      },
+      "response":{"items":"{{ {accepted: response.statusCode == 202} }}"}
+    }
+  }
+}
