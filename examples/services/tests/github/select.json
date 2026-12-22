@@ -1,0 +1,37 @@
+{
+  "input": {
+    "owner": "org",
+    "repo": "repo"
+  },
+  "pin": {
+    "read": {
+      "main": [
+        {
+          "number": 1,
+          "title": "Bug",
+          "isPullRequest": false
+        },
+        {
+          "number": 2,
+          "title": "Fix",
+          "isPullRequest": true
+        }
+      ]
+    }
+  },
+  "expect": {
+    "nodes": {
+      "select": {
+        "main": {
+          "items": [
+            {
+              "number": 1,
+              "title": "Bug",
+              "isPullRequest": false
+            }
+          ]
+        }
+      }
+    }
+  }
+}

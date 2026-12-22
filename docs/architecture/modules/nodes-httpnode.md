@@ -4,6 +4,7 @@ status: current
 summary: HTTP Request node (http.request@1) with pagination (Link header, next URL, cursor, page, offset; one item per record) and the HTTP auth credential types httpBasic, httpBearer, httpHeader, httpQuery and oauth2ClientCredentials (token fetched, cached and renewed by the node; ADR 0034).
 related_code:
   - internal/nodes/httpnode
+  - internal/nodes/internal/linkheader
 ---
 
 # nodes/httpnode
@@ -51,3 +52,7 @@ echo a raw token are refused. No automatic replay is attempted. See the
 The HTTP and declarative nodes share `internal/credential/resource.go`
 for resource origin checks, redirect prevention and detection of reflected
 access tokens before response mapping ([ADR 0054](../../decisions/0054-declarative-oauth-pagination.md)).
+
+HTTP Request and declarative nodes share `internal/nodes/internal/linkheader`
+to extract the next URL from a Link header. Each caller checks the
+destination against its original origin before sending credentials.

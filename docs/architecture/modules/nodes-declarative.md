@@ -1,9 +1,10 @@
 ---
 title: nodes/declarative module
 status: current
-summary: Declarative nodes (ADR 0025) — JSON definitions of HTTP API nodes (base URL, credential types with fixed auth schemes, operations with {{ }} request templates, response mapping, cursor and URL pagination) run by one generic node; Slack and Microsoft Graph definitions are built in.
+summary: Embedded JSON definitions for Slack, Microsoft Graph, Google Workspace, Stripe, Notion, Linear and GitHub share one guarded HTTP implementation.
 related_code:
   - internal/nodes/declarative
+  - internal/nodes/internal/linkheader
 ---
 
 # nodes/declarative
@@ -50,7 +51,7 @@ Package `cocon.xebi.io/internal/nodes/declarative`.
     - `path`: starts with `/`, no query.
     - `query`, `headers`, and `body` with `bodyType` `json` (default) or `form`.
   - `response`: `items`, `errorIf`, `errorMessage`, `retryIf`.
-  - `pagination`: either `next` with `param` or `nextUrl` for GET, plus `maxPages` (default 10, at most 100).
+  - `pagination`: one of `next` with `param`, `next` with `graphqlVariable`, `linkHeader` or `nextUrl`, plus `maxPages` (default 10, at most 100).
 - **Template scope:** `params` holds the operation's parameters, evaluated per item and normalized; parameters that are not set are absent. Templates also see `json` (the item), `item.index` and `execution.id`. Response fields add `response` (`{statusCode, headers, body}`).
 - **Request building:**
   - Each path segment is compiled on its own. A dynamic segment is escaped as a whole (`url.PathEscape`), so `../admin` stays one segment. An empty dynamic segment is an error.
@@ -153,6 +154,18 @@ provider bodies.
   `getIssue` accepts `issueId`. `listIssues` requests 50 records per page
   in updated order. Both queries are idempotent and reject partial data
   when GraphQL returns errors, including HTTP 200 responses.
+
+- `github.api@1` uses `githubApi` with a fine-grained token. `listIssues`
+  accepts owner, repo, optional state and since, following up to 100 pages.
+  `getIssue` takes owner, repo and number. Both reads mark pull requests
+  with `isPullRequest`.
+
+### Link headers
+
+For GET requests set `pagination.linkHeader` to true instead of supplying
+a cursor or next URL expression. The shared Link parser finds `rel="next"`.
+The same absolute URL, origin, redirect, cycle and page limits apply as
+for `nextUrl`.
 
 ### GraphQL pagination
 

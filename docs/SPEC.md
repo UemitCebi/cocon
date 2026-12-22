@@ -190,7 +190,7 @@ Agents build real incremental syncs that people can review and approve in a brow
 Slice 5 addressed the gaps the 4d session found, then added crystallization and the review UI ([ADR 0026](decisions/0026-positioning.md): agents come first, people review).
 - **5a Binary data in tests and transforms:** one change per PR, in this order: fixtures pin and assert binary data; Split Out keeps binary data; the Code node reads binary data. Afterwards an agent can cover attachment parsing (like the invoice-mail workflow) with fixtures.
 - **5b Crystallization** (§10.3, [ADR 0045](decisions/0045-crystallization.md)): step 0 `nodes["<id>"]` in expressions; step 1 agents act through cocon (`act` capability, `call_node`, traces by task); step 2 `propose_workflow` (linear drafts with fixtures from traces); step 3 promotion through the publish approval with traces as evidence; step 4 regression flags and fallback to `call_node`.
-- **5c Review UI and OAuth2 authorization code** (complete on main, [milestone 7 assessment](reference/launch-readiness.md#milestone-7-review-ui-then-oauth2-authorization-code)). The SvelteKit review UI ([ADR 0052](decisions/0052-review-ui.md)) has replaced 4b at `/ui/`. It covers approvals, evidence, diffs, versions, graphs, recovery, governance and audit. Delegated OAuth2 works in the HTTP Request node ([ADR 0053](decisions/0053-oauth2-authorization-code.md)). Microsoft 365 connectors follow in milestone 8.
+- **5c Review UI and OAuth2 authorization code** (complete on main, [milestone 7 assessment](reference/launch-readiness.md#milestone-7-review-ui-then-oauth2-authorization-code)). The SvelteKit review UI ([ADR 0052](decisions/0052-review-ui.md)) has replaced 4b at `/ui/`. It covers approvals, evidence, diffs, versions, graphs, recovery, governance and audit. Delegated OAuth2 works in the HTTP Request node ([ADR 0053](decisions/0053-oauth2-authorization-code.md)). Milestone 8 adds Microsoft 365 and Google Workspace connectors.
 - The OpenAPI-to-node generator is dropped from slice 5: in both agent sessions agents wrote HTTP Request nodes without trouble. It comes back only if a session shows that they need it.
 
 #### Definition of Done (5a)
@@ -383,11 +383,11 @@ Recommended top integrations, driven by that pattern:
 | 5 | **S3-compatible storage** (AWS S3, MinIO, Cloudflare R2, Hetzner, …) | file storage | 2 |
 | 6 | **SFTP / FTP** | file exchange with B2B partners (still very common) | 2 |
 | 7 | **Email: SMTP send, IMAP trigger** | notify / inbound | 2 |
-| 8 | **Microsoft 365: Teams, Outlook, OneDrive/SharePoint, Excel** | notify / files | 3 (needs the OAuth2 sign-in flow) |
+| 8 | **Microsoft 365: Teams, Outlook, OneDrive/SharePoint, Excel** | notify / files | Launch milestone 8 |
 | 9 | **Slack** | notify | 2 |
 | 10 | **SMS via Twilio** (or a generic SMS provider abstraction) | notify | 3 |
 | 11 | **LLM** (provider-agnostic) | generate/classify/extract | 2 (§10) |
-| — | Google Workspace (Sheets, Drive, Gmail) | after Microsoft 365 | 4+ |
+| — | Google Workspace (Sheets, Drive, Gmail) | after Microsoft 365 | Launch milestone 8 |
 
 ### 8.2 Slice 1 node set
 Manual Trigger · HTTP Request · Postgres · Set/Edit Fields · IF · Switch · Filter · Merge · Loop · Split Out · Aggregate · Code (JS) · Wait (short, in-process in slice 1, durable in slice 2a) · Approval (slice 2a) · No-Op · Stop and Error.
@@ -576,7 +576,7 @@ Re-cut after slice 2b by [ADR 0026](decisions/0026-positioning.md). The remainin
 | **2 — Production use** ✅ | §4.3. **2a:** activation, webhook, schedule, durable Wait/approval. **2b:** error workflows, sub-workflows, retention, binary data. **2c (done part):** utility nodes, declarative nodes with Slack. |
 | **3 — Agent-ready** ✅ | Workflows as code (files, `cocon` CLI validate/plan/deploy, CI-friendly). Test fixtures and dry runs. MCP server with capability-scoped tokens (invoke, author, diagnose). Audit log (API). Approval policies. **Milestone:** a coding agent builds, tests and operates workflows within scopes set by an engineer. |
 | **4 — Glue work** (§4.5) ✅ | **MVP ✅:** sync primitives (workflow state, pagination; ADR 0032), a minimal review view (approvals, executions, audit), a reference incremental sync built by an agent. **Then:** OAuth2 client credentials, SMTP, S3 (also as a blob backend), LLM node (BYOK), SFTP, IMAP trigger with deduplication. |
-| **5 — Binary data, crystallization, review UI** (§4.6) | **5a:** binary data in fixtures, Split Out and the Code node (gaps from 4d). **5b:** crystallization: traces to drafts, promotion on evidence, regression flags (§10.3). **5c:** review and observability UI (SvelteKit, replacing the 4b view): diffs, executions, approvals, credentials, audit; then the OAuth2 authorization-code flow. Microsoft 365 connectors follow in milestone 8. The OpenAPI-to-node generator only if agents need it. |
+| **5 — Binary data, crystallization, review UI** (§4.6) | **5a:** binary data in fixtures, Split Out and the Code node (gaps from 4d). **5b:** crystallization: traces to drafts, promotion on evidence, regression flags (§10.3). **5c:** review and observability UI (SvelteKit, replacing the 4b view): diffs, executions, approvals, credentials, audit; then the OAuth2 authorization-code flow. Milestone 8 adds Microsoft 365 and Google Workspace connectors. The OpenAPI-to-node generator only if agents need it. |
 | **Launch readiness** (D36) | Ahead of the rest of slice 5: production deployment (multi-arch signed image, Compose with Caddy TLS and backups, Helm chart, operations guide, a CI job that installs from scratch), client tooling (release binaries, Homebrew, `cocon login`, GitHub Action, MCP configs), a reproducible agent demo, README and docs site, trust signals. Plan and order: [launch-readiness](reference/launch-readiness.md). |
 | **6 — Teams & ecosystem** | Groups, personal projects, fork/reference, SSO (OIDC), WASM plugins + registry, cocon Agent (maintain, report, RAG), NATS, chunked streaming; canvas editor and n8n importer if still wanted. |
 

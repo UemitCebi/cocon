@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"cocon.xebi.io/internal/nodes/internal/linkheader"
 	"cocon.xebi.io/pkg/sdk"
 )
 
@@ -145,7 +146,7 @@ func (r *Request) paginate(ctx context.Context, p params, a *authorizer) ([]sdk.
 		case "linkHeader":
 			if h, ok := res.json["headers"].(map[string]any); ok {
 				link, _ := h["link"].(string)
-				next = linkNext(link)
+				next = linkheader.Next(link)
 			}
 		case "nextUrl":
 			if v, ok := lookup(body, pg.NextPath); ok && v != nil {
@@ -243,30 +244,4 @@ func lookup(v any, path string) (any, bool) {
 		return nil, false
 	}
 	return lookup(x, rest)
-}
-
-// linkNext returns the rel="next" URL of a Link header (RFC 8288).
-func linkNext(header string) string {
-	for part := range strings.SplitSeq(header, ",") {
-		target, params, ok := strings.Cut(strings.TrimSpace(part), ";")
-		if !ok {
-			continue
-		}
-		target = strings.TrimSpace(target)
-		if !strings.HasPrefix(target, "<") || !strings.HasSuffix(target, ">") {
-			continue
-		}
-		for param := range strings.SplitSeq(params, ";") {
-			k, v, _ := strings.Cut(strings.TrimSpace(param), "=")
-			if !strings.EqualFold(strings.TrimSpace(k), "rel") {
-				continue
-			}
-			for rel := range strings.FieldsSeq(strings.Trim(strings.TrimSpace(v), `"`)) {
-				if strings.EqualFold(rel, "next") {
-					return target[1 : len(target)-1]
-				}
-			}
-		}
-	}
-	return ""
 }

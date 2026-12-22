@@ -2,6 +2,7 @@ package declarative
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -183,5 +184,50 @@ func TestGraphQLPaginationValidation(t *testing.T) {
 		if _, err := Load([]byte(strings.Replace(def, from, to, 1))); err == nil {
 			t.Errorf("accepted %s", to)
 		}
+	}
+}
+
+func TestGitHubIssues(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" || r.Header.Get("Authorization") != "Bearer test-key" || r.Header.Get("X-GitHub-Api-Version") != "2026-03-10" {
+			t.Error("wrong request")
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/repos/org/repo/issues":
+			if r.URL.Query().Get("state") != "open" || r.URL.Query().Get("per_page") != "100" {
+				t.Error(r.URL)
+			}
+			w.Header().Set("Link", `<http://`+r.Host+`/page?cursor=a%2Bb>; rel="next", <http://`+r.Host+`/end>; rel="last"`)
+			fmt.Fprint(w, `[{"number":1,"title":"Bug"}]`)
+		case "/page":
+			if r.URL.RawQuery != "cursor=a%2Bb" {
+				t.Error(r.URL)
+			}
+			fmt.Fprint(w, `[{"number":2,"pull_request":{}}]`)
+		case "/repos/org/repo/issues/1":
+			fmt.Fprint(w, `{"number":1,"title":"Bug"}`)
+		case "/repos/org/foreign/issues":
+			w.Header().Set("Link", `<https://elsewhere.invalid/>; rel="next"`)
+			fmt.Fprint(w, `[]`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+	run := func(p map[string]any) ([]sdk.Item, error) {
+		p["owner"] = "org"
+		return serviceRun(t, srv, "github", "https://api.github.com", p)
+	}
+	got, err := run(map[string]any{"operation": "listIssues", "repo": "repo"})
+	if err != nil || len(got) != 2 || got[0].JSON["isPullRequest"] != false || got[1].JSON["isPullRequest"] != true {
+		t.Fatal(got, err)
+	}
+	got, err = run(map[string]any{"operation": "getIssue", "repo": "repo", "number": 1})
+	if err != nil || len(got) != 1 || got[0].JSON["title"] != "Bug" {
+		t.Fatal(got, err)
+	}
+	if _, err := run(map[string]any{"operation": "listIssues", "repo": "foreign"}); err == nil || !strings.Contains(err.Error(), "cross-origin") {
+		t.Fatal(err)
 	}
 }

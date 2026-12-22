@@ -101,6 +101,7 @@ type Response struct {
 
 // Pagination follows a query cursor or a complete same-origin GET URL.
 type Pagination struct {
+	LinkHeader      bool   `json:"linkHeader,omitempty"`
 	GraphQLVariable string `json:"graphqlVariable,omitempty"`
 	FailOnLimit     bool   `json:"failOnLimit,omitempty"`
 	NextURL         string `json:"nextUrl,omitempty"`
@@ -285,7 +286,11 @@ func (op *Operation) compile() error {
 		return errors.New("errorMessage and retryIf need errorIf")
 	}
 	if p := op.Pagination; p != nil {
-		if p.GraphQLVariable != "" {
+		if p.LinkHeader {
+			if p.GraphQLVariable != "" || p.NextURL != "" || p.Next != "" || p.Param != "" || rq.Method != "GET" {
+				return errors.New("linkHeader requires GET without another pagination mode")
+			}
+		} else if p.GraphQLVariable != "" {
 			body, _ := rq.Body.(map[string]any)
 			variables, ok := body["variables"].(map[string]any)
 			_, used := variables[p.GraphQLVariable]
