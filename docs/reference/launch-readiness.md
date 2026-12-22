@@ -409,11 +409,11 @@ built), and agents have to work through `call_node` with stable task
 names. Released in v0.3.0 (2026-12-22).
 
 *Would a senior engineer star it after 60 seconds?* **Same answer as
-after milestone 5, the reason is stronger but only partly visible.** The
+after milestone 5, with a stronger reason.** The
 second differentiator now exists and can be checked in one command:
 three refunds by hand, a proposed workflow, an approval, then 1 tool call
 instead of 3. Since v0.3.0 the README names it as the fourth
-differentiator, but the GIF still shows only the first demo. Still open: no full UI (milestone 7), no benchmarks,
+differentiator with its own GIF. Still open: no full UI (milestone 7), no benchmarks,
 threat model or contribution docs (milestone 9), the working name.
 
 ### Milestone 7: review UI, then OAuth2 authorization code

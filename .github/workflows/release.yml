@@ -36,6 +36,16 @@ jobs:
         # tagging). Pre-releases (vX.Y.Z-rc.N) leave the defaults alone.
         if: ${{ !contains(github.ref_name, '-') }}
         run: scripts/set-version.sh --check "${GITHUB_REF_NAME}"
+      - name: Release notes
+        # Stable tags need handwritten highlights (docs/guides/releasing.md).
+        id: notes
+        run: |
+          f=".github/release-notes/${GITHUB_REF_NAME}.md"
+          if [ -f "$f" ]; then
+            echo "args=--release-header=$f" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF_NAME" != *-* ]]; then
+            echo "missing $f" >&2; exit 1
+          fi
       - run: go test -short ./...   # unit tests on the tagged commit
       - uses: sigstore/cosign-installer@v4.1.4
       - uses: anchore/sbom-action/download-syft@v0.24.4
@@ -43,7 +53,7 @@ jobs:
         with:
           distribution: goreleaser
           version: "~> v2"
-          args: release --clean
+          args: release --clean ${{ steps.notes.outputs.args }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}

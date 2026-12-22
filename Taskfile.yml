@@ -68,10 +68,11 @@ tasks:
     cmds: [examples/agent-demo/crystallize.sh]
 
   demo:gif:
-    desc: Record docs/assets/agent-demo.gif from a real demo run (needs VHS 2 — go install charm.land/vhs/v2@latest — ttyd, ffmpeg, Docker)
+    desc: Record docs/assets/agent-demo.gif and crystallize-demo.gif from real demo runs (needs VHS 2 — go install charm.land/vhs/v2@latest — ttyd, ffmpeg, Docker)
     cmds:
       - docker build -q -t ghcr.io/uemitcebi/cocon:demo --build-arg VERSION=demo .
       - COCON_DEMO_IMAGE=ghcr.io/uemitcebi/cocon:demo vhs examples/agent-demo/demo.tape
+      - COCON_DEMO_IMAGE=ghcr.io/uemitcebi/cocon:demo vhs examples/agent-demo/crystallize.tape
 
   test:monitoring:
     desc: Check the Prometheus rules (promtool tests), the Grafana dashboard's queries, that Grafana loads it, and the chart's rules copy (needs Docker, jq)

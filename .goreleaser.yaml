@@ -106,9 +106,22 @@ release:
 changelog:
   use: github
   sort: asc
+  format: "{{ .Message }}" # no hashes: the notes are for users
+  # Only what changes for users; .github/release-notes/<tag>.md goes on top.
   filters:
     exclude:
-      - "^Merge branch"
+      - "^Merge "
+      - "^(docs|chore|test|ci|build|refactor)(\\(|:)"
+      - "^\\w+\\((ci|test|demo|docs-site|launch)\\)"
+  groups:
+    - title: Features
+      regexp: '^feat(\(.+\))?!?:'
+      order: 0
+    - title: Fixes
+      regexp: '^fix(\(.+\))?!?:'
+      order: 1
+    - title: Other changes
+      order: 999
 
 snapshot:
   version_template: "{{ incpatch .Version }}-snapshot"
