@@ -36,3 +36,15 @@ Package `cocon.xebi.io/internal/credential`.
 
 - Deleting a credential does not check workflow references; runs fail with "not found".
 - `Update` replaces all fields; merging unchanged secret fields is the API's job.
+
+## Delegated grants
+
+[ADR 0053](../../decisions/0053-oauth2-authorization-code.md) keeps the
+configuration, transaction and tokens in the same encrypted credential.
+`oauth.go` permits only catalog fields on create and replacement. It reads
+and updates private grant fields with `LockOAuthCredential` inside the
+tenant transaction. Workflow resolution checks the project before taking
+the lock, then checks expiry after locking. Refresh starts 30 seconds before
+expiry or halfway through short lifetimes. Only the access token and
+resource origin reach the HTTP node. The worker receives secret strings
+separately for redaction.

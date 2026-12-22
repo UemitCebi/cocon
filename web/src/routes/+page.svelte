@@ -131,6 +131,25 @@
   }
   async function translateLink() {
     const [kind, id, extra] = location.hash.slice(2).split("/");
+    if (kind === "oauth2") {
+      const pending = sessionStorage.getItem("cocon.connect");
+      sessionStorage.removeItem("cocon.connect");
+      if (!pending)
+        throw Error(
+          "No connection pending. Return to Credentials and connect again.",
+        );
+      const attempt = JSON.parse(pending);
+      try {
+        await result(
+          api.POST("/v1/oauth2/{id}/finish", {
+            params: { path: { id: attempt.id } },
+          }),
+        );
+      } finally {
+        location.replace("#/p/" + attempt.pid + "/credentials");
+      }
+      return;
+    }
     if (!id || !["a", "w", "e"].includes(kind)) return;
     const params = { path: { id } };
     if (kind === "a") {

@@ -63,7 +63,7 @@ func TestRoutesMatchContract(t *testing.T) {
 			t.Errorf("served but missing from openapi.yaml: %s", k)
 		}
 	}
-	wantPublic := append(slices.Clone(opsRoutes), "POST /v1/auth/login")
+	wantPublic := append(slices.Clone(opsRoutes), "POST /v1/auth/login", "GET /v1/oauth2/callback")
 	wantPublic = append(wantPublic, hooks...)
 	wantPublic = append(wantPublic, "GET /v1/resume/{id}/{token}/{nodeId}", "POST /v1/resume/{id}/{token}/{nodeId}")
 	slices.Sort(public)

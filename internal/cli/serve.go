@@ -208,7 +208,8 @@ func newEngine(cfg config.Config, st *store.Store, log *slog.Logger) (*runner.En
 	if previous != nil {
 		log.Info("master key rotation in progress: tenant keys wrapped by the previous key stay readable until `cocon admin rotate-master-key` has run", "current", master.ID(), "previous", previous.ID())
 	}
-	vault := credential.NewVault(st, master, reg).WithPreviousMasterKey(previous)
+	allowed, _ := netguard.ParseCIDRs(cfg.HTTPAllowedCIDRs)
+	vault := credential.NewVault(st, master, reg).WithPreviousMasterKey(previous).WithOAuthPolicy(netguard.Policy{Allowed: allowed})
 	return runner.New(st, reg, vault), reg, vault
 }
 

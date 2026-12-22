@@ -6,7 +6,7 @@ summary: Vision, scope, data model, node system, access control, AI features, st
 
 # cocon — Workflow Automation Engine
 
-**Status:** Draft v0.7: slices 1 to 4 are built, slices 5a and 5b are done; launch readiness (deployment, client tooling, demo, README) comes before 5c (D36, [launch-readiness](reference/launch-readiness.md)); positioning revised in [ADR 0026](decisions/0026-positioning.md). Engine design: [ENGINE.md](ENGINE.md)
+**Status:** Draft v0.7: slices 1 to 5 are built. Launch readiness continues with connectors (D36, [launch-readiness](reference/launch-readiness.md)); positioning revised in [ADR 0026](decisions/0026-positioning.md). Engine design: [ENGINE.md](ENGINE.md)
 **Date:** 2026-12-20
 **Working name:** `cocon` (work in progress)
 **Team:** solo, pre-1.0, no target date
@@ -190,7 +190,7 @@ Agents build real incremental syncs that people can review and approve in a brow
 Slice 4 is done. Slice 5 starts with the gaps the 4d session found, then builds the differentiator before the UI ([ADR 0026](decisions/0026-positioning.md): agents come first, people review).
 - **5a Binary data in tests and transforms:** one change per PR, in this order: fixtures pin and assert binary data; Split Out keeps binary data; the Code node reads binary data. Afterwards an agent can cover attachment parsing (like the invoice-mail workflow) with fixtures.
 - **5b Crystallization** (§10.3, [ADR 0045](decisions/0045-crystallization.md)): step 0 `nodes["<id>"]` in expressions; step 1 agents act through cocon (`act` capability, `call_node`, traces by task); step 2 `propose_workflow` (linear drafts with fixtures from traces); step 3 promotion through the publish approval with traces as evidence; step 4 regression flags and fallback to `call_node`.
-- **5c Review UI and OAuth2 authorization code:** the SvelteKit review UI ([ADR 0052](decisions/0052-review-ui.md)) has replaced 4b at `/ui/`. It covers approvals, evidence, diffs, versions, graphs, recovery, governance and audit. Authorization code follows the UI. Microsoft 365 connectors follow in milestone 8.
+- **5c Review UI and OAuth2 authorization code:** the SvelteKit review UI ([ADR 0052](decisions/0052-review-ui.md)) has replaced 4b at `/ui/`. It covers approvals, evidence, diffs, versions, graphs, recovery, governance and audit. Delegated OAuth2 works in the HTTP Request node ([ADR 0053](decisions/0053-oauth2-authorization-code.md)). Microsoft 365 connectors follow in milestone 8.
 - The OpenAPI-to-node generator is dropped from slice 5: in both agent sessions agents wrote HTTP Request nodes without trouble. It comes back only if a session shows that they need it.
 
 #### Definition of Done (5a)

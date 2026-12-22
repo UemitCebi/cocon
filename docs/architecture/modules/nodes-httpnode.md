@@ -38,3 +38,10 @@ Package `cocon.xebi.io/internal/nodes/httpnode`.
 
 - Requests run sequentially per item; a `concurrency` option comes later.
 - Transport errors strip the query string from URLs in messages (query auth, personal data).
+
+## Delegated access
+
+`oauth2AuthorizationCode` uses a vault-managed access token. The request
+must match the configured resource origin. Redirects and responses that
+echo a raw token are refused. No automatic replay is attempted. See the
+[connection guide](../../guides/oauth2.md).

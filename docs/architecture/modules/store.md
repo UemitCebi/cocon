@@ -126,3 +126,7 @@ Package `cocon.xebi.io/internal/store`; generated queries in `…/internal/store
 - `set_config(..., true)` is transaction-local; pooled connections never leak tenant context across requests.
 - Superusers bypass RLS even with `FORCE` — never use one as the app role.
 - Close the `Migrator` explicitly (`defer func() { _ = m.Close() }()`); it holds its own `database/sql` connection separate from the pgx pool.
+
+`LockOAuthCredential` locks one delegated credential under RLS for a
+state transition or a refresh. The vault reuses the existing sealed-data
+update query in that transaction ([ADR 0053](../../decisions/0053-oauth2-authorization-code.md)).

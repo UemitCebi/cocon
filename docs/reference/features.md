@@ -38,7 +38,7 @@ the [launch progress log](../launch/progress.md).
 | Audit log of agent actions and changes (`/v1/projects/{id}/audit`, `/v1/audit`) | ✅ |
 | Approval policies for agent publishes, runs and deploys (`/v1/projects/{id}/approval-policies`, `/v1/approvals`) | ✅ |
 | Review UI at `/ui/` on main — approval evidence and diffs, workflow graphs and versions, execution recovery, agent access, credentials, members and audit | ✅ |
-| Workflow state, pagination, deduplication; SMTP, IMAP, S3, SFTP, LLM nodes; OAuth2 client credentials | ✅ |
+| Workflow state, pagination, deduplication; SMTP, IMAP, S3, SFTP, LLM nodes; OAuth2 client credentials and [authorization code](../guides/oauth2.md) | ✅ |
 | Agents act through cocon (`call_node`) with traces and approval policies | ✅ |
 | Repeated agent work becomes a workflow draft with fixtures (`propose_workflow`), published on evidence and flagged when it fails ([guide](../guides/agents-mcp.md#from-repeated-work-to-a-workflow)) | ✅ |
 | Production deployment: signed multi-arch image, Compose with TLS and backups, Helm chart, systemd; master key rotation; Grafana dashboard and alerts ([deployment](../guides/deployment.md), [operations](../guides/operations.md)) | ✅ |

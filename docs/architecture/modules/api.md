@@ -123,3 +123,11 @@ server build. Both HTTP paths are unchanged.
 The credential-type catalog describes each field by name, display name,
 secret flag and required flag. The UI builds forms from those descriptors.
 Only credential metadata is readable.
+
+## Delegated OAuth2
+
+`oauth.go` provides session-only status, start and finish operations under
+`/v1/oauth2/{id}` for credential writers. GET /v1/oauth2/callback is
+public. It redirects to a fixed UI hash and sets a five-minute HttpOnly
+handoff cookie, with no grant or API authority. Finish consumes the
+handoff and checks the sealed transaction. See [ADR 0053](../../decisions/0053-oauth2-authorization-code.md).
