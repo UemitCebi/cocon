@@ -28,3 +28,4 @@ coverage.*
 site/
 .venv/
 .wrangler/
+/.pnpm-store/

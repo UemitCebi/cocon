@@ -1,6 +1,8 @@
 <script lang="ts">
   import { page } from "$app/state";
   import { poll } from "$lib/poll";
+  import Workflows from "$lib/Workflows.svelte";
+  import Execution from "$lib/Execution.svelte";
   import Approvals from "$lib/Approvals.svelte";
   import { onMount } from "svelte";
   import { api, key, clearSession, result, type Model } from "$lib/api";
@@ -212,7 +214,12 @@
             >
               Approvals {#if count}<span class="tag">{count}</span>{/if}
             </a>{/if}
-          <a href="/ui/#/p/{current?.id}/workflows">Workflows ↗</a>
+          <a
+            href="#/p/{current?.id}/workflows"
+            aria-current={route[2] === "workflows" ? "page" : undefined}
+          >
+            Workflows
+          </a>
           {#if current?.role === "admin"}<a href="/ui/#/p/{current.id}/audit">
               Audit log ↗
             </a>{/if}
@@ -233,6 +240,13 @@
             pid={current.id}
             parts={route.slice(3)}
           />{/key}
+      {:else if current && route[1] === current.id && route[2] === "workflows"}
+        {#key page.url.hash}<Workflows
+            project={current}
+            parts={route.slice(3)}
+          />{/key}
+      {:else if current && route[1] === current.id && route[2] === "executions"}
+        {#key page.url.hash}<Execution project={current} id={route[3]} />{/key}
       {:else if project}
         <h1>{project.name}</h1>
         <p>Your role · {project.role}</p>

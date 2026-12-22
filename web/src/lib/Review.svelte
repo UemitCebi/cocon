@@ -185,7 +185,9 @@
             <span class={["tag", { remove: !f.passed }]}>
               {f.passed ? "Passed" : "Failed"}
             </span>
-            {#if f.executionId}<a href="/ui/#/e/{f.executionId}">
+            {#if f.executionId}<a
+                href="#/p/{a.projectId}/executions/{f.executionId}"
+              >
                 {f.name} ↗
               </a>{:else}{f.name}{/if}
             <span>
@@ -197,7 +199,9 @@
         {#each ev.traces as t}<div class="item">
             <code title={t.id}>{short(t.id)}</code>{t.status}
             {t.note ?? ""}
-            {#each t.executions ?? [] as run, i}<a href="/ui/#/e/{run}">
+            {#each t.executions ?? [] as run, i}<a
+                href="#/p/{a.projectId}/executions/{run}"
+              >
                 {labels[i]?.name || "Step " + (i + 1)} · {short(run)} ↗
               </a>{/each}
           </div>{/each}

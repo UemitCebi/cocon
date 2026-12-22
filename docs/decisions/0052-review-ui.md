@@ -71,3 +71,5 @@ and replay. The OpenAPI operation for a workflow version is now
 `getWorkflowVersion` to distinguish it from the server's `getVersion`.
 The URL is unchanged. Review diffs compare resolved definitions for
 publication and portable exports for deployment.
+
+The graph uses Svelte Flow with Dagre layout. Browser checks keep CSP enforcement enabled. Capture screenshots in Chromium because Playwright injects a temporary stylesheet for WebKit screenshots.

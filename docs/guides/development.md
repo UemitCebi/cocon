@@ -87,3 +87,7 @@ and ports 15433 and 18090. Do not run the Action test concurrently.
 Commit the schema and `internal/ui/dist` with source changes. Rebuild the
 Go binary before inspecting `/ui/next/` in both themes. Browser tests save
 screenshots in `web/test-results/`.
+
+### Workflow versions, execution recovery and regression flags
+
+Open **Workflows**, select a draft, compare it against the published version and publish after review. Use **Run published version** for a manual run. Select a node to inspect outputs. Retry starts a new execution on the original version. Downstream effects may repeat. Clear a regression only after ruling out a workflow fault.

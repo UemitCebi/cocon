@@ -329,3 +329,34 @@ pre {
     max-height: none;
   }
 }
+
+.graph {
+  height: 270px;
+  margin: 18px 0;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.graph .svelte-flow {
+  --xy-node-background-color: var(--panel);
+  --xy-node-color: var(--ink);
+  --xy-node-border: 1px solid var(--accent);
+  --xy-controls-button-background-color: var(--panel);
+  --xy-controls-button-color: var(--ink);
+  --xy-edge-stroke: var(--muted);
+}
+.graph .svelte-flow__node-default {
+  padding: 14px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  font-size: 13px;
+  width: 180px;
+}
+.graph button {
+  min-height: 0;
+  padding: 4px;
+}
+.graph button svg {
+  color: var(--ink);
+  fill: currentColor;
+}
