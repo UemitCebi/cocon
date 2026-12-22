@@ -27,6 +27,12 @@ credentials, asks a person where you want one, and records every call.
   Postgres; when workers die, another one continues at the next node and
   finished steps do not run again. Chaos tests kill real processes in CI
   ([ADR 0005](docs/decisions/0005-durable-execution-checkpoints.md)).
+- **Repeated agent work becomes a workflow.** After three similar runs of a
+  task, cocon drafts a workflow from what the agent did; a person approves
+  it with those runs and test results as evidence, and the next time is one
+  call. If it starts failing, cocon flags it and the agent goes back to
+  single steps
+  ([demo](examples/agent-demo/README.md#second-scenario-repeated-work-becomes-a-workflow)).
 
 One Go binary plus Postgres. Multi-tenant, projects and roles,
 workflows as code with test fixtures, and an MCP server, all in the
@@ -84,7 +90,7 @@ Spotted something out of date? Please open an issue.
 
 ## Status
 
-**Pre-1.0 ([v0.2.0](https://github.com/UemitCebi/cocon/releases)), a solo
+**Pre-1.0 ([v0.3.0](https://github.com/UemitCebi/cocon/releases)), a solo
 project, and `cocon` is a working name.** Proven in CI: the engine and its
 chaos tests, the MCP server, approvals and audit, and every install path
 (Compose, Helm, systemd, `install.sh`, the GitHub Action). Not there yet:

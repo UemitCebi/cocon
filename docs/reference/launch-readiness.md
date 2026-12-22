@@ -405,16 +405,15 @@ time: agent work that repeats turns into workflows a person has
 approved on evidence, and a workflow that stops working says so in the
 audit log, in `/ui/` and through a notification. Limits they will meet:
 only linear workflows are proposed (loops and branches are reported, not
-built), agents have to work through `call_node` with stable task names,
-and v0.2.0 does not have any of this yet: it needs the next release.
+built), and agents have to work through `call_node` with stable task
+names. Released in v0.3.0 (2026-12-22).
 
 *Would a senior engineer star it after 60 seconds?* **Same answer as
-after milestone 5, the reason is stronger but not yet visible.** The
+after milestone 5, the reason is stronger but only partly visible.** The
 second differentiator now exists and can be checked in one command:
 three refunds by hand, a proposed workflow, an approval, then 1 tool call
-instead of 3. But the README's first screen and its GIF do not show it, so
-the first 60 seconds are the same. Showing it there makes sense once a
-release has it. Still open: no full UI (milestone 7), no benchmarks,
+instead of 3. Since v0.3.0 the README names it as the fourth
+differentiator, but the GIF still shows only the first demo. Still open: no full UI (milestone 7), no benchmarks,
 threat model or contribution docs (milestone 9), the working name.
 
 ### Milestone 7: review UI, then OAuth2 authorization code

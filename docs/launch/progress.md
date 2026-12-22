@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Release v0.3.0 verified (tagged by the maintainer): `release` and `image` workflows green, signature checked in the release job, cask at 0.3.0, amd64 and arm64 image, `install.sh` installs v0.3.0 on macOS and Debian 12, `go list -m cocon.xebi.io@v0.3.0` resolves, `demo.sh` and `crystallize.sh --yes --image ghcr.io/uemitcebi/cocon:0.3.0` pass. The README names crystallization as the fourth differentiator.
 - 2026-12-22: Release v0.3.0 prepared: `scripts/set-version.sh 0.3.0` pins compose, Helm and systemd defaults; the GitHub Action, `install.sh` and demo examples point at v0.3.0. It brings crystallization steps 2 to 4 (ADR 0045), migrations 00029 and 00030.
 - 2026-12-22: Milestone 6 closed. Second demo scenario `examples/agent-demo/crystallize.sh` (CI workflow `demo`; about 35 s after the image build): three refunds by steps, `propose_workflow`, approval with evidence, one call instead of three, then an API change that flags the workflow and the fallback. Milestone questions answered in [launch-readiness §5, milestone 6](../reference/launch-readiness.md#milestone-6-crystallization-steps-24): operator **yes, for a team trial**; engineer **as after milestone 5**, since neither a release nor the README shows crystallization yet.
 - 2026-12-22: Milestone 6, step 3 (ADR 0045 step 4): regression flags. A failed run of a crystallized workflow flags it (`settings.regressedAfter`), writes a `workflow.regressed` audit event and starts the project's notification workflow (`notifyWorkflowId`); `run_<key>` tells agents to fall back to `call_node`; another version or a person clears it.
@@ -59,7 +60,7 @@ what happened against it. Newest first within each section.
 - Nothing. Next: milestone 7 (review UI, then the OAuth2 authorization code).
 
 ## Blocked on the maintainer
-- Tag v0.3.0 after this PR is merged: `git tag -a v0.3.0 -m "cocon v0.3.0" && git push origin v0.3.0`. Afterwards verify the release and show crystallization in the README.
+- Nothing.
 
 ## Next
 - Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.
