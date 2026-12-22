@@ -4,7 +4,7 @@
 # finishes with its side effect done exactly once. See README.md.
 #
 #   examples/agent-demo/demo.sh            # build the image from this checkout
-#   examples/agent-demo/demo.sh --image ghcr.io/uemitcebi/cocon:0.2.0
+#   examples/agent-demo/demo.sh --image ghcr.io/uemitcebi/cocon:0.3.0
 #   examples/agent-demo/demo.sh --yes      # approve automatically (CI, recordings)
 #   examples/agent-demo/demo.sh --keep     # leave the stack running afterwards
 #

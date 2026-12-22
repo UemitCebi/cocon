@@ -2,10 +2,10 @@ apiVersion: v2
 name: cocon
 description: Workflow automation engine for engineers and their AI agents — api, workers and scheduler on an external Postgres.
 type: application
-version: 0.2.0
+version: 0.3.0
 # version tracks the cocon release; appVersion is the image tag used when
 # image.tag is empty. Both are set by scripts/set-version.sh.
-appVersion: "0.2.0"
+appVersion: "0.3.0"
 kubeVersion: ">=1.27.0-0"
 home: https://github.com/UemitCebi/cocon
 sources:

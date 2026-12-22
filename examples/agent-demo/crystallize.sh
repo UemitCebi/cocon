@@ -6,7 +6,7 @@
 # README.md.
 #
 #   examples/agent-demo/crystallize.sh            # build the image from this checkout
-#   examples/agent-demo/crystallize.sh --image ghcr.io/uemitcebi/cocon:<tag>   # newer than 0.2.0
+#   examples/agent-demo/crystallize.sh --image ghcr.io/uemitcebi/cocon:0.3.0   # or later
 #   examples/agent-demo/crystallize.sh --yes      # approve automatically (CI)
 #   examples/agent-demo/crystallize.sh --keep     # leave the stack running afterwards
 #
