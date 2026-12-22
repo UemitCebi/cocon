@@ -51,6 +51,13 @@ as the outcome, even when the decision endpoint itself returned 200.
 
 ## OAuth2 consent
 
+`Credentials.svelte` offers [Microsoft Entra presets](../../guides/oauth2.md#microsoft-entra-id-presets)
+for the existing delegated credential. A directory GUID supplies both
+endpoint paths. The selected permission determines the single Graph scope
+alongside `offline_access`. The form submits the standard six fields.
+Preset selection and the directory input are local to the form.
+Manual setup remains the default, including on replacement.
+
 `Credentials.svelte` displays connection status and the registered
 callback URL. It saves only project and credential IDs in the tab.
 On the fixed return hash the shell submits the handoff with the original

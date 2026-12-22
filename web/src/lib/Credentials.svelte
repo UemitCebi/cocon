@@ -12,6 +12,33 @@
     busy = $state(false),
     open = $state(false);
   let type = $derived(types.find((t) => t.type === kind));
+  const graph = "https://graph.microsoft.com";
+  const presets = [
+    ["User.Read", "Check my profile"],
+    ["ChannelMessage.Send", "Teams · Post channel messages"],
+    ["Mail.Send", "Outlook · Send mail"],
+    ["Mail.ReadBasic", "Outlook · Read message headers"],
+    ["Mail.Read", "Outlook · Read messages including bodies"],
+    ["Files.Read", "Drive · Read files"],
+    ["Files.ReadWrite", "Drive · Write files or use Excel tables"],
+  ];
+  let permission = $state(""),
+    tenant = $state("");
+  let endpoint = $derived(
+    "https://login.microsoftonline.com/" + tenant + "/oauth2/v2.0/",
+  );
+  let defaults = $derived<Record<string, string>>({
+    authorizationUrl: endpoint + "authorize",
+    tokenUrl: endpoint + "token",
+    resourceOrigin: graph,
+    scope: "offline_access " + graph + "/" + permission,
+  });
+  function generated(field: string) {
+    return !!permission && Object.hasOwn(defaults, field);
+  }
+  function resetPreset() {
+    permission = tenant = "";
+  }
   let connections = $state<
     Record<string, { connected: boolean; redirectUrl: string }>
   >({});
@@ -62,6 +89,7 @@
     void load().catch((e) => (error = String(e)));
   });
   function edit(row?: Model["Credential"]) {
+    resetPreset();
     editing = row?.id ?? "";
     name = row?.name ?? "";
     kind = row?.type ?? types[0]?.type ?? "";
@@ -134,17 +162,52 @@
     <h2>{editing ? "Replace all values" : "New credential"}</h2>
     <label>Name<input bind:value={name} required maxlength="100" /></label>
     <label>
-      Credential type<select bind:value={kind} disabled={!!editing}>
+      Credential type<select
+        onchange={resetPreset}
+        bind:value={kind}
+        disabled={!!editing}
+      >
         {#each types as t}<option value={t.type}>{t.displayName}</option>{/each}
       </select>
     </label>
-    {#key kind}{#each type?.fields ?? [] as field}
+    {#if kind === "oauth2AuthorizationCode"}
+      <label>
+        Setup
+        <select bind:value={permission}>
+          <option value="">Manual OAuth2</option>
+          <optgroup label="Microsoft Entra ID">
+            {#each presets as [scope, label]}
+              <option value={scope}>{label} ({scope})</option>
+            {/each}
+          </optgroup>
+        </select>
+      </label>
+      {#if permission}
+        <label>
+          Directory (tenant) ID
+          <input
+            required
+            bind:value={tenant}
+            placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+            pattern={"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"}
+            title="Enter the directory GUID from Microsoft Entra ID"
+          />
+        </label>
+        <p>
+          Use a work or school account. Check the delegated permission below
+          before connecting. Replacing values requires new consent.
+        </p>
+      {/if}
+    {/if}
+    {#key kind + ":" + !!permission}{#each type?.fields ?? [] as field}
         <label>
           {field.displayName || field.name}{field.required
             ? ""
             : " (optional)"}<input
             type={field.secret ? "password" : "text"}
             autocomplete={field.secret ? "new-password" : "off"}
+            readonly={generated(field.name)}
+            value={generated(field.name) ? defaults[field.name] : undefined}
             required={field.required}
             name={"field-" + field.name}
           />

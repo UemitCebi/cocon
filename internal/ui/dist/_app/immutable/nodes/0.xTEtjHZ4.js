@@ -1,1 +1,0 @@
-import"../chunks/l-cdsAex.js";import{D as e,Et as t,F as n,P as r,tt as i}from"../chunks/Ci9blInk.js";var a=t({ssr:()=>!1});function o(t,a){var o=n(),s=i(o);e(s,()=>a.children),r(t,o)}export{o as component,a as universal};

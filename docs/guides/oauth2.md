@@ -27,7 +27,39 @@ An editor can change a credential. The grant can be used by workflows
 and by authorized agents within this project. Scope the provider
 permissions and agent access accordingly.
 
-## Microsoft Entra ID example
+## Microsoft Entra ID presets
+
+On main, select **Credentials → Add credential → OAuth2 authorization code**.
+Under **Setup**, choose the smallest permission that covers the workflow.
+Use a work or school account and a tenant-specific confidential Web app
+in the global Microsoft cloud. Register the callback as in the example
+below. Configure delegated Microsoft Graph permissions for that app.
+
+| Task | Delegated Graph permission |
+|---|---|
+| Check the signed-in profile | [User.Read](https://learn.microsoft.com/en-us/graph/api/user-get) |
+| Post to a Teams channel | [ChannelMessage.Send](https://learn.microsoft.com/en-us/graph/api/channel-post-messages) |
+| Send Outlook mail | [Mail.Send](https://learn.microsoft.com/en-us/graph/api/user-sendmail) |
+| Read basic message properties | [Mail.ReadBasic](https://learn.microsoft.com/en-us/graph/api/user-list-messages) |
+| Read messages including bodies | [Mail.Read](https://learn.microsoft.com/en-us/graph/api/user-list-messages) |
+| Read Drive files | [Files.Read](https://learn.microsoft.com/en-us/graph/api/driveitem-list-children) |
+| Write Drive files or use Excel tables | [Files.ReadWrite](https://learn.microsoft.com/en-us/graph/api/table-list) |
+
+Enter the **Directory (tenant) ID** as a GUID, the application (client)
+ID and the client secret **value**. Check the generated endpoints, Graph
+origin and scopes. Each preset requests `offline_access` and one Graph
+permission. Excel table listing also requires write access. Name and save
+the credential, then **Connect** and review the consent prompt. Your
+organization may require administrator approval.
+
+Reuse a credential for operations within its grant. For a different set
+of permissions, choose **Manual OAuth2** and enter the complete configuration.
+Switching between manual and preset setup clears the client fields.
+Replacing stored values drops the grant, so connect again afterward.
+Presets configure credentials only. Use HTTP Request for operations
+without a dedicated connector.
+
+## Microsoft Entra ID manual example
 
 This is a manual smoke test for the generic HTTP node. The Microsoft
 365 connectors belong to milestone 8. CI uses a local fake provider.
