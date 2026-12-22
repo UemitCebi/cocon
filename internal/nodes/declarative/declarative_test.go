@@ -285,7 +285,8 @@ func TestRegistryAndValidateParams(t *testing.T) {
 	if _, ok := reg.CredentialType("slackApi"); !ok {
 		t.Error("slackApi not registered")
 	}
-	n := nodes[0].(*Node)
+	impl, _ := reg.Node(ref)
+	n := impl.(*Node)
 	for params, ok := range map[string]bool{
 		`{"operation":"postMessage","channel":"C1"}`:           true,
 		`{"operation":"postMessage"}`:                          false,

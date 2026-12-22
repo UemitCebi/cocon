@@ -88,3 +88,13 @@ Package `cocon.xebi.io/internal/nodes/declarative`.
 - Response expressions see numbers normalized (`expression.Normalize`), so integers beyond int64 become strings there. Without an `items` expression, the body keeps exact numbers.
 - Production passes the [netguard](netguard.md) client. A definition's base URL on a private network needs `COCON_HTTP_ALLOWED_CIDRS`, like the HTTP node.
 - Adding a definition means adding a file to `defs/` and a test. Changing a released definition's behaviour needs a new `version`, as for Go nodes.
+
+## Microsoft Graph
+
+The embedded Graph definitions use the global v1.0 endpoint and require
+a delegated [Entra credential](../../guides/oauth2.md) in slot `auth`.
+See [example workflows](../../../examples/microsoft/README.md).
+
+- `microsoft.teams@1` offers `postMessage` with `teamId`, `channelId` and
+  plain `text`. It returns `id` and `webUrl`. A post may be duplicated
+  by a retry. The node is non-idempotent.

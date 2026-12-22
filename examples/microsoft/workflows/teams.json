@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 2,
+  "name": "Notify Teams of a completed import",
+  "settings": {"vars":{"teamId":"replace-team-id","channelId":"replace-channel-id"}},
+  "nodes": [
+    {"id":"start","name":"Start","type":"core.manualTrigger@1","settings":{}},
+    {"id":"message","name":"Compose update","type":"core.set@1","params":{"fields":{"text":"Imported {{ json.count }} invoices."}},"settings":{}},
+    {"id":"post","name":"Post to Teams","type":"microsoft.teams@1",
+     "credentials":{"auth":{"name":"teams-notify"}},
+     "params":{"operation":"postMessage","teamId":"{{ vars.teamId }}","channelId":"{{ vars.channelId }}","text":"{{ json.text }}"},"settings":{}}
+  ],
+  "connections":[
+    {"from":"start","fromPort":"main","to":"message","toPort":"main"},
+    {"from":"message","fromPort":"main","to":"post","toPort":"main"}
+  ]
+}

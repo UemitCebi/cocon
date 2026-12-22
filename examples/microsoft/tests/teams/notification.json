@@ -1,0 +1,9 @@
+{
+  "description": "Compose a human-readable update without sending a message",
+  "input": {"count": 12},
+  "pin": {"post": {"main": [{"id":"42","webUrl":"https://example.com/42"}]}},
+  "expect": {"nodes": {
+    "message": {"main":{"items":[{"text":"Imported 12 invoices."}],"match":"subset"}},
+    "post": {"ran":true}
+  }}
+}

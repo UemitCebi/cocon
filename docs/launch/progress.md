@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Milestone 8.2, [Microsoft Entra presets](../guides/oauth2.md#microsoft-entra-id-presets) in the credential editor. Merged in #135.
 - 2026-12-22: Milestone 8.1, [declarative OAuth2 and next URLs](../decisions/0054-declarative-oauth-pagination.md). Local provider tests cover delegated calls, page limits and empty acknowledgements. Merged in #134.
 - 2026-12-22: Verified [v0.4.0](https://github.com/UemitCebi/cocon/releases/tag/v0.4.0) at `94ffb4d` after the maintainer pushed the tag.
   - [Release](https://github.com/UemitCebi/cocon/actions/runs/51080674648) and [image](https://github.com/UemitCebi/cocon/actions/runs/51080674559) passed. Cosign verified the checksum file and image against their respective tag workflows. All six archives and six SPDX SBOMs matched the signed checksums. All four Homebrew cask hashes matched. A fresh cask install in an isolated prefix produced the same binary as the signed macOS arm64 archive.
@@ -72,12 +73,12 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- 2026-12-22: Milestone 8.2, [Microsoft Entra presets](../guides/oauth2.md#microsoft-entra-id-presets) in the credential editor.
+- 2026-12-22: Milestone 8.3, [Teams channel messages](../../examples/microsoft/README.md) with a pinned notification workflow.
 
 ## Blocked on the maintainer
 - Nothing.
 
 ## Next
-- Milestone 8.3. Teams channel messages, then the remaining Microsoft 365 connectors, then Google (D17), with fixtures and examples.
+- Milestone 8.4. Outlook mail, followed by Drive and Excel.
 - Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.
 - Maintainer decision later: Material for MkDocs reaches end of life on 2027-05-05; move the docs site to Zensical (reads the same `mkdocs.yml`; the hooks need a check) before then.
