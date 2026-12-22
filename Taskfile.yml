@@ -79,6 +79,10 @@ tasks:
     desc: Check the Prometheus rules (promtool tests), the Grafana dashboard's queries, that Grafana loads it, and the chart's rules copy (needs Docker, jq)
     cmds: [test/monitoring/check.sh]
 
+  bench:smoke:
+    desc: Check workflow completion, worker recovery and tenant isolation with small batches
+    cmds: [bash test/launchbench/run.sh smoke]
+
   bench:resilience:
     desc: Measure crash recovery and tenant isolation on a disposable Compose stack
     cmds: [bash test/launchbench/run.sh resilience]

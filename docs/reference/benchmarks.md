@@ -1,13 +1,81 @@
 ---
 title: Engine benchmarks
 status: current
-summary: Reproduce deployed throughput, latency, crash recovery and tenant isolation, or measure engine node overhead and claim throughput.
+summary: Deployed baseline, raw results, reproduction steps and CI for throughput, latency, crash recovery and tenant isolation.
 related_code:
   - test/launchbench
   - internal/engine/runner/bench_test.go
 ---
 
 # Engine benchmarks
+
+## Deployed baseline
+
+On 2026-12-22, a single worker completed **569 minimal executions/s**
+on the production Compose stack. All three rounds exceeded the
+[SPEC §13](../SPEC.md) target of 50. The 5,400 measured executions
+across the six configurations finished without errors or timeouts.
+
+The client and server shared an Apple M4 Pro (macOS arm64). Docker
+28.3.2 had 14 CPUs and 7.7 GiB of memory. The run used Compose 2.38.2,
+Go 1.27.5 and Postgres 18.7 with synchronous commits and fsync on.
+Both suites ran sequentially from a clean checkout of
+[`5097cca`](https://github.com/UemitCebi/cocon/commit/5097cca81eb2dcf305402a74718efb1116759e8f).
+The existing demo stack was idle. These synthetic workflows measure
+local HTTPS requests and durable execution without external API delays.
+
+The tables show medians of three rounds. Latencies are **p50 / p95 / p99**
+in milliseconds. The [throughput JSON](results/2026-12-22-launch.json)
+includes each round, warm-ups, image IDs and configuration.
+
+| Workers · workload | Executions/s | Node runs/s | Submission (ms) | Completion (ms) |
+|---|---:|---:|---:|---:|
+| 1 · minimal | 569 | 569 | 25 / 35.7 / 40.6 | 53.3 / 73.4 / 80.4 |
+| 1 · chain | 60.2 | 601.8 | 14.8 / 29.7 / 32.9 | 516.5 / 603.9 / 626 |
+| 1 · fanout | 112.9 | 903.4 | 18 / 30.8 / 35.5 | 273.3 / 367.4 / 420.6 |
+| 2 · minimal | 589.2 | 589.2 | 24.7 / 31.8 / 35.1 | 50.1 / 69.9 / 74.1 |
+| 2 · chain | 85.1 | 850.7 | 20.7 / 33.4 / 37.5 | 360.9 / 447.1 / 485.3 |
+| 2 · fanout | 78.6 | 628.5 | 18.5 / 29.6 / 37.9 | 476.5 / 569.2 / 585.5 |
+
+The chain ran faster with two workers. Fan-out had a lower median with
+two workers, and the one-worker rounds ranged from 47 to 127 executions/s.
+The spread is too large to infer a scaling rule from this run. Repeat
+with your workload before sizing a deployment.
+
+### Recovery and isolation
+
+In one worker-loss trial, the four-second Wait completed **42.2 s** after
+the kill command. The POST was marked interrupted after **38.2 s**. Both
+checkpoints survived. The receiver recorded a single POST.
+
+All 15 cross-tenant read probes returned 404 and the owners saw their
+expected output markers. All 1,800 measured executions of the quiet
+tenant's minimal workflow succeeded. Its neighbor held eight of the
+worker's 16 slots with four more requests queued.
+
+| Quiet tenant | Executions/s | Node runs/s | Submission (ms) | Completion (ms) |
+|---|---:|---:|---:|---:|
+| Alone | 687.1 | 687.1 | 19.9 / 26 / 33.3 | 41.9 / 62.5 / 73.3 |
+| With a saturated neighbor | 673.6 | 673.6 | 15 / 21 / 27.3 | 47.9 / 58.7 / 73.2 |
+
+The quiet tenant's median throughput fell by about 2% in the paired
+trial. The individual rounds overlap. This trial measures slot contention only. The
+[resilience JSON](results/2026-12-22-resilience.json) contains the
+recovery timings and each pair of rounds.
+
+## Reproducing a run
+
+Use `task bench:launch` followed by `task bench:resilience` on an idle
+machine. Run them sequentially, with other tests stopped. Each command
+writes JSON and a Markdown summary with the same filename stem under
+`dist/`. To regenerate the tables from a saved report, run
+`jq -er -f test/launchbench/summary.jq path/to/report.json`.
+
+`task bench:smoke` runs the [CI check](../guides/testing.md#what-ci-enforces)
+locally. It shares a single one-worker stack across both suites, keeps
+the 32-execution warm-ups and uses eight executions per measured batch.
+It still exercises all three rounds and the production lease and sweep
+intervals. Use full runs for performance comparisons.
 
 ## Deployed throughput and latency
 

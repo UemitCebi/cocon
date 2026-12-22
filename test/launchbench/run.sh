@@ -2,7 +2,11 @@
 # Run from the repository root. Never reuse an operator's bundle or volumes.
 set -euo pipefail
 suite=${1:-launch}
-workers_list="1 2"
+case "$suite" in
+	launch) workers_list="1 2" ;;
+	resilience|smoke) workers_list=1 ;;
+	*) echo "usage: $0 [launch|resilience|smoke]" >&2; exit 2 ;;
+esac
 work=$(mktemp -d)
 bundle=$work/deploy/compose
 project=cocon-bench-$(basename "$work" | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]')
@@ -34,8 +38,7 @@ services:
       - "127.0.0.1::443"
 YAML
 
-if [ "$suite" = resilience ]; then
-	workers_list=1
+if [ "$suite" != launch ]; then
 	cp test/launchbench/sink.py "$bundle/"
 	touch "$bundle/hits" "$bundle/gate"
 	export BENCH_GATE="$bundle/gate"
@@ -73,7 +76,7 @@ echo "Results: $output"
 for workers in $workers_list; do
 	export COCON_WORKERS=$workers
 	active=true
-	if [ "$suite" = resilience ]; then
+	if [ "$suite" != launch ]; then
 		dc up -d sink
 		sink_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(dc ps -q sink)")
 		export BENCH_SINK_CIDR="${sink_ip:?missing sink IP}/32"
@@ -84,7 +87,7 @@ for workers in $workers_list; do
 	token=$(printf '%s\n' "$bootstrap" | grep '^cct_')
 	pid=$(printf '%s\n' "$bootstrap" | sed -nE 's/^Project +default \(([^)]+)\)$/\1/p')
 	[ -n "$pid" ] && [ -n "$token" ] || exit 1
-	if [ "$suite" = resilience ]; then
+	if [ "$suite" != launch ]; then
 		other=$(dc exec -T api /usr/local/bin/cocon admin bootstrap --tenant noisy --email owner@noisy.example --no-password)
 		BENCH_OTHER_TOKEN=$(printf '%s\n' "$other" | grep '^cct_')
 		BENCH_OTHER_PROJECT=$(printf '%s\n' "$other" | sed -nE 's/^Project +default \(([^)]+)\)$/\1/p')
@@ -109,13 +112,20 @@ for workers in $workers_list; do
 		--argjson pg "$pg" --slurpfile images "$work/images" --argjson ok "$ok" \
 		'{workers:$workers, slots_per_worker:$slots, postgres:$pg, images:$images[0], ok:$ok, workloads:.}' \
 		"$work/rounds" >> "$work/stacks"
-	jq -s --arg commit "$commit" --argjson dirty "$dirty" --arg host "$(uname -sm)" --arg cpu "$cpu" \
+	jq -s --arg suite "$suite" --arg commit "$commit" --argjson dirty "$dirty" --arg host "$(uname -sm)" --arg cpu "$cpu" \
 		--arg go "$(go version)" --arg compose "$(docker compose version --short)" \
 		--arg docker "$(docker info --format '{{.ServerVersion}}')" \
 		--argjson cpus "$(docker info --format '{{.NCPU}}')" --argjson memory "$(docker info --format '{{.MemTotal}}')" \
-		'{commit:$commit, dirty:$dirty, host:$host, cpu:$cpu, go:$go, compose:$compose, docker:$docker,
+		'{suite:$suite, commit:$commit, dirty:$dirty, host:$host, cpu:$cpu, go:$go, compose:$compose, docker:$docker,
 		  docker_cpus:$cpus, docker_memory_bytes:$memory, stacks:.}' "$work/stacks" > "$output"
 	$ok || exit 1
 	dc down -v
 	active=false
 done
+
+summary=${output%.json}.md
+jq -er -f test/launchbench/summary.jq "$output" > "$summary"
+cat "$summary"
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+	cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+fi

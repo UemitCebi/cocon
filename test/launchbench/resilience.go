@@ -258,7 +258,7 @@ func (a api) loadState(ctx context.Context, ids []string) (running, queued, done
 
 // Hold the noisy requests until the measurement ends, so slower hosts
 // measure the same backlog. Drain all twelve before the next baseline.
-func (a api) loadedRound(ctx context.Context, other api, wid, busy, round string) (result, error) {
+func (a api) loadedRound(ctx context.Context, other api, wid, busy, round string, attempts int) (result, error) {
 	gate := os.Getenv("BENCH_GATE")
 	ids := make([]string, busyClients)
 	for i := range ids {
@@ -308,7 +308,7 @@ func (a api) loadedRound(ctx context.Context, other api, wid, busy, round string
 	return r, nil
 }
 
-func (a api) resilience(enc *json.Encoder) error {
+func (a api) resilience(enc *json.Encoder, attempts int) error {
 	project := os.Getenv("BENCH_PROJECT")
 	if err := a.recovery(enc, project); err != nil {
 		return fmt.Errorf("recovery: %w", err)
@@ -350,7 +350,7 @@ func (a api) resilience(enc *json.Encoder) error {
 		if baseline.Succeeded != attempts {
 			return errors.New("baseline failed")
 		}
-		r, err := a.loadedRound(ctx, other, wid, busy, fmt.Sprintf("round-%d", i+1))
+		r, err := a.loadedRound(ctx, other, wid, busy, fmt.Sprintf("round-%d", i+1), attempts)
 		if err != nil {
 			return err
 		}
@@ -364,6 +364,6 @@ func (a api) resilience(enc *json.Encoder) error {
 	return enc.Encode(map[string]any{
 		"workload": "isolation", "cross_tenant_404s": 6 + 3*rounds, "noisy_cap": noisyCap,
 		"noisy_clients": busyClients, "quiet_clients": clients, "attempts": attempts,
-		"alone": alone, "loaded": loaded, "alone_median": median(alone), "loaded_median": median(loaded),
+		"alone": alone, "loaded": loaded, "alone_median": median(alone, attempts), "loaded_median": median(loaded, attempts),
 	})
 }

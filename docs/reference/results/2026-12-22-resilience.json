@@ -1,0 +1,217 @@
+{
+  "commit": "5097cca81eb2dcf305402a74718efb1116759e8f",
+  "dirty": false,
+  "host": "Darwin arm64",
+  "cpu": "Apple M4 Pro",
+  "go": "go version go1.27.5 darwin/arm64",
+  "compose": "2.38.2-desktop.1",
+  "docker": "28.3.2",
+  "docker_cpus": 14,
+  "docker_memory_bytes": 8217473024,
+  "stacks": [
+    {
+      "workers": 1,
+      "slots_per_worker": 16,
+      "postgres": {
+        "fsync": "on",
+        "max_connections": "100",
+        "server_version": "18.7",
+        "shared_buffers": "128MB",
+        "synchronous_commit": "on",
+        "work_mem": "4MB"
+      },
+      "images": [
+        {
+          "Repository": "caddy",
+          "Tag": "2.11-alpine",
+          "ID": "sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
+        },
+        {
+          "Repository": "python",
+          "Tag": "3.13-alpine",
+          "ID": "sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e"
+        },
+        {
+          "Repository": "postgres",
+          "Tag": "18-alpine",
+          "ID": "sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5"
+        },
+        {
+          "Repository": "ghcr.io/uemitcebi/cocon",
+          "Tag": "cocon-bench-tmphekl1vzerf",
+          "ID": "sha256:b83286fe3cde185549210ef15c39ffb4717cf4fea1e6431a4e15d08deb7b5a54"
+        }
+      ],
+      "ok": true,
+      "workloads": [
+        {
+          "checkpoints_preserved": true,
+          "kill_to_interrupted_s": 38.206484,
+          "kill_to_success_s": 42.216745666,
+          "lease_s": 30,
+          "poll_ms": 100,
+          "post_count": 1,
+          "sweep_s": 10,
+          "wait_s": 4,
+          "workload": "recovery"
+        },
+        {
+          "alone": [
+            {
+              "seconds": 0.501190291,
+              "succeeded": 300,
+              "errors": 0,
+              "timeouts": 0,
+              "executions_per_second": 598.5750430269209,
+              "node_runs_per_second": 598.5750430269209,
+              "submission_ms": {
+                "p50": 23.768375,
+                "p95": 40.201833,
+                "p99": 42.393417
+              },
+              "completion_ms": {
+                "p50": 48.363875,
+                "p95": 73.833167,
+                "p99": 79.98675
+              }
+            },
+            {
+              "seconds": 0.43662375,
+              "succeeded": 300,
+              "errors": 0,
+              "timeouts": 0,
+              "executions_per_second": 687.0904296891775,
+              "node_runs_per_second": 687.0904296891775,
+              "submission_ms": {
+                "p50": 19.943667,
+                "p95": 25.982709,
+                "p99": 33.272959
+              },
+              "completion_ms": {
+                "p50": 41.871584,
+                "p95": 62.490792,
+                "p99": 73.25675
+              }
+            },
+            {
+              "seconds": 0.421447292,
+              "succeeded": 300,
+              "errors": 0,
+              "timeouts": 0,
+              "executions_per_second": 711.8327859608124,
+              "node_runs_per_second": 711.8327859608124,
+              "submission_ms": {
+                "p50": 18.477834,
+                "p95": 22.99075,
+                "p99": 29.421375
+              },
+              "completion_ms": {
+                "p50": 40.186709,
+                "p95": 57.585917,
+                "p99": 66.9135
+              }
+            }
+          ],
+          "alone_median": {
+            "seconds": 0.43662375,
+            "succeeded": 300,
+            "errors": 0,
+            "timeouts": 0,
+            "executions_per_second": 687.0904296891775,
+            "node_runs_per_second": 687.0904296891775,
+            "submission_ms": {
+              "p50": 19.943667,
+              "p95": 25.982709,
+              "p99": 33.272959
+            },
+            "completion_ms": {
+              "p50": 41.871584,
+              "p95": 62.490792,
+              "p99": 73.25675
+            }
+          },
+          "attempts": 300,
+          "cross_tenant_404s": 15,
+          "loaded": [
+            {
+              "seconds": 0.4585445,
+              "succeeded": 300,
+              "errors": 0,
+              "timeouts": 0,
+              "executions_per_second": 654.2440264794366,
+              "node_runs_per_second": 654.2440264794366,
+              "submission_ms": {
+                "p50": 16.080958,
+                "p95": 24.374375,
+                "p99": 27.341125
+              },
+              "completion_ms": {
+                "p50": 47.940125,
+                "p95": 66.194917,
+                "p99": 73.167125
+              }
+            },
+            {
+              "seconds": 0.439870083,
+              "succeeded": 300,
+              "errors": 0,
+              "timeouts": 0,
+              "executions_per_second": 682.0195589432709,
+              "node_runs_per_second": 682.0195589432709,
+              "submission_ms": {
+                "p50": 15.022709,
+                "p95": 20.382625,
+                "p99": 27.840292
+              },
+              "completion_ms": {
+                "p50": 47.459417,
+                "p95": 56.715875,
+                "p99": 64.752209
+              }
+            },
+            {
+              "seconds": 0.445376375,
+              "succeeded": 300,
+              "errors": 0,
+              "timeouts": 0,
+              "executions_per_second": 673.5875920674957,
+              "node_runs_per_second": 673.5875920674957,
+              "submission_ms": {
+                "p50": 14.305834,
+                "p95": 20.966292,
+                "p99": 26.372875
+              },
+              "completion_ms": {
+                "p50": 48.428333,
+                "p95": 58.714084,
+                "p99": 76.423
+              }
+            }
+          ],
+          "loaded_median": {
+            "seconds": 0.445376375,
+            "succeeded": 300,
+            "errors": 0,
+            "timeouts": 0,
+            "executions_per_second": 673.5875920674957,
+            "node_runs_per_second": 673.5875920674957,
+            "submission_ms": {
+              "p50": 15.022709,
+              "p95": 20.966292,
+              "p99": 27.341125
+            },
+            "completion_ms": {
+              "p50": 47.940125,
+              "p95": 58.714084,
+              "p99": 73.167125
+            }
+          },
+          "noisy_cap": 8,
+          "noisy_clients": 12,
+          "quiet_clients": 32,
+          "workload": "isolation"
+        }
+      ]
+    }
+  ]
+}

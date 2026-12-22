@@ -76,13 +76,22 @@ func TestExecute(t *testing.T) {
 func TestMedian(t *testing.T) {
 	var rs []result
 	for _, v := range []float64{8, 2, 5} {
-		rs = append(rs, result{Succeeded: attempts, Executions: v, Submit: &latency{1, v, 10}, Complete: &latency{v, 10, 20}})
+		rs = append(rs, result{Succeeded: fullAttempts, Executions: v, Submit: &latency{1, v, 10}, Complete: &latency{v, 10, 20}})
 	}
-	if m := median(rs); m == nil || m.Executions != 5 || m.Submit.P95 != 5 || m.Complete.P50 != 5 {
+	if m := median(rs, fullAttempts); m == nil || m.Executions != 5 || m.Submit.P95 != 5 || m.Complete.P50 != 5 {
 		t.Fatal(m)
 	}
+	if median(rs, smokeAttempts) != nil {
+		t.Fatal("full and smoke batch sizes cannot be mixed")
+	}
+	for i := range rs {
+		rs[i].Succeeded = smokeAttempts
+	}
+	if median(rs, smokeAttempts) == nil {
+		t.Fatal("missing smoke median")
+	}
 	rs[2].Errors++
-	if median(rs) != nil || median(rs[:2]) != nil {
+	if median(rs, smokeAttempts) != nil || median(rs[:2], smokeAttempts) != nil {
 		t.Fatal("failed or incomplete run has a median")
 	}
 }
