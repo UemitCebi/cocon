@@ -62,3 +62,12 @@ Extending the handwritten DOM would avoid a build but leave complex
 forms and concurrent requests without typed components. Building only at
 release time breaks go install. SSR adds a second runtime. Cookies require
 a new CSRF design. SSE can wait until polling proves insufficient.
+
+## Implementation notes
+
+The approvals preview reads the summary captured when the agent requested
+the action. The server remains authoritative for expiry, stale revisions
+and replay. The OpenAPI operation for a workflow version is now
+`getWorkflowVersion` to distinguish it from the server's `getVersion`.
+The URL is unchanged. Review diffs compare resolved definitions for
+publication and portable exports for deployment.

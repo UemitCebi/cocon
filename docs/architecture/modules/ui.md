@@ -57,3 +57,13 @@ Package `cocon.xebi.io/internal/ui`.
 
 - Pages are checked by hand against a running server (headless Chrome over the DevTools protocol worked well); CI exercises the preview in three browsers.
 - Diffs compare key-sorted JSON: publish diffs use stored (resolved) definitions, deploy diffs the export (portable) form, so both sides of each diff use the same form.
+
+## Approval review
+
+`web/src/lib/Approvals.svelte` lists requests with status and cursor filters.
+`Review.svelte` shows server evidence, plans, inputs and credential names.
+`Diff.svelte` summarizes node changes and renders a bounded line diff of
+key-sorted JSON. A changed draft blocks approval in the UI. The API also
+checks pins at decision time. Treat the returned status and replay result
+as the outcome, even when the decision endpoint itself returned 200.
+`poll.ts` suspends background refresh and backs off after failures.

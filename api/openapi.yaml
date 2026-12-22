@@ -1116,7 +1116,7 @@ paths:
   /v1/workflows/{id}/versions/{versionId}:
     get:
       summary: One version with its definition (workflow:read)
-      operationId: getVersion
+      operationId: getWorkflowVersion
       tags: [workflows]
       parameters:
         - $ref: "#/components/parameters/Id"
@@ -2024,7 +2024,53 @@ components:
         method: { type: string }
         path: { type: string }
         request: { description: "the stored request; only while pending" }
-        summary: { type: object, description: "what the request does: workflow, version or revision, or the deploy plan; for a publish with fixtures or crystallizedFrom also evidence ({task, traces, fixtures}, ADR 0045)" }
+        summary:
+          type: object
+          description: The action summary captured at request time (ADR 0031 and ADR 0045).
+          properties:
+            name: { type: string }
+            key: { type: string }
+            message: { type: string }
+            type: { type: string }
+            task: { type: string }
+            draftRevision: { type: integer }
+            publishedVersionId: { type: string }
+            versionId: { type: string }
+            inputBytes: { type: integer }
+            credentials: { type: object, nullable: true, additionalProperties: { type: string } }
+            params: { type: object, additionalProperties: true }
+            workflows:
+              type: array
+              items: { $ref: "#/components/schemas/PlannedWorkflow" }
+            evidence:
+              type: object
+              required: [traces, fixtures]
+              properties:
+                task: { type: string }
+                traces:
+                  type: array
+                  items:
+                    type: object
+                    required: [id, status]
+                    properties:
+                      id: { type: string }
+                      status: { type: string }
+                      note: { type: string }
+                      endedAt: { type: string, format: date-time }
+                      executions: { type: array, items: { type: string, format: uuid } }
+                fixtures:
+                  type: array
+                  items:
+                    type: object
+                    required: [name, passed, recorded]
+                    properties:
+                      name: { type: string }
+                      passed: { type: boolean }
+                      recorded: { type: boolean }
+                      trace: { type: string, format: uuid }
+                      error: { type: string }
+                      failed: { type: array, items: { type: string } }
+                      executionId: { type: string, format: uuid }
         status: { type: string, enum: [pending, approved, failed, rejected, expired] }
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
@@ -2197,7 +2243,25 @@ components:
           properties:
             task: { type: string, example: "refund-order" }
             traces: { type: array, maxItems: 20, items: { type: string, format: uuid } }
-        nodes: { type: array, items: { type: object } }
+        nodes:
+          type: array
+          items:
+            type: object
+            required: [id, type]
+            properties:
+              id: { type: string }
+              type: { type: string }
+              name: { type: string }
+              params: { type: object, additionalProperties: true }
+              credentials:
+                type: object
+                additionalProperties:
+                  oneOf:
+                    - { type: string }
+                    - type: object
+                      properties:
+                        name: { type: string }
+                        id: { type: string }
         connections: { type: array, items: { type: object } }
     Issue:
       type: object
@@ -2288,6 +2352,17 @@ components:
               executionId: { type: string, format: uuid }
               status: { type: string, description: "the execution's final status" }
               durationMs: { type: integer }
+    PlannedWorkflow:
+      type: object
+      required: [key, workflowId, draft]
+      properties:
+        key: { type: string }
+        workflowId: { type: string, format: uuid, description: "new workflows get their ID in the plan" }
+        draft: { type: string, enum: [create, update, unchanged] }
+        publish: { type: string, enum: [publish, unchanged], description: "when publishing" }
+        activation: { type: string, enum: [activate, deactivate, unchanged], description: "when named in activation" }
+        versionId: { type: string }
+        issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
     DeployPlan:
       type: object
       required: [workflows, unmanaged, valid, applied]
@@ -2295,16 +2370,7 @@ components:
         workflows:
           type: array
           items:
-            type: object
-            required: [key, workflowId, draft]
-            properties:
-              key: { type: string }
-              workflowId: { type: string, format: uuid, description: "new workflows get their ID in the plan" }
-              draft: { type: string, enum: [create, update, unchanged] }
-              publish: { type: string, enum: [publish, unchanged], description: "when publishing" }
-              activation: { type: string, enum: [activate, deactivate, unchanged], description: "when named in activation" }
-              versionId: { type: string }
-              issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
+            $ref: "#/components/schemas/PlannedWorkflow"
         unmanaged: { type: array, items: { type: string }, description: "keys of the project not in the deploy; never deleted" }
         valid: { type: boolean }
         applied: { type: boolean }
