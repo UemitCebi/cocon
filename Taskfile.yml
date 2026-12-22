@@ -22,12 +22,12 @@ tasks:
     cmds:
       - go test -race ./...
       - cd pkg/sdk && go test -race ./...
-      - node --test internal/ui/jstest/*.test.mjs
+      - pnpm --dir web test
 
   test:ui:
-    desc: Test the review view's JavaScript modules (needs Node 22+)
+    desc: Test the review UI (install dependencies in web with pnpm first)
     cmds:
-      - node --test internal/ui/jstest/*.test.mjs
+      - pnpm --dir web test
 
   test:unit:
     desc: Run unit tests only

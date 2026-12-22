@@ -61,8 +61,6 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: for f in internal/ui/static/*.js; do node --check "$f"; done
-      - run: node --test internal/ui/jstest/*.test.mjs   # the review view's pure modules (ADR 0033)
 
       - working-directory: web
         run: |
@@ -73,10 +71,11 @@ jobs:
           pnpm test
           pnpm build
           test -z "$(git status --porcelain -- ../internal/ui/dist src/lib/schema.d.ts)"
-          pnpm exec playwright install --with-deps chromium firefox webkit
+        # Keep browser system dependencies separate from the reproducible build.
+      - run: pnpm --dir web exec playwright install --with-deps chromium firefox webkit
       - run: |
           trap 'test/action/start-server.sh "$RUNNER_TEMP/ui" stop' EXIT
-          test/action/start-server.sh "$RUNNER_TEMP/ui" >/dev/null
+          COCON_HTTP_ALLOWED_CIDRS=127.0.0.1/32 test/action/start-server.sh "$RUNNER_TEMP/ui" >/dev/null
           pnpm --dir web e2e
 
   lint:

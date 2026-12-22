@@ -1,4 +1,4 @@
-// Package ui serves the minimal review view (ADR 0033): a static app built
+// Package ui serves the review UI (ADR 0052): a static app built
 // into the binary that uses the public JSON API with the person's session
 // token. It holds no server logic of its own.
 package ui
@@ -11,11 +11,8 @@ import (
 	"strings"
 )
 
-//go:embed static/index.html static/app.css static/app.js static/diff.js static/format.js static/icon.svg
-var files embed.FS
-
 //go:embed all:dist
-var preview embed.FS
+var files embed.FS
 
 // Prefix is where the view is served.
 const Prefix = "/ui/"
@@ -35,22 +32,18 @@ var contentTypes = map[string]string{
 
 // Handler serves GET /ui/ (index.html) and the app's files below it.
 func Handler() http.Handler {
-	static, _ := fs.Sub(files, "static") // cannot fail: the directory is embedded
+	static, _ := fs.Sub(files, "dist") // cannot fail: the directory is embedded
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(r.URL.Path, Prefix)
-		root := static
-		if asset, next := strings.CutPrefix(name, "next/"); next {
-			root, _ = fs.Sub(preview, "dist")
-			name = asset
-		} else if strings.Contains(name, "/") {
-			http.NotFound(w, r)
+		if name == "next/" || name == "next" {
+			Redirect(w, r)
 			return
 		}
 		if name == "" {
 			name = "index.html"
 		}
 		ct, ok := contentTypes[path.Ext(name)]
-		b, err := fs.ReadFile(root, name)
+		b, err := fs.ReadFile(static, name)
 		if !ok || err != nil {
 			http.NotFound(w, r)
 			return

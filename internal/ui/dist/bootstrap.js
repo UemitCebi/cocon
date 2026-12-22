@@ -1,15 +1,15 @@
 
 				{
 					__sveltekit_x9u2nz = {
-						base: "/ui/next",
-						assets: "/ui/next"
+						base: "/ui",
+						assets: "/ui"
 					};
 
 					const element = document.currentScript.parentElement;
 
 					Promise.all([
-						import("/ui/next/_app/immutable/entry/start.CI4Yqehg.js"),
-						import("/ui/next/_app/immutable/entry/app.7C8iR4wB.js")
+						import("/ui/_app/immutable/entry/start.ClnOA0xL.js"),
+						import("/ui/_app/immutable/entry/app.V-rSLV1u.js")
 					]).then(([kit, app]) => {
 						kit.start(app, element);
 					});

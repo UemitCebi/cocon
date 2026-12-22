@@ -17,7 +17,7 @@ your machine, run [examples/agent-demo](../../examples/agent-demo/README.md).
 
 ## 1. Issue an agent token
 
-In the review preview (`/ui/next/`), select the project, open **Agent
+In the review UI (`/ui/`), select the project, open **Agent
 tokens** and choose **Create token**. Limit invoke to named workflows and
 act to specific node types and credential names. Save the one-time token
 in your client’s environment before choosing **Done**. Open **Approval
@@ -335,7 +335,7 @@ curl -X PUT "$COCON_URL/v1/projects/$PROJECT/approval-policies/run" \
 - **What the agent gets:** a gated request answers `202` with an approval, and the agent is told to wait.
 - **Deciding:**
   - See what waits with `GET /v1/projects/$PROJECT/approvals?status=pending`. Each approval shows the stored request and a summary.
-  - In the preview at `/ui/next/`, open **Approvals**. Check the agent, scope, expiry and changed nodes. A passing fixture can use edited data. **Recorded** means its pinned outputs match the trace. Expand the JSON diff before approving a sensitive change. Approval runs the action immediately. Check the replay result, especially after a concurrent edit.
+  - In the review UI at `/ui/`, open **Approvals**. Check the agent, scope, expiry and changed nodes. A passing fixture can use edited data. **Recorded** means its pinned outputs match the trace. Expand the JSON diff before approving a sensitive change. Approval runs the action immediately. Check the replay result, especially after a concurrent edit.
   - Decide in the review view at `/ui/` (it shows what would change as a diff), or with `POST /v1/approvals/{id}/approve` or `/reject`, optionally with `{"comment": "…"}`.
   - Deciding needs project admin; agents cannot decide.
 - **What an approval runs:**

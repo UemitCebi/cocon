@@ -11,7 +11,7 @@ import (
 )
 
 // TestServe: the view's files are served with their types and the security
-// headers; anything else under /ui/ is 404 (ADR 0033).
+// headers; anything else under /ui/ is 404 (ADR 0052).
 func TestServe(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.Handle("GET "+ui.Prefix, ui.Handler())
@@ -28,14 +28,8 @@ func TestServe(t *testing.T) {
 	}
 
 	for path, want := range map[string]string{
-		"/ui/next/":             "text/html",
-		"/ui/next/bootstrap.js": "text/javascript",
-		"/ui/":                  "text/html",
-		"/ui/app.js":            "text/javascript",
-		"/ui/diff.js":           "text/javascript",
-		"/ui/app.css":           "text/css",
-		"/ui/format.js":         "text/javascript",
-		"/ui/icon.svg":          "image/svg+xml",
+		"/ui/":             "text/html",
+		"/ui/bootstrap.js": "text/javascript",
 	} {
 		res, err := get(path)
 		if err != nil {
@@ -54,7 +48,7 @@ func TestServe(t *testing.T) {
 	if !strings.Contains(ui.CSP, "script-src 'self'") || strings.Contains(ui.CSP, "unsafe") {
 		t.Errorf("CSP %q", ui.CSP)
 	}
-	for _, path := range []string{"/ui/missing.js", "/ui/../ui.go", "/ui/static/app.js", "/ui/ui.go", "/ui/jstest/ui.test.mjs"} {
+	for _, path := range []string{"/ui/app.js", "/ui/missing.js", "/ui/../ui.go", "/ui/static/app.js", "/ui/ui.go", "/ui/jstest/ui.test.mjs"} {
 		res, err := get(path)
 		if err != nil {
 			t.Fatal(err)
@@ -71,19 +65,5 @@ func TestServe(t *testing.T) {
 	_ = res.Body.Close()
 	if res.StatusCode != http.StatusFound || res.Header.Get("Location") != ui.Prefix {
 		t.Errorf("/ redirects %d to %q", res.StatusCode, res.Header.Get("Location"))
-	}
-}
-
-// TestNoHTMLSinks: the app builds the DOM from text only (ADR 0033).
-func TestNoHTMLSinks(t *testing.T) {
-	for _, name := range []string{"app.js", "diff.js", "format.js"} {
-		res := httptest.NewRecorder()
-		ui.Handler().ServeHTTP(res, httptest.NewRequestWithContext(t.Context(), "GET", ui.Prefix+name, nil))
-		src := res.Body.String()
-		for _, sink := range []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function"} {
-			if strings.Contains(src, sink) {
-				t.Errorf("%s uses %s", name, sink)
-			}
-		}
 	}
 }

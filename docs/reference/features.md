@@ -37,7 +37,7 @@ the [launch progress log](../launch/progress.md).
 | Agent tokens (invoke, diagnose, author) and an MCP server for agents ([guide](../guides/agents-mcp.md)) | ✅ |
 | Audit log of agent actions and changes (`/v1/projects/{id}/audit`, `/v1/audit`) | ✅ |
 | Approval policies for agent publishes, runs and deploys (`/v1/projects/{id}/approval-policies`, `/v1/approvals`) | ✅ |
-| Review view at `/ui/`: approvals with diffs, workflows, executions, audit | ✅ |
+| Review UI at `/ui/` on main — approval evidence and diffs, workflow graphs and versions, execution recovery, agent access, credentials, members and audit | ✅ |
 | Workflow state, pagination, deduplication; SMTP, IMAP, S3, SFTP, LLM nodes; OAuth2 client credentials | ✅ |
 | Agents act through cocon (`call_node`) with traces and approval policies | ✅ |
 | Repeated agent work becomes a workflow draft with fixtures (`propose_workflow`), published on evidence and flagged when it fails ([guide](../guides/agents-mcp.md#from-repeated-work-to-a-workflow)) | ✅ |

@@ -1,12 +1,12 @@
 ---
 title: 0033 Minimal review view
-status: current
+status: deprecated
 summary: 'A small static web app built into the binary at /ui/ (HTML, CSS and plain JavaScript modules, no build step) lets people review and decide approvals with diffs, read executions with node outputs and workflow state, and read the audit log. It logs in through /v1/auth/login, keeps the session token in sessionStorage and only calls the existing JSON API, so authorization, auditing and approvals work exactly as for the CLI; a strict Content-Security-Policy and DOM building through textContent keep data from becoming code. It is a stopgap: the SvelteKit UI of slice 5 (D15) replaces or absorbs it.'
 ---
 
 # 0033. Minimal review view
 
-- **Status:** accepted
+- **Status:** superseded by [ADR 0052](0052-review-ui.md)
 - **Date:** 2026-12-14
 
 ## Context

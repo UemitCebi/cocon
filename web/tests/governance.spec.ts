@@ -16,7 +16,7 @@ for (const mode of ["light", "dark"]) {
           fullPage: true,
         });
     }
-    await page.goto("/ui/next/#/p/" + id + "/tokens");
+    await page.goto("/ui/#/p/" + id + "/tokens");
     await button("Create token");
     await page.getByLabel("Token name").fill("Order agent");
     await page.getByLabel(/diagnose/).check();
