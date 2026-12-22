@@ -15,6 +15,7 @@ import (
 	"cocon.xebi.io/internal/engine/registry"
 	"cocon.xebi.io/internal/nodes/core"
 	"cocon.xebi.io/internal/nodes/httpnode"
+	"cocon.xebi.io/internal/store"
 	"cocon.xebi.io/internal/store/storetest"
 	"cocon.xebi.io/internal/testrun"
 )
@@ -76,9 +77,16 @@ func refundTrace(t *testing.T, c client, tok, pid, shop string, order int, outco
 	return trace
 }
 
-// TestProposeWorkflow (ADR 0045 step 2): three traces of a task become a
-// draft whose fixtures pass and which, once published, does the task.
-func TestProposeWorkflow(t *testing.T) {
+// refundEnv is a project with the shop's credential.
+type refundEnv struct {
+	c          client
+	st         *store.Store
+	owner, pid string
+	shop       *fakeShop
+}
+
+func newRefundEnv(t *testing.T) refundEnv {
+	t.Helper()
 	st := storetest.Setup(t)
 	c, svc := newServerWith(t, st, registry.New().Register(core.All()...).Register(httpnode.New(http.DefaultClient), testrun.Pinned{}).
 		RegisterCredentialTypes(httpnode.CredentialTypes()...))
@@ -86,17 +94,37 @@ func TestProposeWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	shop := newFakeShop(t)
 	pid := str(c.want(c.do("POST", "/v1/projects", owner, map[string]any{"name": "Ops"}), 201, "project"), "id")
 	c.want(c.do("POST", "/v1/projects/"+pid+"/credentials", owner, map[string]any{"name": "shop-api", "type": "httpBearer",
 		"data": map[string]any{"token": "s3cret"}}), 201, "credential")
-	issue := func(caps ...string) string {
-		body := map[string]any{"name": strings.Join(caps, "+"), "capabilities": caps}
-		if slices.Contains(caps, "act") {
-			body["actTypes"], body["actCredentials"] = []string{"http.request@1"}, []string{"shop-api"}
-		}
-		return str(c.want(c.do("POST", "/v1/projects/"+pid+"/agent-tokens", owner, body), 201, "agent token"), "token")
+	return refundEnv{c: c, st: st, owner: owner, pid: pid, shop: newFakeShop(t)}
+}
+
+// token issues an agent token with these capabilities.
+func (e refundEnv) token(caps ...string) string {
+	body := map[string]any{"name": strings.Join(caps, "+"), "capabilities": caps}
+	if slices.Contains(caps, "act") {
+		body["actTypes"], body["actCredentials"] = []string{"http.request@1"}, []string{"shop-api"}
 	}
+	return str(e.c.want(e.c.do("POST", "/v1/projects/"+e.pid+"/agent-tokens", e.owner, body), 201, "agent token"), "token")
+}
+
+type proposal struct {
+	Key        string           `json:"key"`
+	Definition map[string]any   `json:"definition"`
+	Fixtures   []map[string]any `json:"fixtures"`
+	Issues     []any            `json:"issues"`
+	Report     struct {
+		Used, Unexplained, NotCovered []any
+		Inputs                        []string
+	} `json:"report"`
+}
+
+// TestProposeWorkflow (ADR 0045 step 2): three traces of a task become a
+// draft whose fixtures pass and which, once published, does the task.
+func TestProposeWorkflow(t *testing.T) {
+	e := newRefundEnv(t)
+	c, owner, pid, shop, issue := e.c, e.owner, e.pid, e.shop, e.token
 	actTok, author := issue("act"), issue("author")
 	path := "/v1/projects/" + pid + "/proposals"
 
@@ -122,16 +150,7 @@ func TestProposeWorkflow(t *testing.T) {
 		t.Fatal(err)
 	}
 	text, isErr := call(t, sess, "propose_workflow", map[string]any{"task": "refund-order"})
-	var prop struct {
-		Key        string           `json:"key"`
-		Definition map[string]any   `json:"definition"`
-		Fixtures   []map[string]any `json:"fixtures"`
-		Issues     []any            `json:"issues"`
-		Report     struct {
-			Used, Unexplained, NotCovered []any
-			Inputs                        []string
-		} `json:"report"`
-	}
+	var prop proposal
 	if isErr || json.Unmarshal([]byte(text), &prop) != nil {
 		t.Fatalf("propose_workflow: %v %s", isErr, text)
 	}
@@ -169,4 +188,150 @@ func TestProposeWorkflow(t *testing.T) {
 	if r.body["key"] != "refund-order-2" || !strings.Contains(fmt.Sprint(r.body["report"]), "already has a workflow") {
 		t.Errorf("second proposal %v %v", r.body["key"], r.body["report"])
 	}
+}
+
+// TestPublishEvidence (ADR 0045 step 3): the publish approval of a proposed
+// workflow shows its traces and fixture results, publishing links the task,
+// and call_node then points to run_<key>.
+func TestPublishEvidence(t *testing.T) {
+	e := newRefundEnv(t)
+	c := e.c
+	agent := e.token("act", "author", "invoke")
+	actOnly := e.token("act")
+	for _, n := range []int{41, 42, 44} {
+		refundTrace(t, c, agent, e.pid, e.shop.URL, n, "succeeded")
+	}
+	c.want(c.do("PUT", "/v1/projects/"+e.pid+"/approval-policies/publish", e.owner, map[string]any{}), 200, "policy")
+	sess, err := mcpSession(t, c, agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var prop proposal
+	text, _ := call(t, sess, "propose_workflow", map[string]any{"task": "refund-order"})
+	if err := json.Unmarshal([]byte(text), &prop); err != nil {
+		t.Fatal(err)
+	}
+	from := prop.Definition["crystallizedFrom"].(map[string]any)
+	if from["task"] != "refund-order" || len(from["traces"].([]any)) != 3 {
+		t.Fatalf("crystallizedFrom %v", from)
+	}
+	unknown := "01900000-0000-7000-8000-000000000000"
+	from["traces"] = append(from["traces"].([]any), unknown) // e.g. from another server
+
+	deployed := func(def map[string]any) string {
+		text, isErr := call(t, sess, "deploy", map[string]any{"workflows": []any{map[string]any{"key": prop.Key, "definition": def}}})
+		var plan struct {
+			Workflows []struct{ WorkflowID string } `json:"workflows"`
+		}
+		if isErr || json.Unmarshal([]byte(text), &plan) != nil {
+			t.Fatalf("deploy: %s", text)
+		}
+		return plan.Workflows[0].WorkflowID
+	}
+	wid := deployed(prop.Definition)
+
+	// One fixture as recorded, one edited, one that fails, one that would
+	// reach the shop.
+	edited, broken, live := prop.Fixtures[1], clone(prop.Fixtures[2]), clone(prop.Fixtures[0])
+	pins := edited["fixture"].(map[string]any)["pin"].(map[string]any)
+	pins["step1"].(map[string]any)["main"].([]any)[0].(map[string]any)["body"].(map[string]any)["id"] = 0
+	delete(broken, "trace")
+	broken["name"] = "broken"
+	broken["fixture"] = clone(broken["fixture"].(map[string]any))
+	broken["fixture"].(map[string]any)["expect"] = map[string]any{"nodes": map[string]any{"step2": map[string]any{"main": map[string]any{"count": 7}}}}
+	live["name"], live["fixture"] = "live", map[string]any{"live": []string{"step1", "step2"}, "input": map[string]any{"orderId": "1"}, "expect": map[string]any{}}
+	refunds := e.shop.last()
+	text, isErr := call(t, sess, "request_publish", map[string]any{"workflowId": wid, "fixtures": []any{prop.Fixtures[0], edited, broken, live}})
+	var req struct {
+		Approval struct {
+			ID      string `json:"id"`
+			Summary struct {
+				Evidence struct {
+					Task     string           `json:"task"`
+					Traces   []map[string]any `json:"traces"`
+					Fixtures []map[string]any `json:"fixtures"`
+				} `json:"evidence"`
+			} `json:"summary"`
+		} `json:"approval"`
+	}
+	if isErr || json.Unmarshal([]byte(text), &req) != nil {
+		t.Fatalf("request_publish: %s", text)
+	}
+	ev := req.Approval.Summary.Evidence
+	var got []string
+	for _, tr := range ev.Traces {
+		got = append(got, fmt.Sprint(tr["status"]))
+	}
+	for _, f := range ev.Fixtures {
+		got = append(got, fmt.Sprintf("%v recorded=%v failed=%v error=%v", f["passed"], f["recorded"], f["failed"], f["error"] != nil))
+	}
+	want := []string{"succeeded", "succeeded", "succeeded", "not_found",
+		"true recorded=true failed=<nil> error=false", "true recorded=false failed=<nil> error=false",
+		"false recorded=false failed=[step2.main] error=false", "false recorded=false failed=<nil> error=true"}
+	if ev.Task != "refund-order" || !slices.Equal(got, want) {
+		t.Errorf("evidence\n got %q\nwant %q", got, want)
+	}
+	if e.shop.last() != refunds {
+		t.Error("a fixture reached the shop")
+	}
+	// The approval stores results, not the fixtures' data.
+	if stored := fmt.Sprint(c.want(c.do("GET", "/v1/approvals/"+req.Approval.ID, e.owner, nil), 200, "approval").body); strings.Contains(stored, "R-41") || strings.Contains(stored, "fixture:map") {
+		t.Errorf("approval holds data: %s", stored)
+	}
+
+	hint := func(tok string) string {
+		s, err := mcpSession(t, c, tok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, isErr := call(t, s, "call_node", map[string]any{"type": "http.request@1", "params": map[string]any{"url": e.shop.URL + "/orders/1"},
+			"credentials": map[string]any{"auth": "shop-api"}, "task": "refund-order"})
+		var res struct{ Hint string }
+		if isErr || json.Unmarshal([]byte(text), &res) != nil {
+			t.Fatalf("call_node: %s", text)
+		}
+		return res.Hint
+	}
+	if h := hint(agent); h != "" {
+		t.Errorf("hint before publishing: %s", h)
+	}
+	if a := c.want(c.do("POST", "/v1/approvals/"+req.Approval.ID+"/approve", e.owner, nil), 200, "approve").body; a["status"] != "approved" {
+		t.Fatalf("approval %v", a)
+	}
+	if w := c.want(c.do("GET", "/v1/workflows/"+wid, e.owner, nil), 200, "workflow").body; w["task"] != "refund-order" {
+		t.Errorf("task %v", w["task"])
+	}
+	if h := hint(agent); !strings.Contains(h, "run_refund-order") {
+		t.Errorf("hint %q", h)
+	}
+	if h := hint(actOnly); strings.Contains(h, "run_refund-order") || !strings.Contains(h, "may not run it") {
+		t.Errorf("hint for an act token %q", h)
+	}
+
+	// People run tests themselves; the evidence is for agents' requests.
+	c.want(c.do("POST", "/v1/workflows/"+wid+"/publish", e.owner, map[string]any{"fixtures": prop.Fixtures}), 400, "owner with fixtures")
+
+	// A task has one workflow: the latest publish takes it, also when the
+	// definition itself is the same, and publishing without it lets go.
+	publish := func(key string, def map[string]any) string {
+		d := entries(c.want(c.do("POST", "/v1/projects/"+e.pid+"/deploy", e.owner, map[string]any{
+			"workflows": []any{map[string]any{"key": key, "definition": def}}, "publish": true}), 200, "publish "+key))
+		return d[key]["workflowId"].(string)
+	}
+	taskOf := func(id string) any {
+		return c.want(c.do("GET", "/v1/workflows/"+id, e.owner, nil), 200, "workflow").body["task"]
+	}
+	second := publish("refund-2", prop.Definition)
+	if taskOf(second) != "refund-order" || taskOf(wid) != nil {
+		t.Errorf("tasks %v %v", taskOf(second), taskOf(wid))
+	}
+	plain := clone(prop.Definition)
+	delete(plain, "crystallizedFrom")
+	publish("refund-2", plain)
+	if taskOf(second) != nil {
+		t.Errorf("task kept: %v", taskOf(second))
+	}
+	bad := clone(prop.Definition)
+	bad["crystallizedFrom"] = map[string]any{"task": "Refund Order"}
+	c.want(c.do("POST", "/v1/projects/"+e.pid+"/deploy", e.owner, map[string]any{"workflows": []any{map[string]any{"key": "x", "definition": bad}}}), 422, "bad task")
 }

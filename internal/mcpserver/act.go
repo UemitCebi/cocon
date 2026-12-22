@@ -8,6 +8,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"cocon.xebi.io/internal/auth"
 )
 
 // Tool inputs of the act capability (ADR 0045).
@@ -71,6 +73,8 @@ func (t tools) addActTools(s *mcp.Server) {
 				TraceID     string          `json:"traceId"`
 				NodeID      string          `json:"nodeId"`
 				Approval    json.RawMessage `json:"approval"`
+				// Workflow already does the task (ADR 0045 step 3).
+				Workflow *workflowSummary `json:"workflow"`
 			}
 			raw, err := t.api.do(ctx, "POST", "/v1/projects/"+t.project+"/actions", body)
 			var ae *apiError
@@ -90,6 +94,9 @@ func (t tools) addActTools(s *mcp.Server) {
 				func(context.Context) (map[string]bool, error) { return map[string]bool{started.NodeID: true}, nil })
 			if err != nil {
 				return nil, nil, err
+			}
+			if started.Workflow != nil {
+				res.Hint = t.taskHint(*started.Workflow, in.Task)
 			}
 			return t.json(res)
 		})
@@ -112,4 +119,15 @@ func (t tools) addActTools(s *mcp.Server) {
 		func(ctx context.Context, _ *mcp.CallToolRequest, in traceIn) (*mcp.CallToolResult, any, error) {
 			return t.get(ctx, "/v1/traces/%s", in.TraceID)
 		})
+}
+
+// taskHint points an agent from step-by-step work to the workflow that does
+// the same task.
+func (t tools) taskHint(w workflowSummary, task string) string {
+	if id, err := uuid.Parse(w.ID); err == nil && t.p.Scope.Has(auth.CapInvoke) && t.p.MayInvoke(id) {
+		return fmt.Sprintf("The published workflow %q does the task %s in one call. Next time use %s (or run_workflow) instead of these steps.",
+			workflowLabel(w), task, ToolName(w))
+	}
+	return fmt.Sprintf("The published workflow %q does the task %s in one call, but this token may not run it. Tell your user that a token with the invoke capability could.",
+		workflowLabel(w), task)
 }

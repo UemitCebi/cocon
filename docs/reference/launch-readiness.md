@@ -389,7 +389,8 @@ threat model or contribution docs (milestone 9), and a working name.
 The docs site goes live once the Cloudflare Worker serves `cocon.xebi.io`.
 
 ### Milestone 6: crystallization steps 2–4
-Step 1 of 4 ✅ `propose_workflow` (ADR step 2).
+Steps 1 and 2 of 4 ✅ `propose_workflow` (ADR step 2), promotion on
+evidence (ADR step 3).
 Per [ADR 0045](../decisions/0045-crystallization.md): `propose_workflow`,
 promotion with traces as evidence, regression flags and fallback, each
 with fixtures, docs and a demo scenario on the deployed bundle. Can

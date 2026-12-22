@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -31,7 +32,27 @@ type Definition struct {
 	Connections   []Connection   `json:"connections"`
 	Settings      Settings       `json:"settings"`
 	UI            map[string]any `json:"ui,omitempty"`
+	// CrystallizedFrom names the agent work the workflow was made from (ADR
+	// 0045 step 3). Like the name it is not part of the version ID.
+	CrystallizedFrom *CrystallizedFrom `json:"crystallizedFrom,omitempty"`
 }
+
+// CrystallizedFrom is the evidence behind a workflow: the task agents did
+// step by step, and the succeeded traces of it. Trace IDs are local to a
+// server; elsewhere they are simply unknown.
+type CrystallizedFrom struct {
+	Task   string   `json:"task"`
+	Traces []string `json:"traces,omitempty"`
+}
+
+// MaxCrystallizedTraces bounds CrystallizedFrom.Traces.
+const MaxCrystallizedTraces = 20
+
+var taskPattern = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9._/-]{0,98}[a-z0-9])?$`)
+
+// ValidTask reports whether s is a task name: like a workflow key segment,
+// plus "/", "." and "_", at most 100 characters.
+func ValidTask(s string) bool { return taskPattern.MatchString(s) }
 
 // Node is one step of a workflow: an instance of a node type with parameters.
 type Node struct {
@@ -169,10 +190,10 @@ func (d *Definition) Canonical() ([]byte, error) {
 
 // Content returns the executable content of the definition in canonical JSON:
 // schemaVersion, nodes (sorted by id), connections (in order, which is
-// meaningful: fan-in concatenation follows it) and settings. The workflow name
-// and the ui layout are not part of it, so renaming a workflow or moving nodes
-// does not make a new version (ADR 0022). Content parses as a definition
-// without name and ui.
+// meaningful: fan-in concatenation follows it) and settings. The workflow name,
+// the ui layout and crystallizedFrom are not part of it, so renaming a workflow
+// or moving nodes does not make a new version (ADR 0022). Content parses as a
+// definition without them.
 func (d *Definition) Content() ([]byte, error) {
 	nodes := slices.Clone(d.Nodes)
 	slices.SortStableFunc(nodes, func(a, b Node) int { return strings.Compare(a.ID, b.ID) })

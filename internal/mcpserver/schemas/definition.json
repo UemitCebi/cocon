@@ -5,6 +5,12 @@
   "properties": {
     "schemaVersion": {"type": "integer", "enum": [1, 2], "description": "always 2"},
     "name": {"type": "string", "minLength": 1, "maxLength": 200},
+    "crystallizedFrom": {
+      "type": "object",
+      "description": "the agent task this workflow does and the traces it was made from, as propose_workflow returns it; keep it",
+      "required": ["task"],
+      "properties": {"task": {"type": "string"}, "traces": {"type": "array", "maxItems": 20, "items": {"type": "string"}}}
+    },
     "nodes": {
       "type": "array",
       "items": {

@@ -120,6 +120,11 @@ func applyStep(ctx context.Context, q *sqlcgen.Queries, tenantID, projectID uuid
 			}
 		}
 	}
+	if st.Publish != "" { // publishing, also when the live version stays
+		if err := linkTask(ctx, q, id, st.Def); err != nil {
+			return err
+		}
+	}
 	published := false
 	if st.Publish == deploy.Publish {
 		versionID, content, canonical, err := versionBytes(st.Def)

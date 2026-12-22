@@ -84,11 +84,12 @@ func TestVersionIDScope(t *testing.T) {
 	}
 
 	same := map[string]string{
-		"workflow name":   strings.Replace(sample, `"Sync leads"`, `"Renamed"`, 1),
-		"ui layout":       strings.Replace(sample, `"settings": {"timezone"`, `"ui": {"positions": {"t": [0, 0]}}, "settings": {"timezone"`, 1),
-		"nodes order":     strings.Replace(strings.Replace(sample, `{"id": "t", "type": "core.manualTrigger@1", "name": "Start", "settings": {}},`, ``, 1), `"settings": {"retry": {"maxAttempts": 3}}}`, `"settings": {"retry": {"maxAttempts": 3}}}, {"id": "t", "type": "core.manualTrigger@1", "name": "Start", "settings": {}}`, 1),
-		"param number":    strings.Replace(sample, `"id": 9007199254740993`, `"id": 9.007199254740993e15`, 1),
-		"schemaVersion 1": strings.Replace(sample, `"schemaVersion": 2`, `"schemaVersion": 1`, 1),
+		"workflow name":    strings.Replace(sample, `"Sync leads"`, `"Renamed"`, 1),
+		"ui layout":        strings.Replace(sample, `"settings": {"timezone"`, `"ui": {"positions": {"t": [0, 0]}}, "settings": {"timezone"`, 1),
+		"crystallizedFrom": strings.Replace(sample, `"settings": {"timezone"`, `"crystallizedFrom": {"task": "refund-check", "traces": ["0193c1a0-0000-7000-8000-000000000001"]}, "settings": {"timezone"`, 1),
+		"nodes order":      strings.Replace(strings.Replace(sample, `{"id": "t", "type": "core.manualTrigger@1", "name": "Start", "settings": {}},`, ``, 1), `"settings": {"retry": {"maxAttempts": 3}}}`, `"settings": {"retry": {"maxAttempts": 3}}}, {"id": "t", "type": "core.manualTrigger@1", "name": "Start", "settings": {}}`, 1),
+		"param number":     strings.Replace(sample, `"id": 9007199254740993`, `"id": 9.007199254740993e15`, 1),
+		"schemaVersion 1":  strings.Replace(sample, `"schemaVersion": 2`, `"schemaVersion": 1`, 1),
 	}
 	for name, src := range same {
 		if got := id(src); got != baseID {

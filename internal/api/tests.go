@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -23,8 +24,11 @@ const (
 
 // TestFixture is one fixture of a test request.
 type TestFixture struct {
-	Key     string          `json:"key"`
-	Name    string          `json:"name"`
+	Key  string `json:"key"`
+	Name string `json:"name"`
+	// Trace is the trace a proposal made the fixture from (ADR 0045); it
+	// matters only as evidence of a publish request.
+	Trace   *uuid.UUID      `json:"trace,omitempty"`
 	Fixture json.RawMessage `json:"fixture"`
 }
 
@@ -123,6 +127,17 @@ func (h *handlers) runTests(w http.ResponseWriter, r *http.Request, p auth.Princ
 		cases[i] = c
 	}
 
+	h.runCases(r.Context(), p, project, cases, results)
+	report := TestReport{Passed: true, Results: results}
+	for _, res := range results {
+		report.Passed = report.Passed && res.Passed
+	}
+	writeJSON(w, http.StatusOK, report)
+}
+
+// runCases runs prepared fixtures in parallel and fills in their results;
+// a nil case keeps the result it has.
+func (h *handlers) runCases(ctx context.Context, p auth.Principal, project uuid.UUID, cases []*testrun.Case, results []testrun.Result) {
 	tr := &testrun.Runner{Store: h.store, Engine: h.engine, Registry: h.registry}
 	sem := make(chan struct{}, testParallelism)
 	var wg sync.WaitGroup
@@ -133,15 +148,10 @@ func (h *handlers) runTests(w http.ResponseWriter, r *http.Request, p auth.Princ
 		wg.Go(func() {
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			results[i] = tr.Run(r.Context(), p.TenantID, project, p.UserID, c)
+			results[i] = tr.Run(ctx, p.TenantID, project, p.UserID, c)
 		})
 	}
 	wg.Wait()
-	report := TestReport{Passed: true, Results: results}
-	for _, res := range results {
-		report.Passed = report.Passed && res.Passed
-	}
-	writeJSON(w, http.StatusOK, report)
 }
 
 // RecordedFixture is a fixture made from an execution.

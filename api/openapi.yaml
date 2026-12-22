@@ -824,6 +824,7 @@ paths:
                     properties:
                       key: { type: string, description: "the workflow under test" }
                       name: { type: string, maxLength: 200 }
+                      trace: { type: string, format: uuid, description: "the trace the fixture was made from (ADR 0045); ignored here" }
                       fixture: { $ref: "#/components/schemas/Fixture" }
       responses:
         "200":
@@ -895,7 +896,10 @@ paths:
       description: >-
         Agent tokens with author may request a publish when the project has
         a publish approval policy covering the workflow; the answer is then
-        202 with the approval (ADR 0031). Without one they get 403.
+        202 with the approval (ADR 0031). Without one they get 403. Such a
+        request may carry fixtures: cocon runs them against the draft and the
+        approval's summary shows the results as evidence, next to the traces
+        the draft's crystallizedFrom names (ADR 0045).
       operationId: publish
       tags: [workflows]
       parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -909,6 +913,19 @@ paths:
               properties:
                 message: { type: string }
                 baseRevision: { type: integer }
+                fixtures:
+                  type: array
+                  maxItems: 20
+                  description: agent tokens only; every node with side effects must be pinned
+                  items:
+                    type: object
+                    required: [name, fixture]
+                    additionalProperties: false
+                    properties:
+                      key: { type: string }
+                      name: { type: string, maxLength: 200 }
+                      trace: { type: string, format: uuid, description: "the trace the fixture was made from" }
+                      fixture: { $ref: "#/components/schemas/Fixture" }
       responses:
         "201":
           description: Published a new live version
@@ -1242,6 +1259,14 @@ paths:
                   traceId: { type: string, format: uuid }
                   nodeId: { type: string, example: "action" }
                   versionId: { type: string }
+                  workflow:
+                    type: object
+                    description: "the published workflow that does this task (ADR 0045): run it instead of the single steps"
+                    required: [id, key, name]
+                    properties:
+                      id: { type: string, format: uuid }
+                      key: { type: string, nullable: true }
+                      name: { type: string }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1950,7 +1975,7 @@ components:
         method: { type: string }
         path: { type: string }
         request: { description: "the stored request; only while pending" }
-        summary: { type: object, description: "what the request does: workflow, version or revision, or the deploy plan" }
+        summary: { type: object, description: "what the request does: workflow, version or revision, or the deploy plan; for a publish with fixtures or crystallizedFrom also evidence ({task, traces, fixtures}, ADR 0045)" }
         status: { type: string, enum: [pending, approved, failed, rejected, expired] }
         createdAt: { type: string, format: date-time }
         expiresAt: { type: string, format: date-time }
@@ -2032,10 +2057,11 @@ components:
           description: one per used trace
           items:
             type: object
-            required: [key, name, fixture]
+            required: [key, name, trace, fixture]
             properties:
               key: { type: string }
               name: { type: string, example: "trace-0f3a9c1b2d4e" }
+              trace: { type: string, format: uuid }
               fixture: { $ref: "#/components/schemas/Fixture" }
         issues: { type: array, items: { $ref: "#/components/schemas/Issue" } }
         report:
@@ -2113,6 +2139,14 @@ components:
         schemaVersion: { type: integer, enum: [1, 2], description: "2 is current; 1 is accepted and upgraded (credential references as bare ids)" }
         name: { type: string }
         settings: { type: object, description: "timezone, saveData, timeout, vars, errorWorkflow (workflow ID in the same project, ADR 0024)" }
+        crystallizedFrom:
+          type: object
+          description: "the agent task the workflow does and the traces it was made from (ADR 0045); not part of the version id"
+          required: [task]
+          additionalProperties: false
+          properties:
+            task: { type: string, example: "refund-order" }
+            traces: { type: array, maxItems: 20, items: { type: string, format: uuid } }
         nodes: { type: array, items: { type: object } }
         connections: { type: array, items: { type: object } }
     Issue:
@@ -2133,6 +2167,7 @@ components:
         name: { type: string }
         publishedVersionId: { type: string, nullable: true }
         active: { type: boolean, description: "Active workflows fire their triggers (ADR 0023)" }
+        task: { type: string, description: "the agent task the published version does (ADR 0045)" }
         draftRevision: { type: integer }
         draftUpdatedAt: { type: string, format: date-time }
         draft: { $ref: "#/components/schemas/Definition" }

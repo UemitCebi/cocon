@@ -42,6 +42,8 @@ of its own:
   - approve, reject, stale, expiry, a revoked token, notification;
   - audit children and the MCP tools.
 
+- `internal/api/evidence.go`: the traces and fixture results shown with a publish request ([api](api.md), [ADR 0045](../../decisions/0045-crystallization.md) step 3).
+
 ## Interfaces / contracts
 
 - **Policies:** at most one per project and action (`publish`, `run`, `deploy`, `act`); workflows (empty: all; not for `act`); `nodeTypes` (only `act`, [ADR 0045](../../decisions/0045-crystallization.md): the node types whose agent actions wait, empty: all; migration `00027_act_approvals.sql`, `ApprovalPolicy.CoversType`); `expiresAfter` (1m to 720h, default 24h); `notifyWorkflowId` (a workflow of the project). Setting one needs `project:manage`; reading needs `project:read`, so agents can read them too.

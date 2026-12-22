@@ -98,7 +98,7 @@ func (h *handlers) proposeWorkflow(w http.ResponseWriter, r *http.Request, p aut
 
 // proposalTraces picks the traces of a proposal, newest first.
 func (h *handlers) proposalTraces(ctx context.Context, tenant, project uuid.UUID, req ProposalRequest) ([]store.Trace, error) {
-	if !taskPattern.MatchString(req.Task) {
+	if !workflow.ValidTask(req.Task) {
 		return nil, &badRequest{msg: "task is the name the traces were recorded under"}
 	}
 	if len(req.Traces) == 0 {

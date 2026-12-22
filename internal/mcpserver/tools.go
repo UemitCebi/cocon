@@ -42,8 +42,15 @@ type (
 		ApprovalID string `json:"approvalId" jsonschema:"the approval ID"`
 	}
 	publishIn struct {
-		WorkflowID string `json:"workflowId" jsonschema:"the workflow ID"`
-		Message    string `json:"message,omitempty" jsonschema:"what changed, for the reviewer"`
+		WorkflowID string         `json:"workflowId" jsonschema:"the workflow ID"`
+		Message    string         `json:"message,omitempty" jsonschema:"what changed, for the reviewer"`
+		Fixtures   []evidenceItem `json:"fixtures,omitempty" jsonschema:"fixtures to run against the draft now; the person who decides sees the results"`
+	}
+	evidenceItem struct {
+		Key     string         `json:"key,omitempty" jsonschema:"the workflow's key"`
+		Name    string         `json:"name" jsonschema:"the fixture name"`
+		Trace   string         `json:"trace,omitempty" jsonschema:"the trace it was made from, as propose_workflow returned it"`
+		Fixture map[string]any `json:"fixture" jsonschema:"the fixture: trigger, input, pin, timeout, state, expect"`
 	}
 	executionIn struct {
 		ExecutionID string `json:"executionId" jsonschema:"the execution ID"`
@@ -71,6 +78,7 @@ type (
 	fixtureItem struct {
 		Key     string         `json:"key" jsonschema:"the key of the workflow under test"`
 		Name    string         `json:"name" jsonschema:"the fixture name"`
+		Trace   string         `json:"trace,omitempty" jsonschema:"the trace it was made from, as propose_workflow returned it"`
 		Fixture map[string]any `json:"fixture" jsonschema:"the fixture: trigger, input, pin, live, timeout, state, expect"`
 	}
 	testsIn struct {
@@ -234,13 +242,19 @@ func (t tools) addAuthorTools(s *mcp.Server) {
 			return t.result(t.api.do(ctx, "POST", "/v1/projects/"+t.project+"/proposals", body))
 		})
 	addTool(t, s, &mcp.Tool{Name: "request_publish",
+		InputSchema: inputSchema[publishIn](map[string][]byte{"fixtures[].fixture": fixtureSchemaJSON}),
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: ptr(false)},
-		Description: "Asks a person to publish a workflow's current draft. Possible only when the project has a publish approval policy (see list_approval_policies); the result is an approval to follow with get_approval. Without a policy, a person publishes."},
+		Description: "Asks a person to publish a workflow's current draft. Possible only when the project has a publish approval policy (see list_approval_policies); the result is an approval to follow with get_approval. Without a policy, a person publishes. " +
+			"Pass fixtures as evidence, above all those of propose_workflow: cocon runs them against the draft and shows the person the results next to the traces the workflow was made from."},
 		func(ctx context.Context, _ *mcp.CallToolRequest, in publishIn) (*mcp.CallToolResult, any, error) {
 			if _, err := uuid.Parse(in.WorkflowID); err != nil {
 				return nil, nil, fmt.Errorf("%q is not a UUID", in.WorkflowID)
 			}
-			return t.result(t.api.do(ctx, "POST", "/v1/workflows/"+in.WorkflowID+"/publish", map[string]any{"message": in.Message}))
+			body := map[string]any{"message": in.Message}
+			if len(in.Fixtures) > 0 {
+				body["fixtures"] = in.Fixtures
+			}
+			return t.result(t.api.do(ctx, "POST", "/v1/workflows/"+in.WorkflowID+"/publish", body))
 		})
 	addTool(t, s, &mcp.Tool{Name: "run_tests",
 		InputSchema: inputSchema[testsIn](map[string][]byte{"workflows[].definition": definitionSchemaJSON, "fixtures[].fixture": fixtureSchemaJSON}),
@@ -357,6 +371,7 @@ type runResult struct {
 	Outputs     map[string]map[string][]map[string]any `json:"outputs,omitempty"`
 	Truncated   bool                                   `json:"truncated,omitempty"`
 	Message     string                                 `json:"message,omitempty"`
+	Hint        string                                 `json:"hint,omitempty"`
 }
 
 // run starts the published version, waits up to RunWait and returns the

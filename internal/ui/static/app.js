@@ -242,6 +242,7 @@ async function approvalChanges(a) {
     if (a.status === "pending" && (wf.publishedVersionId ?? "") !== (s.publishedVersionId ?? "")) {
       out.push(h("div", { class: "notice" }, "The published version changed since the request. Approving will fail as stale."));
     }
+    if (s.evidence) out.unshift(...evidenceView(s.evidence));
     if (wf.issues?.length) out.push(h("div", { class: "notice" }, `Validation: ${wf.issues.map((i) => i.message ?? pretty(i)).join("; ")}`));
     out.push(diffView(before, wf.draft));
     return out;
@@ -262,6 +263,31 @@ async function approvalChanges(a) {
     return [h("h2", null, "Run input"), a.request ? json(a.request.input ?? {}) : h("p", { class: "muted" }, `${s.inputBytes ?? 0} bytes (removed after the decision).`)];
   }
   return [h("h2", null, "Summary"), json(s)];
+}
+
+// evidenceView shows what speaks for publishing (ADR 0045 step 3): the
+// traces the workflow was made from and the fixtures cocon ran.
+function evidenceView(ev) {
+  const succeeded = ev.traces.filter((t) => t.status === "succeeded").length;
+  const passed = ev.fixtures.filter((f) => f.passed).length;
+  const out = [h("h2", null, ev.task ? `Evidence: the task “${ev.task}”` : "Evidence")];
+  if (ev.task) {
+    out.push(h("p", null, `Agents did this task step by step; the workflow was made from ${ev.traces.length} trace${ev.traces.length === 1 ? "" : "s"}, ${succeeded} succeeded.`),
+      table(["Outcome", "Trace", "Ended", "Note", "Calls"], ev.traces.map((t) => [
+        badge(t.status), h("code", null, t.id), t.endedAt ? ago(t.endedAt) : "", t.note ?? "",
+        (t.executions ?? []).map((id, i) => [i ? " " : null, link(`#/e/${id}`, String(i + 1))]),
+      ])));
+  }
+  out.push(ev.fixtures.length ? h("p", null, `cocon ran ${ev.fixtures.length} fixture${ev.fixtures.length === 1 ? "" : "s"} against this draft when the agent asked: ${passed} passed.`)
+    : h("div", { class: "notice" }, "The agent sent no fixtures with the request."));
+  if (ev.fixtures.length) {
+    out.push(table(["Result", "Fixture", "Data", "Details"], ev.fixtures.map((f) => [
+      badge(f.passed ? "passed" : "failed"), f.executionId ? link(`#/e/${f.executionId}`, f.name) : f.name,
+      f.recorded ? "as recorded in its trace" : f.trace ? "edited after the trace" : "written by the agent",
+      f.error || (f.failed ?? []).join(", "),
+    ])));
+  }
+  return out;
 }
 
 function decisionForm(a) {
@@ -310,6 +336,7 @@ async function workflowPage(id, cursor) {
     h("div", { class: "panel" }, h("dl", { class: "meta" },
       h("dt", null, "Published"), h("dd", null, wf.publishedVersionId ? h("code", null, wf.publishedVersionId) : "not published"),
       h("dt", null, "Active"), h("dd", null, activeControl(wf)),
+      wf.task ? [h("dt", null, "Agent task"), h("dd", null, wf.task)] : null,
       h("dt", null, "Draft revision"), h("dd", null, String(wf.draftRevision)))),
     h("h2", null, "State"),
     state.error ? errorBox(state.error) : state.version === 0 ? h("p", { class: "muted" }, "No state saved yet.")
