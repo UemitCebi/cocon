@@ -67,3 +67,7 @@ key-sorted JSON. A changed draft blocks approval in the UI. The API also
 checks pins at decision time. Treat the returned status and replay result
 as the outcome, even when the decision endpoint itself returned 200.
 `poll.ts` suspends background refresh and backs off after failures.
+
+## Workflow versions, execution recovery and regression flags
+
+`Workflows.svelte` compares two versions or a version and draft, lists publications, state and runs and offers role-dependent actions. `Execution.svelte` polls unfinished runs every two seconds, with outputs fetched per node and scope. `Graph.svelte` uses synthetic IDs and plain text labels. The node list works independently of the graph.
