@@ -124,3 +124,9 @@ per resource origin in `auth`. See the [examples](../../../examples/google/READM
   modifiedTime, size and parents. The list follows page tokens through
   empty pages and fails on incomplete searches, cycles or a continuation
   after page 100. Both operations are idempotent.
+- `google.gmail@1` uses `gmail.readonly` for the connected mailbox.
+  `listMessages` accepts optional `query` and `labelIds` and returns
+  message and thread IDs, rejecting repeated page tokens and searches
+  above 100 pages. `getMessage` takes `messageId` and returns metadata
+  with selected headers. `includeBody` requests the full MIME payload.
+  Both operations are idempotent.

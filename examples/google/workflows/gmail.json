@@ -1,0 +1,18 @@
+{
+  "schemaVersion":2,
+  "name":"New Gmail inbox headers",
+  "settings":{},
+  "nodes":[
+    {"id":"poll","name":"Every hour","type":"core.scheduleTrigger@1","params":{"interval":"1h"},"settings":{}},
+    {"id":"messages","name":"Recent inbox IDs","type":"google.gmail@1","credentials":{"auth":{"name":"gmail-reader"}},
+     "params":{"operation":"listMessages","query":"in:inbox newer_than:1d"},"settings":{}},
+    {"id":"fresh","name":"Unseen messages","type":"core.dedupe@1","params":{"key":"{{ json.id }}"},"settings":{}},
+    {"id":"headers","name":"Read metadata","type":"google.gmail@1","credentials":{"auth":{"name":"gmail-reader"}},
+     "params":{"operation":"getMessage","messageId":"{{ json.id }}"},"settings":{}}
+  ],
+  "connections":[
+    {"from":"poll","fromPort":"main","to":"messages","toPort":"main"},
+    {"from":"messages","fromPort":"main","to":"fresh","toPort":"main"},
+    {"from":"fresh","fromPort":"main","to":"headers","toPort":"main"}
+  ]
+}

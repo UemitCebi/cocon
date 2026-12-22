@@ -1,0 +1,8 @@
+{
+  "trigger":"poll",
+  "pin":{
+    "messages":{"main":[{"id":"A","threadId":"t"},{"id":"A","threadId":"t"},{"id":"B","threadId":"t"}]},
+    "headers":{"main":[{"id":"A"},{"id":"B"}]}
+  },
+  "expect":{"nodes":{"fresh":{"main":{"items":[{"id":"A","threadId":"t"},{"id":"B","threadId":"t"}]}},"headers":{"ran":true}}}
+}
