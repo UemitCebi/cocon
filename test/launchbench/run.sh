@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Run from the repository root. Never reuse an operator's bundle or volumes.
 set -euo pipefail
+suite=${1:-launch}
+workers_list="1 2"
 work=$(mktemp -d)
 bundle=$work/deploy/compose
 project=cocon-bench-$(basename "$work" | tr -cd '[:alnum:]' | tr '[:upper:]' '[:lower:]')
@@ -32,6 +34,30 @@ services:
       - "127.0.0.1::443"
 YAML
 
+if [ "$suite" = resilience ]; then
+	workers_list=1
+	cp test/launchbench/sink.py "$bundle/"
+	touch "$bundle/hits" "$bundle/gate"
+	export BENCH_GATE="$bundle/gate"
+	export BENCH_HITS="$bundle/hits"
+	cat >> "$bundle/bench.yaml" <<'YAML'
+  sink:
+    image: python:3.13-alpine
+    command: ["python", "/sink.py"]
+    read_only: true
+    networks: [backend]
+    volumes: ["./sink.py:/sink.py:ro", "./hits:/hits", "./gate:/gate:ro"]
+  worker:
+    restart: "no"
+    environment:
+      COCON_HTTP_ALLOWED_CIDRS: ${BENCH_SINK_CIDR:-}
+      COCON_WORKER_LEASE: 30s
+  scheduler:
+    environment:
+      COCON_SWEEP_INTERVAL: 10s
+YAML
+fi
+
 case $(uname -s) in
 	Darwin) cpu=$(sysctl -n machdep.cpu.brand_string) ;;
 	Linux) cpu=$(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | sed -n '1p') ;;
@@ -42,17 +68,31 @@ dirty=false
 if [ -n "$(git status --porcelain)" ]; then dirty=true; fi
 go build -o "$work/driver" ./test/launchbench
 docker build -q -t "$image" --build-arg VERSION=bench --build-arg COMMIT="$commit" .
-output=dist/launch-$(date -u +%Y%m%dT%H%M%SZ)-$$.json
+output=dist/$suite-$(date -u +%Y%m%dT%H%M%SZ)-$$.json
 echo "Results: $output"
-for workers in 1 2; do
+for workers in $workers_list; do
 	export COCON_WORKERS=$workers
 	active=true
+	if [ "$suite" = resilience ]; then
+		dc up -d sink
+		sink_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(dc ps -q sink)")
+		export BENCH_SINK_CIDR="${sink_ip:?missing sink IP}/32"
+	fi
 	dc up -d --wait --wait-timeout 180 --quiet-pull
 	echo "Bootstrapping disposable tenant"
 	bootstrap=$(openssl rand -hex 24 | dc exec -T api /usr/local/bin/cocon admin bootstrap --tenant bench --email owner@bench.example --password-stdin)
 	token=$(printf '%s\n' "$bootstrap" | grep '^cct_')
 	pid=$(printf '%s\n' "$bootstrap" | sed -nE 's/^Project +default \(([^)]+)\)$/\1/p')
 	[ -n "$pid" ] && [ -n "$token" ] || exit 1
+	if [ "$suite" = resilience ]; then
+		other=$(dc exec -T api /usr/local/bin/cocon admin bootstrap --tenant noisy --email owner@noisy.example --no-password)
+		BENCH_OTHER_TOKEN=$(printf '%s\n' "$other" | grep '^cct_')
+		BENCH_OTHER_PROJECT=$(printf '%s\n' "$other" | sed -nE 's/^Project +default \(([^)]+)\)$/\1/p')
+		BENCH_WORKER=$(dc ps -q worker)
+		export BENCH_OTHER_TOKEN BENCH_OTHER_PROJECT BENCH_WORKER
+		# Only fixture setup uses the database admin. All probes use tenant tokens.
+		dc exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d cocon -c "UPDATE tenants SET max_running_node_runs = 8 WHERE slug = 'noisy'"
+	fi
 	for _ in {1..30}; do
 		if dc cp caddy:/data/caddy/pki/authorities/local/root.crt "$work/ca-$workers.crt" >/dev/null 2>&1; then break; fi
 		sleep 1
@@ -64,7 +104,7 @@ for workers in 1 2; do
 	echo "Benchmarking $workers worker(s)"
 	ok=true
 	BENCH_CA="$work/ca-$workers.crt" BENCH_PORT="$port" BENCH_PROJECT="$pid" BENCH_TOKEN="$token" \
-		"$work/driver" > "$work/rounds" || ok=false
+		"$work/driver" "$suite" > "$work/rounds" || ok=false
 	jq -s --argjson workers "$workers" --argjson slots "$COCON_WORKER_CONCURRENCY" \
 		--argjson pg "$pg" --slurpfile images "$work/images" --argjson ok "$ok" \
 		'{workers:$workers, slots_per_worker:$slots, postgres:$pg, images:$images[0], ok:$ok, workloads:.}' \

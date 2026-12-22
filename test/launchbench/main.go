@@ -49,6 +49,8 @@ func (w workload) definition() workflow.Definition {
 	return d
 }
 
+var errNotFound = errors.New("not found")
+
 type api struct {
 	client      *http.Client
 	base, token string
@@ -74,6 +76,9 @@ func (a api) request(ctx context.Context, path string, body any, out any) error 
 		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode == http.StatusNotFound {
+		return errNotFound
+	}
 	if resp.StatusCode/100 != 2 {
 		return fmt.Errorf("%s %s: %s", method, path, resp.Status)
 	}
@@ -207,6 +212,15 @@ func (a api) run(id string, nodes, count int) result {
 	return summarize(samples, elapsed.Seconds(), nodes)
 }
 
+func (a api) publish(project string, d workflow.Definition) (string, error) {
+	var created struct{ ID string }
+	ctx := context.Background()
+	if err := a.request(ctx, "/projects/"+project+"/workflows", map[string]any{"definition": d}, &created); err != nil {
+		return "", err
+	}
+	return created.ID, a.request(ctx, "/workflows/"+created.ID+"/publish", struct{}{}, &struct{}{})
+}
+
 func main() {
 	ca, err := os.ReadFile(os.Getenv("BENCH_CA"))
 	if err != nil {
@@ -219,21 +233,23 @@ func main() {
 	tr := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}, ForceAttemptHTTP2: true, MaxIdleConnsPerHost: clients}
 	a := api{&http.Client{Transport: tr, Timeout: timeout}, "https://localhost:" + os.Getenv("BENCH_PORT") + "/v1", os.Getenv("BENCH_TOKEN")}
 	enc := json.NewEncoder(os.Stdout)
-	for _, w := range []workload{{"minimal", 1, false}, {"chain", 10, false}, {"fanout", 8, true}} {
-		var created struct{ ID string }
-		ctx := context.Background()
-		if err := a.request(ctx, "/projects/"+os.Getenv("BENCH_PROJECT")+"/workflows", map[string]any{"definition": w.definition()}, &created); err != nil {
+	if len(os.Args) == 2 && os.Args[1] == "resilience" {
+		if err := a.resilience(enc); err != nil {
 			log.Fatal(err)
 		}
-		if err := a.request(ctx, "/workflows/"+created.ID+"/publish", struct{}{}, &struct{}{}); err != nil {
+		return
+	}
+	for _, w := range []workload{{"minimal", 1, false}, {"chain", 10, false}, {"fanout", 8, true}} {
+		id, err := a.publish(os.Getenv("BENCH_PROJECT"), w.definition())
+		if err != nil {
 			log.Fatal(err)
 		}
 		log.Printf("%s: warming up", w.name)
-		run := a.run(created.ID, w.nodes, warmup)
+		run := a.run(id, w.nodes, warmup)
 		var measured []result
 		if run.Succeeded == warmup {
 			for i := range rounds {
-				r := a.run(created.ID, w.nodes, attempts)
+				r := a.run(id, w.nodes, attempts)
 				log.Printf("%s round %d: %.1f executions/s, %d errors, %d timeouts", w.name, i+1, r.Executions, r.Errors, r.Timeouts)
 				measured = append(measured, r)
 				if r.Succeeded != attempts {
