@@ -1,0 +1,15 @@
+{
+  "schemaVersion":2,
+  "name":"Read Excel sales",
+  "settings":{},
+  "nodes":[
+    {"id":"start","name":"Start","type":"core.manualTrigger@1","settings":{}},
+    {"id":"rows","name":"Read Sales table","type":"microsoft.excel@1","credentials":{"auth":{"name":"excel-tables"}},
+     "params":{"operation":"readRows","itemId":"{{ json.itemId }}","tableId":"Sales"},"settings":{}},
+    {"id":"sale","name":"Name the columns","type":"core.set@1","params":{"fields":{"sku":"{{ json.values[0][0] }}","units":"{{ json.values[0][1] }}"}},"settings":{}}
+  ],
+  "connections":[
+    {"from":"start","fromPort":"main","to":"rows","toPort":"main"},
+    {"from":"rows","fromPort":"main","to":"sale","toPort":"main"}
+  ]
+}

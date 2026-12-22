@@ -104,3 +104,8 @@ See [example workflows](../../../examples/microsoft/README.md).
   `messageId`. Both reads request immutable IDs. `sendMail` sends plain
   `text` and `subject` to one `to` address, returning an acceptance flag.
   The mixed node is non-idempotent.
+- `microsoft.excel@1` addresses a workbook by `itemId` in the signed-in
+  user's OneDrive. `listTables` and `readRows` follow up to 100 pages.
+  Row operations use `tableId` (name or ID). `readRows` accepts `skip`
+  and `top`. `appendRows` submits a two-dimensional `values` array per
+  input and maps the returned row index and values. The node is non-idempotent.

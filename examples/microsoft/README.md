@@ -52,3 +52,18 @@ For [uploads](https://learn.microsoft.com/en-us/graph/api/driveitem-put-content)
 use a separate `Files.ReadWrite` grant, a parent folder item ID and
 binary input under `data`. **A matching file name is overwritten.**
 Use a dedicated test folder. Uploads and downloads are limited to 16 MiB.
+
+## Excel table ingestion
+
+Connect `excel-tables` using the Drive and Excel `Files.ReadWrite`
+preset. Even [listing tables](https://learn.microsoft.com/en-us/graph/api/table-list)
+requires this permission. In the connected user's OneDrive, create an
+.xlsx workbook with a table named `Sales` and two columns, sku and units.
+Run `excel` with `{"itemId":"…"}` for that workbook. Each output row
+maps the first two cells to named fields. The example only reads.
+
+Use `listTables` to discover names. [Row reads](https://learn.microsoft.com/en-us/graph/api/table-list-rows)
+accept `skip` and `top`. For [appends](https://learn.microsoft.com/en-us/graph/api/tablerowcollection-add),
+pass `{"operation":"appendRows","itemId":"…","tableId":"Sales","values":[["A",2],["B",4]]}`.
+This writes both rows in one call. Verify the table before retrying,
+as another call can duplicate the rows.
