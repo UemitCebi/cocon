@@ -301,3 +301,21 @@ func TestRegistryAndValidateParams(t *testing.T) {
 		}
 	}
 }
+
+func TestCursorLimitOptIn(t *testing.T) {
+	srv, _ := fakeAPI(t, func(*http.Request) (int, any) { return 200, map[string]any{"next": "more"} })
+	for _, strict := range []bool{false, true} {
+		d, err := Load([]byte(`{"format":1,"type":"example.list","version":1,"displayName":"Example","baseUrl":"https://example.invalid",
+ "operations":{"list":{"displayName":"List","request":{"method":"GET","path":"/items"},
+ "pagination":{"next":"{{ response.body.next }}","param":"cursor","maxPages":1}}}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.Operations["list"].Pagination.FailOnLimit = strict
+		n := New(d, srv.Client()).WithBaseURL(srv.URL)
+		_, err = sdktest.Run(t.Context(), n, slackInput(map[string]any{"operation": "list"}))
+		if (err != nil) != strict {
+			t.Fatalf("strict %v: %v", strict, err)
+		}
+	}
+}

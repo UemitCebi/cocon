@@ -103,3 +103,51 @@ func rowsJSON(items []sdk.Item) []map[string]any {
 	}
 	return out
 }
+
+func TestGoogleDrive(t *testing.T) {
+	srv, _ := fakeAPI(t, func(r *http.Request) (int, any) {
+		q := r.URL.Query()
+		if r.Header.Get("Authorization") != "Bearer google-grant" || r.Method != "GET" || q.Get("fields") == "" {
+			t.Error("wrong request")
+		}
+		if r.URL.EscapedPath() == "/drive/v3/files/a%2Fb" {
+			return 200, map[string]any{"id": "a/b"}
+		}
+		if r.URL.Path != "/drive/v3/files" {
+			t.Error(r.URL)
+		}
+		switch q.Get("q") {
+		case "trashed = false":
+			if q.Get("pageToken") == "" {
+				return 200, map[string]any{"nextPageToken": "a+b="}
+			}
+			if q.Get("pageToken") != "a+b=" {
+				t.Error("corrupted token")
+			}
+			return 200, map[string]any{"files": []any{map[string]any{"id": "file"}}}
+		case "incomplete":
+			return 200, map[string]any{"incompleteSearch": true}
+		case "cycle":
+			return 200, map[string]any{"nextPageToken": "same"}
+		}
+		return 403, nil
+	})
+	run := func(params map[string]any) ([]sdk.Item, error) {
+		return googleRun(t, srv, "drive", "https://www.googleapis.com", "/drive/v3", params)
+	}
+	for op, id := range map[string]string{"listFiles": "file", "getMetadata": "a/b"} {
+		p := map[string]any{"operation": op}
+		if op == "getMetadata" {
+			p["fileId"] = id
+		}
+		items, err := run(p)
+		if err != nil || len(items) != 1 || items[0].JSON["id"] != id {
+			t.Fatal(items, err)
+		}
+	}
+	for _, query := range []string{"incomplete", "cycle", "forbidden"} {
+		if _, err := run(map[string]any{"operation": "listFiles", "query": query}); err == nil || sdk.IsRetryable(err) {
+			t.Fatal(query, err)
+		}
+	}
+}

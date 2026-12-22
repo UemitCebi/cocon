@@ -178,6 +178,7 @@ func (n *Node) run(ctx context.Context, op *Operation, env expression.Env, auth 
 		}
 	}
 	urlPaging := op.Pagination != nil && op.Pagination.NextURL != ""
+	strictPaging := urlPaging || (op.Pagination != nil && op.Pagination.FailOnLimit)
 	seen := map[string]bool{}
 	cursor := ""
 	for page := 0; page < maxPages; page++ {
@@ -185,7 +186,7 @@ func (n *Node) run(ctx context.Context, op *Operation, env expression.Env, auth 
 		if err != nil {
 			return nil, err
 		}
-		if urlPaging {
+		if strictPaging {
 			if seen[req.URL.String()] {
 				cancel()
 				return nil, sdk.Permanent(errors.New("repeated pagination URL"))
@@ -224,7 +225,7 @@ func (n *Node) run(ctx context.Context, op *Operation, env expression.Env, auth 
 		if cursor = expression.Stringify(next); cursor == "" {
 			break
 		}
-		if urlPaging && page+1 == maxPages {
+		if strictPaging && page+1 == maxPages {
 			return nil, sdk.Permanent(errors.New("pagination exceeded maxPages"))
 		}
 	}

@@ -20,3 +20,16 @@ use the Sheets write scope on a separate credential and parameters
 `{"operation":"appendRows","spreadsheetId":"…","range":"Sales!A:B","values":[["A",2],["B",4]]}`.
 This inserts literal values after the table in a single request. Inspect
 the sheet before retrying an interrupted write to avoid duplicates.
+
+## Drive inventory
+
+Create `google-drive-reader` with the Drive metadata scope. Run `drive`
+manually to find Google spreadsheets outside the trash and emit unseen
+file IDs with metadata. Deduplication expires after 90 days. No file
+contents are downloaded.
+
+[File listing](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/list)
+accepts a Drive `query` that replaces the default `trashed = false`.
+Keep that clause to exclude trash. Narrow the query when the search is
+incomplete or exceeds 100 pages. Use `getMetadata` with `fileId` for one
+[file](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get).
