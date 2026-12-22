@@ -81,6 +81,9 @@ type Connection struct {
 	ToPort   string `json:"toPort"`
 }
 
+// MaxRegressedAfter bounds Settings.RegressedAfter.
+const MaxRegressedAfter = 20
+
 // Settings apply to the whole workflow.
 type Settings struct {
 	Timezone string `json:"timezone,omitempty"` // IANA name; default UTC
@@ -89,6 +92,9 @@ type Settings struct {
 	// ErrorWorkflow is the ID of a workflow in the same project that is
 	// started when an execution fails (ADR 0024).
 	ErrorWorkflow string `json:"errorWorkflow,omitempty"`
+	// RegressedAfter is how many failed runs in a row flag a workflow that
+	// does an agent task as regressed (ADR 0045); default 1.
+	RegressedAfter int `json:"regressedAfter,omitempty"`
 	// Vars are execution variables, available as `vars` in expressions and
 	// immutable during an execution (ENGINE.md §6.3). Static values for now.
 	Vars map[string]any `json:"vars,omitempty"`

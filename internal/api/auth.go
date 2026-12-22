@@ -63,6 +63,7 @@ func (h *handlers) routes() []route {
 		{"PATCH", "/v1/users/{id}", h.authed(h.updateUser)},
 		{"GET", "/v1/projects", h.authed(h.listProjects)},
 		{"POST", "/v1/projects", h.authed(h.createProject)},
+		{"PATCH", "/v1/projects/{id}", h.authed(h.updateProject)},
 		{"GET", "/v1/projects/{id}/members", h.authed(h.listMembers)},
 		{"GET", "/v1/projects/{id}/audit", h.authed(h.listProjectAudit)},
 		{"GET", "/v1/audit", h.authed(h.listTenantAudit)},
@@ -93,6 +94,7 @@ func (h *handlers) routes() []route {
 		{"PUT", "/v1/workflows/{id}/draft", h.authed(h.saveDraft)},
 		{"POST", "/v1/workflows/{id}/publish", h.authed(h.publish)},
 		{"POST", "/v1/workflows/{id}/rollback", h.authed(h.rollback)},
+		{"DELETE", "/v1/workflows/{id}/regression", h.authed(h.clearRegression)},
 		{"GET", "/v1/workflows/{id}/versions", h.authed(h.listVersions)},
 		{"GET", "/v1/workflows/{id}/schemas", h.authed(h.listSchemas)},
 		{"GET", "/v1/workflows/{id}/state", h.authed(h.getWorkflowState)},
@@ -452,6 +454,41 @@ func (h *handlers) createProject(w http.ResponseWriter, r *http.Request, p auth.
 		return
 	}
 	writeJSON(w, http.StatusCreated, pr)
+}
+
+// updateProject changes the project's settings (project:manage).
+func (h *handlers) updateProject(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	var in struct {
+		NotifyWorkflowID json.RawMessage `json:"notifyWorkflowId"`
+	}
+	var role auth.ProjectRole
+	id, err := pathID(r, "id")
+	if err == nil {
+		role, err = h.auth.Authorize(r.Context(), p, id, auth.ProjectManage)
+	}
+	if err == nil {
+		err = decode(r, &in)
+	}
+	var notify *uuid.UUID
+	if err == nil && (in.NotifyWorkflowID == nil || json.Unmarshal(in.NotifyWorkflowID, &notify) != nil) {
+		err = &badRequest{msg: "notifyWorkflowId is required: a workflow ID, or null for none"}
+	}
+	if err == nil && notify != nil {
+		var ok bool
+		if ok, err = h.store.ProjectHasWorkflows(r.Context(), p.TenantID, id, []uuid.UUID{*notify}); err == nil && !ok {
+			err = &badRequest{msg: "notifyWorkflowId must be a workflow of the project"}
+		}
+	}
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	pr, err := h.store.SetNotifyWorkflow(r.Context(), p.TenantID, id, notify)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, auth.ProjectOf(pr, role))
 }
 
 func (h *handlers) listMembers(w http.ResponseWriter, r *http.Request, p auth.Principal) {

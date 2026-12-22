@@ -519,6 +519,9 @@ func applyActions(ctx context.Context, q *sqlcgen.Queries, exec ExecutionRef, ac
 				if err := q.QueueErrorTrigger(ctx, exec.ID); err != nil {
 					return fmt.Errorf("store: queue error trigger: %w", err)
 				}
+				if err := flagRegression(ctx, q, exec); err != nil {
+					return err
+				}
 			}
 		default:
 			return fmt.Errorf("store: unknown planner action %T", a)

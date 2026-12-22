@@ -153,6 +153,9 @@ func (v *validator) workflowSettings(s Settings) {
 			v.add(SeverityError, CodeInvalidValue, "settings.errorWorkflow", "must be a workflow ID")
 		}
 	}
+	if s.RegressedAfter < 0 || s.RegressedAfter > MaxRegressedAfter {
+		v.add(SeverityError, CodeInvalidValue, "settings.regressedAfter", "must be 1 to %d failed runs in a row", MaxRegressedAfter)
+	}
 	for _, k := range slices.Sorted(maps.Keys(s.Vars)) {
 		if containsExpression(s.Vars[k]) {
 			v.add(SeverityError, CodeInvalidValue, "settings.vars."+k, "variables are static values; expressions are not supported here yet")

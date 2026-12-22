@@ -4,15 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"cocon.xebi.io/internal/api"
 	"cocon.xebi.io/internal/engine/registry"
+	"cocon.xebi.io/internal/engine/runner"
 	"cocon.xebi.io/internal/nodes/core"
 	"cocon.xebi.io/internal/nodes/httpnode"
 	"cocon.xebi.io/internal/store"
@@ -26,12 +30,17 @@ type fakeShop struct {
 	*httptest.Server
 	mu      sync.Mutex
 	refunds []string
+	down    atomic.Bool // orders answer 503
 }
 
 func newFakeShop(t *testing.T) *fakeShop {
 	s := &fakeShop{}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if s.down.Load() {
+			http.Error(w, "maintenance", http.StatusServiceUnavailable)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = fmt.Fprintf(w, `{"id": %s, "total": %s.5}`, r.PathValue("id"), r.PathValue("id"))
 	})
@@ -81,6 +90,7 @@ func refundTrace(t *testing.T, c client, tok, pid, shop string, order int, outco
 type refundEnv struct {
 	c          client
 	st         *store.Store
+	engine     *runner.Engine
 	owner, pid string
 	shop       *fakeShop
 }
@@ -88,8 +98,9 @@ type refundEnv struct {
 func newRefundEnv(t *testing.T) refundEnv {
 	t.Helper()
 	st := storetest.Setup(t)
+	var engine *runner.Engine
 	c, svc := newServerWith(t, st, registry.New().Register(core.All()...).Register(httpnode.New(http.DefaultClient), testrun.Pinned{}).
-		RegisterCredentialTypes(httpnode.CredentialTypes()...))
+		RegisterCredentialTypes(httpnode.CredentialTypes()...), func(d *api.Deps) { engine = d.Engine })
 	_, _, owner, err := svc.Bootstrap(context.Background(), "acme", "Acme", "owner@example.com", time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +108,7 @@ func newRefundEnv(t *testing.T) refundEnv {
 	pid := str(c.want(c.do("POST", "/v1/projects", owner, map[string]any{"name": "Ops"}), 201, "project"), "id")
 	c.want(c.do("POST", "/v1/projects/"+pid+"/credentials", owner, map[string]any{"name": "shop-api", "type": "httpBearer",
 		"data": map[string]any{"token": "s3cret"}}), 201, "credential")
-	return refundEnv{c: c, st: st, owner: owner, pid: pid, shop: newFakeShop(t)}
+	return refundEnv{c: c, st: st, engine: engine, owner: owner, pid: pid, shop: newFakeShop(t)}
 }
 
 // token issues an agent token with these capabilities.
@@ -334,4 +345,206 @@ func TestPublishEvidence(t *testing.T) {
 	bad := clone(prop.Definition)
 	bad["crystallizedFrom"] = map[string]any{"task": "Refund Order"}
 	c.want(c.do("POST", "/v1/projects/"+e.pid+"/deploy", e.owner, map[string]any{"workflows": []any{map[string]any{"key": "x", "definition": bad}}}), 422, "bad task")
+}
+
+// TestRegressionFlags (ADR 0045 step 4): failed runs of a crystallized
+// workflow flag it, agents are told to fall back, the project's
+// notification workflow starts, and a new version, a rollback or a person
+// clears the flag.
+func TestRegressionFlags(t *testing.T) {
+	e := newRefundEnv(t)
+	c := e.c
+	agent, invoker := e.token("act", "author", "invoke"), e.token("invoke")
+	for _, n := range []int{41, 42, 44} {
+		refundTrace(t, c, agent, e.pid, e.shop.URL, n, "succeeded")
+	}
+	var prop proposal
+	r := c.want(c.do("POST", "/v1/projects/"+e.pid+"/proposals", agent, map[string]any{"task": "refund-order"}), 200, "propose")
+	if b, _ := json.Marshal(r.body); json.Unmarshal(b, &prop) != nil {
+		t.Fatalf("proposal %v", r.body)
+	}
+	deploy := func(key string, def map[string]any) string {
+		d := entries(c.want(c.do("POST", "/v1/projects/"+e.pid+"/deploy", e.owner, map[string]any{
+			"workflows": []any{map[string]any{"key": key, "definition": def}}, "publish": true}), 200, "publish "+key))
+		return d[key]["workflowId"].(string)
+	}
+	version := func(after int, timeout string) map[string]any {
+		def := clone(prop.Definition)
+		def["settings"] = map[string]any{"timeout": timeout}
+		if after > 0 {
+			def["settings"].(map[string]any)["regressedAfter"] = after
+		}
+		return def
+	}
+	wid := deploy(prop.Key, version(0, "10m"))
+	notify := deploy("ops/notify", map[string]any{"schemaVersion": 2, "name": "Notify", "connections": []any{},
+		"nodes": []any{map[string]any{"id": "t", "name": "Start", "type": "core.manualTrigger@1", "settings": map[string]any{}}}})
+
+	// The project setting: people who manage the project, own workflows only.
+	setting := "/v1/projects/" + e.pid
+	c.want(c.do("PATCH", setting, agent, map[string]any{"notifyWorkflowId": notify}), 403, "agent sets the notification workflow")
+	c.want(c.do("PATCH", setting, e.owner, map[string]any{}), 400, "nothing to set")
+	c.want(c.do("PATCH", setting, e.owner, map[string]any{"notifyWorkflowId": "01900000-0000-7000-8000-000000000000"}), 400, "unknown workflow")
+	if pr := c.want(c.do("PATCH", setting, e.owner, map[string]any{"notifyWorkflowId": notify}), 200, "set").body; pr["notifyWorkflowId"] != notify || pr["role"] != "admin" {
+		t.Errorf("project %v", pr)
+	}
+
+	run := func(order string) string {
+		t.Helper()
+		ex := str(c.want(c.do("POST", "/v1/workflows/"+wid+"/executions", e.owner, map[string]any{"input": map[string]any{"orderId": order}}), 202, "run"), "executionId")
+		return fmt.Sprint(c.waitExecution(e.owner, ex).body["status"])
+	}
+	flag := func() map[string]any {
+		t.Helper()
+		f, _ := c.want(c.do("GET", "/v1/workflows/"+wid, e.owner, nil), 200, "workflow").body["regression"].(map[string]any)
+		return f
+	}
+	tool := func(tok, name string, args map[string]any) (hint, status, description string) {
+		t.Helper()
+		sess, err := mcpSession(t, c, tok)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list, err := sess.ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tl := range list.Tools {
+			if tl.Name == name {
+				description = tl.Description
+			}
+		}
+		text, isErr := call(t, sess, name, args)
+		var res struct{ Hint, Status string }
+		if isErr || json.Unmarshal([]byte(text), &res) != nil {
+			t.Fatalf("%s: %s", name, text)
+		}
+		return res.Hint, res.Status, description
+	}
+	const runTool = "run_refund-order"
+	input := map[string]any{"input": map[string]any{"orderId": "7"}}
+
+	if h, s, d := tool(agent, runTool, input); h != "" || s != "succeeded" || strings.Contains(d, "REGRESSED") {
+		t.Errorf("healthy: %q %s %q", h, s, d)
+	}
+
+	// The first failure flags it, and the answer of that run says so.
+	e.shop.down.Store(true)
+	h, s, _ := tool(agent, runTool, input)
+	if s != "failed" || !strings.Contains(h, "call_node") || !strings.Contains(h, "refund-order") {
+		t.Errorf("failing run: %s %q", s, h)
+	}
+	f := flag()
+	if f == nil || f["failures"] != 1.0 {
+		t.Fatalf("flag %v", f)
+	}
+	if run("8") != "failed" || flag()["executionId"] != f["executionId"] {
+		t.Error("a later failure changed the flag")
+	}
+	var event map[string]any
+	events := 0
+	for _, ev := range itemsOf(c.want(c.do("GET", "/v1/projects/"+e.pid+"/audit?via=engine", e.owner, nil), 200, "audit")) {
+		event = ev
+		events++
+	}
+	if events != 1 || event["action"] != "workflow.regressed" || event["tokenKind"] != "system" ||
+		event["targets"].(map[string]any)["executionId"] != f["executionId"] || event["finishedAt"] == nil {
+		t.Errorf("%d audit events, %v", events, event)
+	}
+
+	// The notification workflow starts once, with the failure.
+	sched := runner.NewScheduler(e.engine, time.Second, slog.New(slog.DiscardHandler))
+	sched.Tick(context.Background())
+	sched.Tick(context.Background())
+	runs := itemsOf(c.want(c.do("GET", "/v1/workflows/"+notify+"/executions", e.owner, nil), 200, "notifications"))
+	if len(runs) != 1 || runs[0]["mode"] != "regression" {
+		t.Fatalf("notifications %v", runs)
+	}
+	nid := runs[0]["id"].(string)
+	c.waitExecution(e.owner, nid)
+	news := fmt.Sprint(c.want(c.do("GET", "/v1/executions/"+nid+"/node-runs/t", e.owner, nil), 200, "input").body["outputs"])
+	for _, want := range []string{"task:refund-order", "failures:1", fmt.Sprint(f["executionId"]), "key:refund-order", "lastNodeExecuted:step1"} {
+		if !strings.Contains(news, want) {
+			t.Errorf("notification without %s: %s", want, news)
+		}
+	}
+
+	// While flagged: a succeeded run does not clear it, tools point to
+	// call_node, and call_node no longer points to the workflow.
+	e.shop.down.Store(false)
+	h, s, d := tool(agent, runTool, input)
+	if s != "succeeded" || !strings.Contains(h, "REGRESSED") || !strings.HasPrefix(d, "REGRESSED") {
+		t.Errorf("flagged: %s %q %q", s, h, d)
+	}
+	if h, _, _ := tool(invoker, "run_workflow", map[string]any{"key": "refund-order", "input": input["input"]}); !strings.Contains(h, "REGRESSED") || strings.Contains(h, "call_node") {
+		t.Errorf("flagged, token without act: %q", h)
+	}
+	if h, _, _ := tool(agent, "call_node", map[string]any{"type": "http.request@1", "params": map[string]any{"url": e.shop.URL + "/orders/1"},
+		"credentials": map[string]any{"auth": "shop-api"}, "task": "refund-order"}); strings.Contains(h, runTool) || !strings.Contains(h, "regressed") {
+		t.Errorf("call_node while flagged: %q", h)
+	}
+
+	// People clear it; agents cannot.
+	clearPath := "/v1/workflows/" + wid + "/regression"
+	c.want(c.do("DELETE", clearPath, agent, nil), 403, "agent clears")
+	if flag() == nil {
+		t.Fatal("the agent cleared the flag")
+	}
+	c.want(c.do("DELETE", clearPath, e.owner, nil), 204, "clear")
+	c.want(c.do("DELETE", clearPath, e.owner, nil), 204, "clear again")
+	if f := flag(); f != nil {
+		t.Errorf("flag after clearing %v", f)
+	}
+
+	// Publishing another version clears it; publishing the same one does not.
+	e.shop.down.Store(true)
+	run("9")
+	deploy(prop.Key, version(0, "10m"))
+	if flag() == nil {
+		t.Error("the same version cleared the flag")
+	}
+	deploy(prop.Key, version(2, "10m"))
+	if flag() != nil {
+		t.Error("a new version is flagged")
+	}
+
+	// Two in a row: a success in between starts over. Test runs, cancelled
+	// runs and runs of other versions do not count.
+	run("1")
+	e.shop.down.Store(false)
+	run("2")
+	e.shop.down.Store(true)
+	run("3")
+	if f := flag(); f != nil {
+		t.Errorf("flagged before two failures in a row: %v", f)
+	}
+	c.want(c.do("POST", "/v1/projects/"+e.pid+"/tests", e.owner, map[string]any{
+		"workflows": []any{map[string]any{"key": prop.Key, "definition": version(2, "10m")}},
+		"fixtures": []any{map[string]any{"key": prop.Key, "name": "live", "fixture": map[string]any{"live": []string{"step1", "step2"},
+			"input": map[string]any{"orderId": "1"}, "expect": map[string]any{"status": "failed"}}}}}), 200, "tests")
+	if f := flag(); f != nil {
+		t.Errorf("a test run counted: %v", f)
+	}
+	run("4")
+	if f := flag(); f == nil || f["failures"] != 2.0 {
+		t.Errorf("flag after two failures in a row: %v", f)
+	}
+
+	// A rollback to another version clears it, too.
+	vs := itemsOf(c.want(c.do("GET", "/v1/workflows/"+wid+"/versions", e.owner, nil), 200, "versions"))
+	c.want(c.do("POST", "/v1/workflows/"+wid+"/rollback", e.owner, map[string]any{"versionId": vs[len(vs)-1]["id"]}), 200, "rollback")
+	if f := flag(); f != nil {
+		t.Errorf("flag after a rollback: %v", f)
+	}
+
+	// Workflows that do no agent task are never flagged.
+	plain := version(0, "10m")
+	delete(plain, "crystallizedFrom")
+	deploy(prop.Key, plain)
+	if run("5") != "failed" || flag() != nil {
+		t.Error("a workflow without a task was flagged")
+	}
+	c.want(c.do("PATCH", setting, e.owner, map[string]any{"notifyWorkflowId": nil}), 200, "unset")
+	bad := version(21, "10m")
+	c.want(c.do("POST", "/v1/projects/"+e.pid+"/deploy", e.owner, map[string]any{"workflows": []any{map[string]any{"key": "x", "definition": bad}}}), 422, "threshold")
 }

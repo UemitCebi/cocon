@@ -214,6 +214,8 @@ Then `validate_workflow`, `run_tests` and `deploy` as for any workflow, and `req
 
 Once published, the workflow belongs to the task: `call_node` with the same `task` still works, and its answer has a `hint` with the `run_<key>` tool to use next time.
 
+If runs of that workflow fail, cocon flags it as regressed: the description and the `hint` of `run_<key>` start with REGRESSED. Then report the failure to your user, check what the failed run already did (`get_execution`), and do the task with `call_node` and the same `task` again. Once enough of those traces succeeded, `propose_workflow` or an edit gives a fixed version; publishing it clears the flag. `settings.regressedAfter` (1 to 20, default 1) sets how many failed runs in a row flag the workflow.
+
 ## Repository layout
 
 When you keep workflows in files (the `cocon` CLI deploys them):

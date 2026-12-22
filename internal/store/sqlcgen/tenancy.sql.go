@@ -13,7 +13,7 @@ import (
 
 const createProject = `-- name: CreateProject :one
 INSERT INTO projects (id, tenant_id, name) VALUES ($1, $2, $3)
-RETURNING id, tenant_id, name, created_at
+RETURNING id, tenant_id, name, created_at, notify_workflow_id
 `
 
 type CreateProjectParams struct {
@@ -31,6 +31,7 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 		&i.TenantID,
 		&i.Name,
 		&i.CreatedAt,
+		&i.NotifyWorkflowID,
 	)
 	return i, err
 }
@@ -63,7 +64,7 @@ func (q *Queries) CreateTenant(ctx context.Context, arg CreateTenantParams) (Ten
 }
 
 const getProjectByName = `-- name: GetProjectByName :one
-SELECT id, tenant_id, name, created_at FROM projects WHERE name = $1
+SELECT id, tenant_id, name, created_at, notify_workflow_id FROM projects WHERE name = $1
 `
 
 func (q *Queries) GetProjectByName(ctx context.Context, name string) (Project, error) {
@@ -74,6 +75,7 @@ func (q *Queries) GetProjectByName(ctx context.Context, name string) (Project, e
 		&i.TenantID,
 		&i.Name,
 		&i.CreatedAt,
+		&i.NotifyWorkflowID,
 	)
 	return i, err
 }
@@ -119,7 +121,7 @@ func (q *Queries) GetTenantBySlug(ctx context.Context, slug string) (Tenant, err
 }
 
 const listProjects = `-- name: ListProjects :many
-SELECT id, tenant_id, name, created_at FROM projects ORDER BY name
+SELECT id, tenant_id, name, created_at, notify_workflow_id FROM projects ORDER BY name
 `
 
 func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
@@ -136,6 +138,7 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 			&i.TenantID,
 			&i.Name,
 			&i.CreatedAt,
+			&i.NotifyWorkflowID,
 		); err != nil {
 			return nil, err
 		}

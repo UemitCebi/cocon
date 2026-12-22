@@ -44,7 +44,7 @@ func (q *Queries) CreateKeyedWorkflow(ctx context.Context, arg CreateKeyedWorkfl
 const createWorkflowWithDraft = `-- name: CreateWorkflowWithDraft :one
 INSERT INTO workflows (id, tenant_id, project_id, name, draft, draft_revision, draft_updated_at, draft_updated_by, created_by)
 VALUES ($1, $2, $3, $4, $5, 1, now(), $6, $6)
-RETURNING id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key, test_of, task
+RETURNING id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key, test_of, task, regressed_at, regressed_execution_id, regressed_failures, regression_since
 `
 
 type CreateWorkflowWithDraftParams struct {
@@ -83,6 +83,10 @@ func (q *Queries) CreateWorkflowWithDraft(ctx context.Context, arg CreateWorkflo
 		&i.Key,
 		&i.TestOf,
 		&i.Task,
+		&i.RegressedAt,
+		&i.RegressedExecutionID,
+		&i.RegressedFailures,
+		&i.RegressionSince,
 	)
 	return i, err
 }
@@ -118,7 +122,7 @@ func (q *Queries) EnsureScratchWorkflow(ctx context.Context, arg EnsureScratchWo
 }
 
 const getWorkflow = `-- name: GetWorkflow :one
-SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key, test_of, task FROM workflows WHERE id = $1
+SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key, test_of, task, regressed_at, regressed_execution_id, regressed_failures, regression_since FROM workflows WHERE id = $1
 `
 
 func (q *Queries) GetWorkflow(ctx context.Context, id uuid.UUID) (Workflow, error) {
@@ -141,12 +145,16 @@ func (q *Queries) GetWorkflow(ctx context.Context, id uuid.UUID) (Workflow, erro
 		&i.Key,
 		&i.TestOf,
 		&i.Task,
+		&i.RegressedAt,
+		&i.RegressedExecutionID,
+		&i.RegressedFailures,
+		&i.RegressionSince,
 	)
 	return i, err
 }
 
 const getWorkflowForUpdate = `-- name: GetWorkflowForUpdate :one
-SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key, test_of, task FROM workflows WHERE id = $1 FOR UPDATE
+SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key, test_of, task, regressed_at, regressed_execution_id, regressed_failures, regression_since FROM workflows WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) GetWorkflowForUpdate(ctx context.Context, id uuid.UUID) (Workflow, error) {
@@ -169,6 +177,10 @@ func (q *Queries) GetWorkflowForUpdate(ctx context.Context, id uuid.UUID) (Workf
 		&i.Key,
 		&i.TestOf,
 		&i.Task,
+		&i.RegressedAt,
+		&i.RegressedExecutionID,
+		&i.RegressedFailures,
+		&i.RegressionSince,
 	)
 	return i, err
 }
@@ -200,7 +212,8 @@ func (q *Queries) InsertPublication(ctx context.Context, arg InsertPublicationPa
 }
 
 const linkTask = `-- name: LinkTask :exec
-UPDATE workflows SET task = $2 WHERE id = $1 AND task IS DISTINCT FROM $2
+UPDATE workflows SET task = $2, regressed_at = NULL, regressed_execution_id = NULL, regressed_failures = 0
+WHERE id = $1 AND task IS DISTINCT FROM $2
 `
 
 type LinkTaskParams struct {
@@ -208,6 +221,7 @@ type LinkTaskParams struct {
 	Task pgtype.Text `json:"task"`
 }
 
+// A flag belongs to the task the workflow had.
 func (q *Queries) LinkTask(ctx context.Context, arg LinkTaskParams) error {
 	_, err := q.db.Exec(ctx, linkTask, arg.ID, arg.Task)
 	return err
@@ -354,23 +368,27 @@ func (q *Queries) ListVersions(ctx context.Context, workflowID uuid.UUID) ([]Lis
 }
 
 const listWorkflows = `-- name: ListWorkflows :many
-SELECT id, tenant_id, project_id, name, published_version_id, active, draft_revision, draft_updated_at, created_at, updated_at, key, task
+SELECT id, tenant_id, project_id, name, published_version_id, active, draft_revision, draft_updated_at, created_at, updated_at, key, task,
+    regressed_at, regressed_execution_id, regressed_failures
 FROM workflows WHERE project_id = $1 AND test_of IS NULL ORDER BY name, id
 `
 
 type ListWorkflowsRow struct {
-	ID                 uuid.UUID          `json:"id"`
-	TenantID           uuid.UUID          `json:"tenant_id"`
-	ProjectID          uuid.UUID          `json:"project_id"`
-	Name               string             `json:"name"`
-	PublishedVersionID pgtype.Text        `json:"published_version_id"`
-	Active             bool               `json:"active"`
-	DraftRevision      int32              `json:"draft_revision"`
-	DraftUpdatedAt     pgtype.Timestamptz `json:"draft_updated_at"`
-	CreatedAt          time.Time          `json:"created_at"`
-	UpdatedAt          time.Time          `json:"updated_at"`
-	Key                pgtype.Text        `json:"key"`
-	Task               pgtype.Text        `json:"task"`
+	ID                   uuid.UUID          `json:"id"`
+	TenantID             uuid.UUID          `json:"tenant_id"`
+	ProjectID            uuid.UUID          `json:"project_id"`
+	Name                 string             `json:"name"`
+	PublishedVersionID   pgtype.Text        `json:"published_version_id"`
+	Active               bool               `json:"active"`
+	DraftRevision        int32              `json:"draft_revision"`
+	DraftUpdatedAt       pgtype.Timestamptz `json:"draft_updated_at"`
+	CreatedAt            time.Time          `json:"created_at"`
+	UpdatedAt            time.Time          `json:"updated_at"`
+	Key                  pgtype.Text        `json:"key"`
+	Task                 pgtype.Text        `json:"task"`
+	RegressedAt          pgtype.Timestamptz `json:"regressed_at"`
+	RegressedExecutionID pgtype.UUID        `json:"regressed_execution_id"`
+	RegressedFailures    int32              `json:"regressed_failures"`
 }
 
 func (q *Queries) ListWorkflows(ctx context.Context, projectID uuid.UUID) ([]ListWorkflowsRow, error) {
@@ -395,6 +413,9 @@ func (q *Queries) ListWorkflows(ctx context.Context, projectID uuid.UUID) ([]Lis
 			&i.UpdatedAt,
 			&i.Key,
 			&i.Task,
+			&i.RegressedAt,
+			&i.RegressedExecutionID,
+			&i.RegressedFailures,
 		); err != nil {
 			return nil, err
 		}
@@ -407,7 +428,7 @@ func (q *Queries) ListWorkflows(ctx context.Context, projectID uuid.UUID) ([]Lis
 }
 
 const lockProjectWorkflows = `-- name: LockProjectWorkflows :many
-SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key, test_of, task FROM workflows WHERE project_id = $1 AND key IS NOT NULL ORDER BY id FOR UPDATE
+SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key, test_of, task, regressed_at, regressed_execution_id, regressed_failures, regression_since FROM workflows WHERE project_id = $1 AND key IS NOT NULL ORDER BY id FOR UPDATE
 `
 
 // Locks the project's keyed workflows for applying a deploy, in id order.
@@ -437,6 +458,10 @@ func (q *Queries) LockProjectWorkflows(ctx context.Context, projectID uuid.UUID)
 			&i.Key,
 			&i.TestOf,
 			&i.Task,
+			&i.RegressedAt,
+			&i.RegressedExecutionID,
+			&i.RegressedFailures,
+			&i.RegressionSince,
 		); err != nil {
 			return nil, err
 		}
@@ -449,7 +474,7 @@ func (q *Queries) LockProjectWorkflows(ctx context.Context, projectID uuid.UUID)
 }
 
 const projectWorkflowsForDeploy = `-- name: ProjectWorkflowsForDeploy :many
-SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key, test_of, task FROM workflows WHERE project_id = $1 AND test_of IS NULL ORDER BY key NULLS LAST, name, id
+SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key, test_of, task, regressed_at, regressed_execution_id, regressed_failures, regression_since FROM workflows WHERE project_id = $1 AND test_of IS NULL ORDER BY key NULLS LAST, name, id
 `
 
 // Every workflow of a project with its draft (deploy plans and exports, ADR 0027).
@@ -479,6 +504,10 @@ func (q *Queries) ProjectWorkflowsForDeploy(ctx context.Context, projectID uuid.
 			&i.Key,
 			&i.TestOf,
 			&i.Task,
+			&i.RegressedAt,
+			&i.RegressedExecutionID,
+			&i.RegressedFailures,
+			&i.RegressionSince,
 		); err != nil {
 			return nil, err
 		}
@@ -491,7 +520,9 @@ func (q *Queries) ProjectWorkflowsForDeploy(ctx context.Context, projectID uuid.
 }
 
 const setPublishedVersion = `-- name: SetPublishedVersion :exec
-UPDATE workflows SET published_version_id = $2, updated_at = now() WHERE id = $1
+UPDATE workflows SET published_version_id = $2, updated_at = now(),
+    regressed_at = NULL, regressed_execution_id = NULL, regressed_failures = 0, regression_since = now()
+WHERE id = $1
 `
 
 type SetPublishedVersionParams struct {
@@ -499,6 +530,7 @@ type SetPublishedVersionParams struct {
 	PublishedVersionID pgtype.Text `json:"published_version_id"`
 }
 
+// Another version starts without a regression flag (ADR 0045 step 4).
 func (q *Queries) SetPublishedVersion(ctx context.Context, arg SetPublishedVersionParams) error {
 	_, err := q.db.Exec(ctx, setPublishedVersion, arg.ID, arg.PublishedVersionID)
 	return err
@@ -522,7 +554,7 @@ func (q *Queries) SetWorkflowKey(ctx context.Context, arg SetWorkflowKeyParams) 
 }
 
 const taskWorkflow = `-- name: TaskWorkflow :one
-SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key, test_of, task FROM workflows WHERE project_id = $1 AND task = $2::text AND published_version_id IS NOT NULL
+SELECT id, tenant_id, project_id, name, published_version_id, created_at, updated_at, draft, draft_revision, draft_updated_at, draft_updated_by, created_by, active, key, test_of, task, regressed_at, regressed_execution_id, regressed_failures, regression_since FROM workflows WHERE project_id = $1 AND task = $2::text AND published_version_id IS NOT NULL
 `
 
 type TaskWorkflowParams struct {
@@ -550,12 +582,16 @@ func (q *Queries) TaskWorkflow(ctx context.Context, arg TaskWorkflowParams) (Wor
 		&i.Key,
 		&i.TestOf,
 		&i.Task,
+		&i.RegressedAt,
+		&i.RegressedExecutionID,
+		&i.RegressedFailures,
+		&i.RegressionSince,
 	)
 	return i, err
 }
 
 const unlinkTask = `-- name: UnlinkTask :exec
-UPDATE workflows w SET task = NULL
+UPDATE workflows w SET task = NULL, regressed_at = NULL, regressed_execution_id = NULL, regressed_failures = 0
 FROM workflows me
 WHERE me.id = $1 AND w.project_id = me.project_id AND w.id <> me.id AND w.task = $2::text
 `

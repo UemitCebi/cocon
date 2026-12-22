@@ -277,6 +277,32 @@ works, but its answer carries a hint to use `run_<key>` (if the token has
 `invoke`), so the agent stops planning the steps again. A task belongs to
 one workflow per project: the latest one published.
 
+**When it stops working.** A failed run of the published version flags the
+workflow as **regressed**. Set `settings.regressedAfter` in the definition
+to wait for that many failures in a row (1 to 20). Test runs and cancelled
+runs do not count. While it is flagged:
+- the description and answers of `run_<key>` tell the agent to report the
+  failure and to do the task with `call_node` again (with the `act`
+  capability); those traces are the evidence for a fixed version;
+- `/ui/` and `GET /v1/workflows/{id}` (`regression`) show the flag, and the
+  audit log has a `workflow.regressed` event;
+- the project's notification workflow was started once, if you set one:
+
+```sh
+curl -X PATCH "$COCON_URL/v1/projects/$PROJECT" \
+  -H "Authorization: Bearer $COCON_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"notifyWorkflowId": "<workflow ID>"}'
+```
+
+It starts at its manual trigger with `regression` (`task`, `failures`),
+`execution` (`id`, `error`, `lastNodeExecuted`, …) and `workflow` (`id`,
+`name`, `key`), for example to post to Slack.
+
+cocon never unpublishes the workflow. Publishing or rolling back to another
+version clears the flag. If the workflow was not the cause, such as after
+an outage, a person with `workflow:publish` clears it in `/ui/` or with
+`DELETE /v1/workflows/{id}/regression`.
+
 ## 4. Require approval for some actions
 
 Approval policies put a person in front of agent actions you choose

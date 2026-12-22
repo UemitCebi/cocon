@@ -17,7 +17,17 @@ const (
 	ViaMCP = "mcp"
 	// ViaApproval marks the replay of an approved agent request (ADR 0031).
 	ViaApproval = "approval"
+	// ViaEngine marks events cocon records on its own, without a request
+	// (ActionRegressed). They have no user and no token.
+	ViaEngine = "engine"
 )
+
+// TokenKindSystem is the token kind of ViaEngine events.
+const TokenKindSystem = "system"
+
+// ActionRegressed is the event of a workflow being flagged as regressed
+// (ADR 0045 step 4).
+const ActionRegressed = "workflow.regressed"
 
 // Begin is an audit event as it is written before the action runs.
 type Begin struct {

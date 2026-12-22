@@ -338,6 +338,38 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+  /v1/projects/{id}:
+    patch:
+      summary: Change the project's settings (project:manage)
+      description: >-
+        notifyWorkflowId is started (mode regression) when a workflow of the
+        project is flagged as regressed (ADR 0045 step 4). Its input has
+        regression {task, failures}, execution {id, workflowId, versionId,
+        mode, error, lastNodeExecuted, url} and workflow {id, name, key}.
+        It should start at a manual trigger and be published.
+      operationId: updateProject
+      tags: [projects]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [notifyWorkflowId]
+              additionalProperties: false
+              properties:
+                notifyWorkflowId: { type: string, format: uuid, nullable: true, description: "a workflow of the project; null: none" }
+      responses:
+        "200":
+          description: Project
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/projects/{id}/audit:
     get:
       summary: The project's audit log (project:manage; ADR 0030)
@@ -974,6 +1006,22 @@ paths:
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v1/workflows/{id}/regression:
+    delete:
+      summary: Clear the regression flag without a new version (workflow:publish)
+      description: >-
+        For failures that were not the workflow's fault, such as an outage
+        (ADR 0045 step 4). Runs that started before do not count any more.
+        Publishing or rolling back to another version clears the flag, too.
+        Agent tokens cannot. Without a flag this does nothing.
+      operationId: clearRegression
+      tags: [workflows]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "204": { description: Cleared }
+        "401": { $ref: "#/components/responses/Unauthenticated" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/workflows/{id}/versions:
     get:
       summary: Versions of a workflow, newest first, without definitions (workflow:read)
@@ -1262,11 +1310,12 @@ paths:
                   workflow:
                     type: object
                     description: "the published workflow that does this task (ADR 0045): run it instead of the single steps"
-                    required: [id, key, name]
+                    required: [id, key, name, regressed]
                     properties:
                       id: { type: string, format: uuid }
                       key: { type: string, nullable: true }
                       name: { type: string }
+                      regressed: { type: boolean, description: "its runs fail (ADR 0045 step 4): keep doing the task with single steps" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthenticated" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -1812,7 +1861,7 @@ components:
       schema: { type: string, format: uuid }
     AuditLimit: { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
     AuditCursor: { name: cursor, in: query, description: nextCursor of the previous page, schema: { type: string, format: uuid } }
-    AuditVia: { name: via, in: query, schema: { type: string, enum: [api, mcp, approval] } }
+    AuditVia: { name: via, in: query, schema: { type: string, enum: [api, mcp, approval, engine] } }
     AuditUser: { name: userId, in: query, schema: { type: string, format: uuid } }
     AuditToken: { name: tokenId, in: query, schema: { type: string, format: uuid } }
     AuditSince: { name: since, in: query, schema: { type: string, format: date-time } }
@@ -2004,10 +2053,10 @@ components:
         finishedAt: { type: string, format: date-time, description: "absent: the action did not finish (crash or in progress)" }
         userId: { type: string, format: uuid, description: "the person, or the issuer of the agent token" }
         tokenId: { type: string, format: uuid }
-        tokenKind: { type: string, enum: [session, personal, agent] }
+        tokenKind: { type: string, enum: [session, personal, agent, system], description: "system: an event of cocon itself (via engine)" }
         capabilities: { type: array, items: { type: string, enum: [invoke, diagnose, author, act] } }
         projectId: { type: string, format: uuid }
-        via: { type: string, enum: [api, mcp, approval], description: "approval: the replay of an approved agent request (ADR 0031)" }
+        via: { type: string, enum: [api, mcp, approval, engine], description: "approval: the replay of an approved agent request (ADR 0031); engine: recorded by cocon itself, such as workflow.regressed (ADR 0045), without user and token" }
         action: { type: string, description: 'route pattern ("POST /v1/workflows/{id}/executions") or MCP tool ("mcp run_jobs_a")' }
         targets: { type: object, additionalProperties: { type: string }, description: "path parameters, identifying tool arguments, and the Location of a created resource" }
         requestSha256: { type: string, description: "hex SHA-256 of the request body or tool arguments; absent for bodies with passwords or credential data" }
@@ -2112,12 +2161,13 @@ components:
             warnings: { type: array, items: { type: string } }
     Project:
       type: object
-      required: [id, name, role, createdAt]
+      required: [id, name, role, createdAt, notifyWorkflowId]
       properties:
         id: { type: string, format: uuid }
         name: { type: string }
         role: { $ref: "#/components/schemas/ProjectRole" }
         createdAt: { type: string, format: date-time }
+        notifyWorkflowId: { type: string, format: uuid, nullable: true, description: "started when a workflow of the project is flagged as regressed (ADR 0045)" }
     Member:
       type: object
       required: [userId, email, displayName, role]
@@ -2138,7 +2188,7 @@ components:
       properties:
         schemaVersion: { type: integer, enum: [1, 2], description: "2 is current; 1 is accepted and upgraded (credential references as bare ids)" }
         name: { type: string }
-        settings: { type: object, description: "timezone, saveData, timeout, vars, errorWorkflow (workflow ID in the same project, ADR 0024)" }
+        settings: { type: object, description: "timezone, saveData, timeout, vars, errorWorkflow (workflow ID in the same project, ADR 0024), regressedAfter (failed runs in a row that flag a crystallized workflow, 1 to 20, default 1; ADR 0045)" }
         crystallizedFrom:
           type: object
           description: "the agent task the workflow does and the traces it was made from (ADR 0045); not part of the version id"
@@ -2168,6 +2218,17 @@ components:
         publishedVersionId: { type: string, nullable: true }
         active: { type: boolean, description: "Active workflows fire their triggers (ADR 0023)" }
         task: { type: string, description: "the agent task the published version does (ADR 0045)" }
+        regression:
+          type: object
+          description: >-
+            Set while the workflow is flagged as regressed (ADR 0045 step 4):
+            its published version does an agent task, and
+            settings.regressedAfter runs in a row (default 1) failed.
+          required: [since, executionId, failures]
+          properties:
+            since: { type: string, format: date-time }
+            executionId: { type: string, format: uuid, description: "the failed run that set the flag" }
+            failures: { type: integer, description: "failed runs in a row at that time" }
         draftRevision: { type: integer }
         draftUpdatedAt: { type: string, format: date-time }
         draft: { $ref: "#/components/schemas/Definition" }
@@ -2372,7 +2433,7 @@ components:
         id: { type: string, format: uuid }
         workflowId: { type: string, format: uuid }
         versionId: { type: string }
-        mode: { type: string, enum: [manual, retry, webhook, schedule, subworkflow, error, test, approval, agent] }
+        mode: { type: string, enum: [manual, retry, webhook, schedule, subworkflow, error, test, approval, agent, regression] }
         status: { type: string, enum: [running, waiting, succeeded, failed, cancelled], description: "waiting: only suspended node runs are left (ADR 0023)" }
         stateAfter: { type: object, description: "the workflow state this execution saved (ADR 0032)" }
         retryOf: { type: string, format: uuid }

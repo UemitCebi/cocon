@@ -276,6 +276,12 @@ type workflowSummary struct {
 	Key                *string `json:"key"`
 	Name               string  `json:"name"`
 	PublishedVersionID *string `json:"publishedVersionId"`
+	Task               string  `json:"task"`
+	// Regression is set while the workflow is flagged as regressed (ADR
+	// 0045 step 4).
+	Regression *struct {
+		Failures int `json:"failures"`
+	} `json:"regression"`
 }
 
 // invocable lists the published workflows the token may invoke.
@@ -331,10 +337,13 @@ func (t tools) addRunTools(ctx context.Context, s *mcp.Server) error {
 		return err
 	}
 	for _, w := range ws {
-		name, label := ToolName(w), workflowLabel(w)
+		name, label, flag := ToolName(w), workflowLabel(w), ""
+		if w.Regression != nil {
+			flag = t.fallback(w) + " "
+		}
 		addTool(t, s, &mcp.Tool{Name: name, Title: w.Name,
 			Annotations: &mcp.ToolAnnotations{OpenWorldHint: ptr(true)},
-			Description: fmt.Sprintf("Runs the published workflow %q (%s) and returns its status and the output of its last nodes. "+
+			Description: flag + fmt.Sprintf("Runs the published workflow %q (%s) and returns its status and the output of its last nodes. "+
 				"Runs longer than %s return the execution ID; follow up with get_execution.", w.Name, label, t.cfg.RunWait)},
 			func(ctx context.Context, _ *mcp.CallToolRequest, in runIn) (*mcp.CallToolResult, any, error) {
 				return t.run(ctx, w.ID, in.Input)
@@ -423,7 +432,22 @@ func (t tools) run(ctx context.Context, workflowID string, input any) (*mcp.Call
 	if err != nil {
 		return nil, nil, err
 	}
+	// This run may have set the flag, or an earlier one.
+	var w workflowSummary
+	if err := t.api.into(ctx, "GET", "/v1/workflows/"+workflowID, nil, &w); err == nil && w.Regression != nil {
+		res.Hint = t.fallback(w)
+	}
 	return t.json(res)
+}
+
+// fallback tells the agent what to do while a workflow is flagged as
+// regressed: do the task step by step, and report it.
+func (t tools) fallback(w workflowSummary) string {
+	msg := fmt.Sprintf("REGRESSED: the workflow %q is failing and flagged. Report the failure to your user; a person decides what happens to it.", workflowLabel(w))
+	if t.p.Scope.Has(auth.CapAct) {
+		return msg + fmt.Sprintf(" Until a new version is published, do the work step by step with call_node and the task %s, after checking what the failed run already did; those traces are the evidence for a fixed version.", w.Task)
+	}
+	return msg + " This token cannot do the work step by step; that needs the act capability."
 }
 
 // await waits up to RunWait for an execution and returns the outputs of

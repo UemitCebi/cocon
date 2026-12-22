@@ -37,9 +37,20 @@ type Workflow struct {
 	// and draft runs; warnings do not).
 	Issues workflow.Issues `json:"issues,omitempty"`
 	// Task is the agent task the published version does (ADR 0045).
-	Task      *string   `json:"task,omitempty"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	Task *string `json:"task,omitempty"`
+	// Regression is set while the published version is flagged as regressed.
+	Regression *Regression `json:"regression,omitempty"`
+	CreatedAt  time.Time   `json:"createdAt"`
+	UpdatedAt  time.Time   `json:"updatedAt"`
+}
+
+// Regression is the flag of a workflow whose runs fail (ADR 0045 step 4).
+type Regression struct {
+	Since time.Time `json:"since"`
+	// ExecutionID is the failed run that set the flag.
+	ExecutionID uuid.UUID `json:"executionId"`
+	// Failures is how many runs in a row had failed then.
+	Failures int `json:"failures"`
 }
 
 // Version is a stored workflow version.
@@ -105,6 +116,9 @@ func (h *handlers) toWorkflow(w sqlcgen.Workflow, withDraft bool) Workflow {
 	if w.Task.Valid {
 		out.Task = &w.Task.String
 	}
+	if w.RegressedAt.Valid {
+		out.Regression = &Regression{Since: w.RegressedAt.Time, ExecutionID: w.RegressedExecutionID.Bytes, Failures: int(w.RegressedFailures)}
+	}
 	if w.DraftUpdatedAt.Valid {
 		out.DraftUpdatedAt = &w.DraftUpdatedAt.Time
 	}
@@ -156,7 +170,8 @@ func (h *handlers) listWorkflows(w http.ResponseWriter, r *http.Request, p auth.
 			continue
 		}
 		out = append(out, h.toWorkflow(sqlcgen.Workflow{ID: row.ID, ProjectID: row.ProjectID, Name: row.Name, PublishedVersionID: row.PublishedVersionID, Active: row.Active,
-			DraftRevision: row.DraftRevision, DraftUpdatedAt: row.DraftUpdatedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, Key: row.Key, Task: row.Task}, false))
+			DraftRevision: row.DraftRevision, DraftUpdatedAt: row.DraftUpdatedAt, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt, Key: row.Key, Task: row.Task,
+			RegressedAt: row.RegressedAt, RegressedExecutionID: row.RegressedExecutionID, RegressedFailures: row.RegressedFailures}, false))
 	}
 	writeJSON(w, http.StatusOK, items(out))
 }
@@ -343,6 +358,21 @@ func (h *handlers) rollback(w http.ResponseWriter, r *http.Request, p auth.Princ
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"versionId": in.VersionID})
+}
+
+// clearRegression removes the regression flag without a new version, e.g.
+// after an outage of a system the workflow uses. Agent tokens never hold
+// workflow:publish, so a person decides.
+func (h *handlers) clearRegression(w http.ResponseWriter, r *http.Request, p auth.Principal) {
+	row, err := h.workflowFor(r, p, auth.WorkflowPublish)
+	if err == nil {
+		_, err = h.store.ClearRegression(r.Context(), p.TenantID, row.ID)
+	}
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *handlers) listVersions(w http.ResponseWriter, r *http.Request, p auth.Principal) {

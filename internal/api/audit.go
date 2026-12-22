@@ -187,8 +187,8 @@ func (h *handlers) listAudit(w http.ResponseWriter, r *http.Request, p auth.Prin
 		h.fail(w, r, err)
 		return
 	}
-	if f.Via != "" && f.Via != audit.ViaAPI && f.Via != audit.ViaMCP && f.Via != audit.ViaApproval {
-		h.fail(w, r, &badRequest{msg: "via must be api, mcp or approval"})
+	if f.Via != "" && f.Via != audit.ViaAPI && f.Via != audit.ViaMCP && f.Via != audit.ViaApproval && f.Via != audit.ViaEngine {
+		h.fail(w, r, &badRequest{msg: "via must be api, mcp, approval or engine"})
 		return
 	}
 	for name, dst := range map[string]**uuid.UUID{"userId": &f.UserID, "tokenId": &f.TokenID, "cursor": &f.Before} {

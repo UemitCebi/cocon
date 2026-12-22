@@ -51,6 +51,29 @@ func (s *Scheduler) Tick(ctx context.Context) {
 	s.fireSchedules(ctx)
 	s.wakeWaits(ctx)
 	s.fireErrorTriggers(ctx)
+	s.fireRegressionNotices(ctx)
+}
+
+func (s *Scheduler) fireRegressionNotices(ctx context.Context) {
+	due, err := s.engine.store.DueRegressionNotices(ctx, s.batch)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.log.Error("listing regression notices failed", "err", err)
+		}
+		return
+	}
+	for _, d := range due {
+		log := s.log.With("tenant_id", d.TenantID, "execution_id", d.ExecutionID)
+		id, err := s.engine.FireRegressionNotice(ctx, d)
+		switch {
+		case errors.Is(err, store.ErrNotifyWorkflow):
+			log.Warn("notification workflow not started", "err", err)
+		case err != nil && ctx.Err() == nil:
+			log.Error("starting the notification workflow failed", "err", err)
+		case id != uuid.Nil:
+			log.Info("notification workflow started", "notify_execution_id", id)
+		}
+	}
 }
 
 func (s *Scheduler) fireErrorTriggers(ctx context.Context) {
