@@ -19,7 +19,7 @@ credentials, asks a person where you want one, and records every call.
 
 Open `/ui/` to compare a draft with the published version, inspect the
 traces and test results, then approve or reject. Select a node in a run
-to see its outputs. These views ship in builds from main after v0.3.0.
+to see its outputs. These views require v0.4.0 or later.
 
 | Review the evidence | Inspect a run |
 | --- | --- |
@@ -110,11 +110,11 @@ Spotted something out of date? Please open an issue.
 
 ## Status
 
-**Pre-1.0 ([v0.3.0](https://github.com/UemitCebi/cocon/releases)), a solo
+**Pre-1.0 ([latest release](https://github.com/UemitCebi/cocon/releases)), a solo
 project, and `cocon` is a working name.** Proven in CI: the engine and its
 chaos tests, the MCP server, approvals and audit, and every install path
 (Compose, Helm, systemd, `install.sh`, the GitHub Action). Not there yet:
-Microsoft 365 connectors and plugins. The HTTP node on main supports
+Microsoft 365 connectors and plugins. The HTTP node supports
 [OAuth2 authorization code](docs/guides/oauth2.md). Formats may change between minor versions; pin
 versions and read the release notes. What works today:
 [features](docs/reference/features.md); what comes next:

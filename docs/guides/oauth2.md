@@ -12,7 +12,7 @@ related_code:
 
 Use this flow when a person grants a project permission to use an API.
 For machine identities see [client credentials](../decisions/0034-oauth2-client-credentials.md).
-Authorization code is available in builds from main after v0.3.0.
+Authorization code requires cocon v0.4.0 or later.
 
 ## Before signing in
 

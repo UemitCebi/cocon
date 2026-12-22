@@ -38,33 +38,33 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: UemitCebi/cocon@v0.3.0          # pin the action and the CLI version
+      - uses: UemitCebi/cocon@v0.4.0          # pin the action and the CLI version
         with:
           command: validate                  # offline, no secrets needed
-          version: v0.3.0
+          version: v0.4.0
 
-      - uses: UemitCebi/cocon@v0.3.0
+      - uses: UemitCebi/cocon@v0.4.0
         with:
           command: test                      # fixtures run on the server, nothing is deployed
-          version: v0.3.0
+          version: v0.4.0
           url: ${{ secrets.COCON_URL }}
           token: ${{ secrets.COCON_TOKEN }}
 
       - id: plan
         if: github.event_name == 'pull_request'
-        uses: UemitCebi/cocon@v0.3.0
+        uses: UemitCebi/cocon@v0.4.0
         with:
           command: plan
-          version: v0.3.0
+          version: v0.4.0
           publish: "true"
           url: ${{ secrets.COCON_URL }}
           token: ${{ secrets.COCON_TOKEN }}
 
       - if: github.ref == 'refs/heads/main'
-        uses: UemitCebi/cocon@v0.3.0
+        uses: UemitCebi/cocon@v0.4.0
         with:
           command: deploy
-          version: v0.3.0
+          version: v0.4.0
           publish: "true"
           url: ${{ secrets.COCON_URL }}
           token: ${{ secrets.COCON_TOKEN }}
