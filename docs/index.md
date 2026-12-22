@@ -153,7 +153,7 @@ this way: [decision records](decisions/README.md).
 
 ### Reference — factual surface (config, env, API)
 
-- [Engine benchmarks](reference/benchmarks.md) — How to run the engine benchmarks (node overhead, claim throughput with N workers) and the recorded baseline with its bottlenecks.
+- [Engine benchmarks](reference/benchmarks.md) — Reproduce deployed throughput and latency over HTTPS, or measure node overhead and claim throughput in the engine.
 - [Configuration reference](reference/configuration.md) — Every configuration option, its default, and its effect.
 - [Environment variables](reference/environment.md) — Environment variables the project reads, and what they do.
 - [Features](reference/features.md) — What works today, area by area — engine, nodes, workflows as code, agents and governance, deployment and client tooling — with links to the guide for each.

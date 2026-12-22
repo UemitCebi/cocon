@@ -42,6 +42,7 @@ task release:snapshot     # build the CLI release into dist/ (all platforms, che
 task test:release         # install.sh installs from dist/ and refuses a wrong checksum
 task test:golden:update   # regenerate golden workflow results, then review the diff
 task bench                # engine benchmarks; compare with docs/reference/benchmarks.md
+task bench:launch         # HTTPS throughput and latency on fresh production Compose stacks (see benchmarks reference)
 go test ./internal/store -run TestTenantIsolation -v   # a single test
 (cd pkg/sdk && go test ./...)                         # the node SDK is its own module: ./... from the root skips it
 ```

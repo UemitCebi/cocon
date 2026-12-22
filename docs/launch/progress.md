@@ -87,12 +87,12 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-None.
+- Milestone 9.1. [Deployed throughput and latency](../reference/benchmarks.md#deployed-throughput-and-latency) with `task bench:launch`.
 
 ## Blocked on the maintainer
 - Live Microsoft trial requires a dedicated test tenant, human consent, test destinations and an approver. No credentials in chat.
 
 ## Next
-- Milestone 9. Trust signals, starting with reproducible benchmarks.
+- Milestone 9.2. Crash recovery and multi-tenant isolation benchmarks, followed by baseline publication and CI in 9.3.
 - Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.
 - Maintainer decision later: Material for MkDocs reaches end of life on 2027-05-05; move the docs site to Zensical (reads the same `mkdocs.yml`; the hooks need a check) before then.
