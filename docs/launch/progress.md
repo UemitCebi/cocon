@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Prepared v0.4.0 for the review UI and delegated OAuth2. Compose, Helm, systemd and pinned examples target 0.4.0. No new migrations. See the [upgrade notes](../../.github/release-notes/v0.4.0.md).
 - 2026-12-22: Milestone 7 closed. The [milestone 7 assessment](../reference/launch-readiness.md#milestone-7-review-ui-then-oauth2-authorization-code) answers yes for a team trial from main and yes for engineers putting agents near production systems. The browser trial covers setup through failure diagnosis. Human timings remain unmeasured. The pinned v0.3.0 image still has the earlier view.
 - 2026-12-22: Milestone 7 step 6. [OAuth2 authorization code](../guides/oauth2.md) with PKCE, encrypted grants and serialized refresh. CI uses a fake provider. No live Entra account was used.
 - 2026-12-22: Milestone 7 step 5. The SvelteKit build replaces the minimal app at /ui/. Browser tests exercise old links and generate the two README images with real trace evidence.
@@ -68,7 +69,7 @@ what happened against it. Newest first within each section.
 None.
 
 ## Blocked on the maintainer
-- Nothing.
+- Tag v0.4.0 after the preparation PR is merged and main is green. Then verify the signed image, CLI archives, cask and pinned demos.
 
 ## Next
 - Milestone 8. Microsoft 365 connectors first, then Google (D17), with fixtures and examples.

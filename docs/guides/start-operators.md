@@ -20,7 +20,7 @@ restore.
 
 ```sh
 git clone --depth 1 https://github.com/UemitCebi/cocon.git && cd cocon
-examples/agent-demo/demo.sh --image ghcr.io/uemitcebi/cocon:0.3.0
+examples/agent-demo/demo.sh --image ghcr.io/uemitcebi/cocon:0.4.0
 ```
 
 It starts the production Compose bundle (Caddy with TLS, api, two workers,
@@ -30,10 +30,10 @@ you to approve it at `https://localhost/ui/`, then kills every worker
 mid-run and shows the run finishing exactly once. Details:
 [agent demo](../../examples/agent-demo/README.md).
 
-The pinned v0.3.0 image shows the earlier review view. To try the new
-UI, run `examples/agent-demo/crystallize.sh` from the checkout instead.
-Allow extra time for the image build. Compare the three recorded calls
-with the test results before approving.
+To review a workflow built from repeated agent actions, try
+`examples/agent-demo/crystallize.sh --image ghcr.io/uemitcebi/cocon:0.4.0`.
+Compare the three recorded calls with the test results before approving.
+Omit `--image` and its value to build from the checkout instead.
 
 ## 2. Install it
 
