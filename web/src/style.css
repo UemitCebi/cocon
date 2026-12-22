@@ -360,3 +360,26 @@ pre {
   color: var(--ink);
   fill: currentColor;
 }
+input[type="checkbox"] {
+  display: inline-block;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  margin: 6px 10px 6px 0;
+  vertical-align: middle;
+  accent-color: var(--accent);
+}
+fieldset label {
+  display: block;
+}
+legend {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+form.card {
+  max-width: 680px;
+}
+form.item {
+  flex-direction: row;
+  align-items: end;
+}

@@ -17,6 +17,13 @@ your machine, run [examples/agent-demo](../../examples/agent-demo/README.md).
 
 ## 1. Issue an agent token
 
+In the review preview (`/ui/next/`), select the project, open **Agent
+tokens** and choose **Create token**. Limit invoke to named workflows and
+act to specific node types and credential names. Save the one-time token
+in your client’s environment before choosing **Done**. Open **Approval
+policies** to review which actions can run without a person. Project
+administrators can revoke a token or filter the **Audit log** by agent.
+
 ```sh
 cocon agent-token create --project default --capability author --expires 30d
 ```

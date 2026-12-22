@@ -1851,7 +1851,12 @@ export interface components {
         CredentialType: {
             type: string;
             displayName: string;
-            fields: Record<string, never>[];
+            fields: {
+                name: string;
+                displayName: string;
+                secret?: boolean;
+                required?: boolean;
+            }[];
         };
         /** @description sdk.Description of a node type */
         NodeType: {

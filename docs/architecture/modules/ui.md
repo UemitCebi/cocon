@@ -71,3 +71,7 @@ as the outcome, even when the decision endpoint itself returned 200.
 ## Workflow versions, execution recovery and regression flags
 
 `Workflows.svelte` compares two versions or a version and draft, lists publications, state and runs and offers role-dependent actions. `Execution.svelte` polls unfinished runs every two seconds, with outputs fetched per node and scope. `Graph.svelte` uses synthetic IDs and plain text labels. The node list works independently of the graph.
+
+## Project governance
+
+`Access.svelte` handles token scope and policy changes. `Settings.svelte` handles membership, password and regression notifications. `Credentials.svelte` creates and replaces data from write-only form fields. `Audit.svelte` lists events with source and token filters. The shell checks project roles for navigation and the API enforces access.

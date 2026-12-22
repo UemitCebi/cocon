@@ -119,3 +119,7 @@ The OpenAPI approval summary documents trace and fixture evidence, action
 parameters and the shared planned workflow schema. Generated clients use
 `getWorkflowVersion` for the workflow endpoint and `getVersion` for the
 server build. Both HTTP paths are unchanged.
+
+The credential-type catalog describes each field by name, display name,
+secret flag and required flag. The UI builds forms from those descriptors.
+Only credential metadata is readable.

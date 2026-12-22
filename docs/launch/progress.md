@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Milestone 7 step 4. Project governance. Tokens, policy coverage, credentials, members, project notifications, password and audit. All six governance browser cases passed.
 - 2026-12-22: Milestone 7 step 3. Workflow versions, execution recovery and regression flags. Svelte Flow, publish, rollback, manual runs, cancel, resume and retry. The local browser suite passed all 24 cases.
 - 2026-12-22: Milestone 7 step 2. Approval queue, trace and fixture evidence, node changes, JSON diffs, decisions and replay results. Browser tests cover approval, rejection and a stale draft.
 - 2026-12-22: Milestone 7 step 1 ([ADR 0052](../decisions/0052-review-ui.md)). Embedded SvelteKit preview, typed API, shared login, project switch and themes. CI checks the pnpm build and browser flows.
@@ -61,7 +62,7 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Milestone 7. Next up is governance.
+- Milestone 7. Next up is replacing the old view.
 
 ## Blocked on the maintainer
 - Nothing.
