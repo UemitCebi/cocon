@@ -16,3 +16,17 @@ for name in teams-notify outlook-reader drive-reader excel-tables; do
 done
 "$COCON_BIN" validate examples/microsoft
 "$COCON_BIN" test examples/microsoft
+
+google_grant() {
+  local data
+  data=$(jq -nc --arg name "$1" --arg origin "$2" --arg scope "$3" '{
+    name:$name, type:"oauth2AuthorizationCode", data:{
+      authorizationUrl:"https://accounts.google.com/o/oauth2/v2/auth",tokenUrl:"https://oauth2.googleapis.com/token",
+      resourceOrigin:$origin,scope:("https://www.googleapis.com/auth/"+$scope),clientId:"fake",clientSecret:"fake"
+    }}')
+  curl -fsS -o /dev/null -H "$auth" -H 'Content-Type: application/json' \
+    "$COCON_URL/v1/projects/$pid/credentials" -d "$data"
+}
+google_grant sheets-reader https://sheets.googleapis.com spreadsheets.readonly
+"$COCON_BIN" validate examples/google
+"$COCON_BIN" test examples/google

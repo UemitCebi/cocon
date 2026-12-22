@@ -84,8 +84,8 @@ jobs:
           [ "$FIRST" = true ] || { echo "::error::the first plan should have changes"; exit 1; }
           [ "$SECOND" = false ] || { echo "::error::the plan after deploy should have no changes"; exit 1; }
 
-      - name: Test pinned Microsoft workflows
-        run: bash test/action/microsoft.sh
+      - name: Test pinned connector workflows
+        run: bash test/action/connectors.sh
 
       - name: Server log
         if: failure()
