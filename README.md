@@ -8,6 +8,8 @@
 Engineers and their agents build durable workflows; cocon holds the
 credentials, asks a person where you want one, and records every call.
 
+[Deploy the server](#deploy-the-server) · [Review a request](#review-before-an-agent-acts) · [Connect an agent](#connect-your-team-and-agents)
+
 [![An AI agent builds a workflow over MCP, a person approves it, every worker is killed mid-run and the run still finishes exactly once](docs/assets/agent-demo.gif)](examples/agent-demo/README.md)
 
 <sub>The [agent demo](examples/agent-demo/README.md), recorded from
@@ -19,8 +21,12 @@ Open `/ui/` to compare a draft with the published version, inspect the
 traces and test results, then approve or reject. Select a node in a run
 to see its outputs. These views ship in builds from main after v0.3.0.
 
-[![Approval with three recorded receipts and their test results](docs/assets/approval.png)](docs/assets/approval.png)
-[![Execution graph and node runs in dark mode](docs/assets/execution.png)](docs/assets/execution.png)
+| Review the evidence | Inspect a run |
+| --- | --- |
+| [![Approval with three recorded receipts and their test results](docs/assets/approval.png)](docs/assets/approval.png) | [![Execution graph and node runs in dark mode](docs/assets/execution.png)](docs/assets/execution.png) |
+
+To try this UI from a checkout of main with Docker, run
+`examples/agent-demo/crystallize.sh` and follow the approval link.
 
 ## Why cocon
 

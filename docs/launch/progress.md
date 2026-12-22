@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Milestone 7 closed. The [milestone 7 assessment](../reference/launch-readiness.md#milestone-7-review-ui-then-oauth2-authorization-code) answers yes for a team trial from main and yes for engineers putting agents near production systems. The browser trial covers setup through failure diagnosis. Human timings remain unmeasured. The pinned v0.3.0 image still has the earlier view.
 - 2026-12-22: Milestone 7 step 6. [OAuth2 authorization code](../guides/oauth2.md) with PKCE, encrypted grants and serialized refresh. CI uses a fake provider. No live Entra account was used.
 - 2026-12-22: Milestone 7 step 5. The SvelteKit build replaces the minimal app at /ui/. Browser tests exercise old links and generate the two README images with real trace evidence.
 - 2026-12-22: Milestone 7 step 4. Project governance. Tokens, policy coverage, credentials, members, project notifications, password and audit. All six governance browser cases passed.
@@ -64,11 +65,12 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Milestone 7. Next up is the operator and engineer assessment.
+None.
 
 ## Blocked on the maintainer
 - Nothing.
 
 ## Next
+- Milestone 8. Microsoft 365 connectors first, then Google (D17), with fixtures and examples.
 - Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.
 - Maintainer decision later: Material for MkDocs reaches end of life on 2027-05-05; move the docs site to Zensical (reads the same `mkdocs.yml`; the hooks need a check) before then.

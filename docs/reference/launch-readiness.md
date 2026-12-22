@@ -417,9 +417,37 @@ differentiator with its own GIF. Still open: no full UI (milestone 7), no benchm
 threat model or contribution docs (milestone 9), the working name.
 
 ### Milestone 7: review UI, then OAuth2 authorization code
-SvelteKit UI per D15 replacing the 4b view (executions, diffs, approvals,
-credentials, audit, tenant- and team-aware), embedded and served by the
-binary, dark mode; then the authorization-code flow.
+Completed on main, 2026-12-22. The binary serves the review UI at
+`/ui/`. The [OAuth2 flow](../guides/oauth2.md) ran against a fake
+provider in CI. Live Microsoft 365 integration follows in milestone 8.
+
+*Would an operator deploy it for their team after 10 minutes?*
+**Yes for a team trial from main.** The [operator test](../../web/tests/operator.spec.ts)
+starts with a bootstrapped account. In the browser the operator creates
+a project, stores a credential, requires review and issues a scoped token.
+An agent submits a draft. The reviewer can see which credential the request
+will use, approve it, run it, find the shop's HTTP 422 and missing refund
+reason, locate the retry action and check the audit log. For the approval
+benchmark in §2, the strongest evidence is what the reviewer can check
+before clicking. The [example request](../assets/approval.png) pairs three
+recorded calls with three passing fixture results and the proposed change.
+A direct usability comparison with Trigger.dev remains untested.
+
+One local automated run took 13 seconds including a cached build, database
+startup and cleanup, with 3.46 seconds from login to audit in Chromium.
+That leaves room for reading on a prepared machine. A first-time operator's
+pace, cold downloads and production TLS setup remain unmeasured. Teams
+using the pinned v0.3.0 image still get the earlier view. Use the
+[checkout demo](../guides/start-operators.md) to evaluate this version.
+
+*Would a senior engineer star it after 60 seconds?*
+**Yes for engineers deciding how to let agents call production systems.**
+The README's 27-second worker-loss demo leaves time to inspect the approval
+evidence and [execution graph](../assets/execution.png) side by side.
+A reader can see both the human decision and where to investigate a run.
+This is an editorial judgment. We have no measured star conversion.
+Engineers evaluating connector breadth, throughput or the threat model
+still need the work in milestones 8 and 9.
 
 ### Milestone 8: connectors
 Microsoft 365 then Google (D17), Stripe, Notion, Linear, GitHub, each

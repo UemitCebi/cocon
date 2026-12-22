@@ -56,3 +56,8 @@ callback URL. It saves only project and credential IDs in the tab.
 On the fixed return hash the shell submits the handoff with the original
 bearer session. The provider tokens stay on the server. See the
 [connection guide](../../guides/oauth2.md).
+
+The [operator test](../../../web/tests/operator.spec.ts) joins project
+setup, credential entry, policy, token issuance, approval, execution and
+audit in one browser session. Its loopback shop returns 422 for a valid
+credential so the test can distinguish an input error from an auth failure.
