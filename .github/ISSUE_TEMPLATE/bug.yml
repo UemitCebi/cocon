@@ -1,0 +1,40 @@
+name: Bug report
+description: Help us reproduce unexpected behavior in cocon.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This issue is public. [Report vulnerabilities privately](https://github.com/UemitCebi/cocon/security/advisories/new).
+        Use synthetic data. Remove tokens, customer data, resume links and signed URLs.
+  - type: input
+    id: version
+    attributes:
+      label: Affected version
+      description: Include the server image tag or commit and, if relevant, the output of `cocon version`.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: Compose, Linux arm64, Postgres 18, one worker
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Give the smallest workflow, command or UI sequence that shows the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include a short sanitized error or screenshot if useful.
+    validations:
+      required: true

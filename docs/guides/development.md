@@ -2,9 +2,19 @@
 title: Development guide
 status: current
 summary: How to set up, run, and contribute to the project locally.
+related_code:
+  - CONTRIBUTING.md
+  - CODE_OF_CONDUCT.md
+  - .github/ISSUE_TEMPLATE
+  - .github/pull_request_template.md
 ---
 
 # Development guide
+
+For a first pull request, see the [contributor guide](../../CONTRIBUTING.md)
+and [Code of Conduct](../../CODE_OF_CONDUCT.md). The [issue forms](../../.github/ISSUE_TEMPLATE)
+and [PR template](../../.github/pull_request_template.md) show what to include.
+Report vulnerabilities through [SECURITY.md](../../SECURITY.md).
 
 ## Prerequisites
 
@@ -62,7 +72,7 @@ For a new JSON API node, follow the [connector contribution guide](contribute-co
 ## Coding conventions
 
 - **Module path:** `cocon.xebi.io` (vanity import path, served from [`deploy/vanity/`](../../deploy/vanity/README.md)); the repository lives at `github.com/UemitCebi/cocon`. Moving the repository only changes the URLs in `deploy/vanity/index.html`; import paths stay. Never import the GitHub path.
-- Layout: `cmd/` entry points, `internal/` private packages, `pkg/` (later) public SDK only. See the [module index](../architecture/overview.md#module-index).
+- Layout: `cmd/` entry points, `internal/` private packages, `pkg/sdk/` public node SDK. See the [module index](../architecture/overview.md#module-index).
 - `gofmt`/`goimports` formatting and `golangci-lint` (`.golangci.yml`) must pass.
 
 ## Review UI

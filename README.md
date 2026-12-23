@@ -155,11 +155,11 @@ from [`AGENTS.md`](AGENTS.md) and [`docs/llms.txt`](docs/llms.txt).
 
 ## Contributing and license
 
-For a JSON API, start with the [tested connector template](docs/guides/contribute-connector.md).
-
-Issues with feedback, questions and ideas are welcome; please open one
-before a larger pull request. Security reports go through
-[SECURITY.md](SECURITY.md), not public issues.
+Start with the [contributor guide](CONTRIBUTING.md) and
+[Code of Conduct](CODE_OF_CONDUCT.md). For a JSON API, try the
+[tested connector template](docs/guides/contribute-connector.md).
+Open an issue before a larger change. Report vulnerabilities privately
+through [SECURITY.md](SECURITY.md).
 
 cocon is [AGPL-3.0](LICENSE): self-host and modify it freely; if you offer
 a modified version over a network, publish your changes. The node SDK in

@@ -169,6 +169,7 @@ this way: [decision records](decisions/README.md).
 
 ### Launch
 
+- [Good first issue drafts](launch/first-issues.md) _(draft)_ — Five small documentation and test contributions with starting files, acceptance criteria and local checks for maintainer review.
 - [Launch progress log](launch/progress.md) — Running log of the launch-readiness work — done, in flight, blocked on the maintainer, next — following the roadmap in reference/launch-readiness.md.
 - [Repository metadata (draft)](launch/repo-metadata.md) _(draft)_ — Proposed GitHub description, topics and homepage for the repository, ready for the maintainer to apply; nothing here is applied automatically.
 <!-- maat:end -->
