@@ -45,7 +45,8 @@ with `name`, `capabilities` and optional `workflows`, `actTypes`,
 
 Rules that always apply:
 - A token can never do more than you can do in the project, now or later. If your role is lowered, the token loses permissions too.
-- Agents never publish, never use or see credentials, never run drafts, and never manage people or tokens. A person reviews and publishes what an agent wrote.
+- An agent cannot publish on its own or manage people or tokens. With a publish policy, an author can request a human decision.
+- Workflows and allowed `act` calls can use credentials. The vault does not return their secret values to the agent. Review [what that authority permits](../architecture/threat-model.md#identity-and-delegated-authority) before issuing a token.
 - Project admins see and revoke every agent token of the project: `GET` and `DELETE /v1/projects/{id}/agent-tokens[/{tokenId}]`.
 
 ## 2. Connect the agent
@@ -220,8 +221,8 @@ gets its `run_<key>` tool only after a reconnect (`/mcp` in Claude Code).
 Until then the agent can use `run_workflow` with the key.
 
 With `act`, the agent runs one node at a time with `call_node`: an HTTP
-request, a query, a mail. It names credentials and never sees them, and
-every call is an execution you can inspect and an audit event. Issue the
+request, a query, a mail. It names credentials for the worker to resolve.
+Each executed call has an execution you can inspect and an audit event. Issue the
 token with the node types and credential names it may use; empty lists
 allow nothing:
 

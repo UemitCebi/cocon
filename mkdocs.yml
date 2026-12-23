@@ -92,6 +92,7 @@ nav:
       - guides/agents-mcp.md
   - Architecture:
       - architecture/overview.md
+      - architecture/threat-model.md
       - ENGINE.md
       - SPEC.md
       - Modules: architecture/modules/

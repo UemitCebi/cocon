@@ -35,6 +35,9 @@ long-running processes.
 
 ## Before production: checklist
 
+Review the [threat model](../architecture/threat-model.md) with the people
+who own deployment, workflow publication and agent permissions.
+
 - [ ] **Image pinned and verified:** a version or digest, never `edge`;
   `cosign verify` as in the [deployment guide](deployment.md#image).
 - [ ] **Database roles from `roles.psql`:** cocon connects as `cocon_app`
@@ -51,7 +54,9 @@ long-running processes.
 - [ ] **Outbound network:** nodes cannot reach private, loopback,
   link-local (cloud metadata) or other internal ranges. Allow only what
   workflows must reach with `COCON_HTTP_ALLOWED_CIDRS`, as narrow as
-  possible. Only workers need internet egress.
+  possible. Allow worker egress to required services. For
+  [delegated OAuth](oauth2.md), both the API and worker need access to
+  the provider's token endpoint.
 - [ ] **Backups scheduled and one restore tested** (below).
 - [ ] **Alerts loaded** (below) and routed to someone.
 - [ ] **Owner password set** (bootstrap) and personal tokens short-lived;

@@ -72,6 +72,7 @@ this way: [decision records](decisions/README.md).
 - [wfstate module](architecture/modules/wfstate.md) — Workflow state contract (ADR 0032) — key and size limits, merging staged changes, comparing values for max/min, and the Reader/Writer interfaces the run's input and output implement for core.setState, and the seen-key contract of core.dedupe (ADR 0040); saving lives in store, exposure in runner.
 - [workflow module](architecture/modules/workflow.md) — Workflow definition format — strict parsing, canonical encoding, content-addressed version IDs, structural validation.
 - [Architecture Overview](architecture/overview.md) — High-level shape of the system — components and how they interact.
+- [Threat model](architecture/threat-model.md) — Trust boundaries, controls and residual risks for a self-hosted cocon installation, with operator decisions and verification tests.
 
 ### Decisions — why it is built that way (ADRs)
 
