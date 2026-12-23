@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/UemitCebi/cocon/security/advisories/new
+    about: Do not include vulnerability details in a public issue.
+  - name: Report a conduct concern privately
+    url: https://github.com/UemitCebi/cocon/blob/main/CODE_OF_CONDUCT.md#enforcement
+    about: Use the private contact in the Code of Conduct.

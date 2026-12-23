@@ -1,0 +1,33 @@
+name: Connector request
+description: Propose a provider or operation for a workflow.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use public API references and synthetic examples only. Never paste credentials, private URLs or customer records.
+        [Report vulnerabilities privately](https://github.com/UemitCebi/cocon/security/advisories/new).
+        Building it yourself? Start with the [connector guide](https://github.com/UemitCebi/cocon/blob/main/docs/guides/contribute-connector.md).
+  - type: input
+    id: provider
+    attributes:
+      label: Provider and API documentation
+      description: Include the API version and a public link if available.
+    validations:
+      required: true
+  - type: textarea
+    id: operations
+    attributes:
+      label: Which operations do you need?
+      description: Describe the workflow, inputs, desired output fields and any writes to the provider.
+    validations:
+      required: true
+  - type: textarea
+    id: permissions
+    attributes:
+      label: Authentication and permissions
+      description: List the method and minimum scopes if known. Omit all secret values.
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Pagination, retries and limits
+      description: Mention how pages continue and what could happen if an operation ran twice.

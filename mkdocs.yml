@@ -85,6 +85,7 @@ nav:
       - guides/start-engineers.md
       - guides/install-cli.md
       - guides/workflows-as-code.md
+      - guides/contribute-connector.md
       - guides/github-action.md
       - reference/features.md
   - Agent builders:
@@ -105,6 +106,7 @@ nav:
       - reference/launch-readiness.md
       - reference/one-way-doors-review.md
       - launch/progress.md
+      - launch/first-issues.md
       - launch/repo-metadata.md
       - meta/conventions.md
       - meta/glossary.md

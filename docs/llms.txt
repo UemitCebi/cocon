@@ -139,6 +139,7 @@ This file indexes the project's documentation for AI agents and tools. Each link
 - [Maintaining the documentation](docs/meta/maintenance.md): How the docs stay in sync with the code — the lifecycle and tooling, and how docs/ is published as the docs site at cocon.xebi.io (MkDocs Material on a Cloudflare Worker, sharing the domain with the Go vanity import).
 
 ## Launch
+- [Good first issue drafts](docs/launch/first-issues.md): Five small documentation and test contributions with starting files, acceptance criteria and local checks for maintainer review.
 - [Launch progress log](docs/launch/progress.md): Running log of the launch-readiness work — done, in flight, blocked on the maintainer, next — following the roadmap in reference/launch-readiness.md.
 - [Repository metadata (draft)](docs/launch/repo-metadata.md): Proposed GitHub description, topics and homepage for the repository, ready for the maintainer to apply; nothing here is applied automatically.
 
