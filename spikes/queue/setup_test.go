@@ -32,7 +32,12 @@ func TestMain(m *testing.M) {
 			postgres.WithDatabase("cocon"),
 			postgres.WithUsername("cocon"),
 			postgres.WithPassword("cocon"),
-			postgres.WithInitScripts(filepath.Join("..", "..", "deploy", "postgres", "init", "01-roles.sql")),
+			testcontainers.WithFiles(testcontainers.ContainerFile{
+				HostFilePath:      filepath.Join("..", "..", "deploy", "postgres", "roles.psql"),
+				ContainerFilePath: "/cocon/roles.psql",
+				FileMode:          0o644,
+			}),
+			postgres.WithInitScripts(filepath.Join("..", "..", "deploy", "postgres", "init", "01-roles.sh")),
 			postgres.BasicWaitStrategies(),
 			// Typical small-server settings; fsync stays on so numbers are realistic.
 			testcontainers.WithCmd("postgres", "-c", "max_connections=200", "-c", "shared_buffers=256MB"),

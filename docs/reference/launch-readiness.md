@@ -500,8 +500,22 @@ shows the SDK at 26.5% against 60.9% combined, making SDK tests a
 priority. The [contributor guide](../../CONTRIBUTING.md) and templates
 give prospective contributors a starting point.
 
-**Still open.** Review the first [Scorecard report](../guides/testing.md#openssf-scorecard)
-after merge before drawing conclusions about repository settings.
+**Dependency assessment (2026-12-23).** The [first Scorecard report](https://github.com/UemitCebi/cocon/actions/runs/51310947738)
+at `4fa983f` scored 3.6/10. The 12 advisory matches break down as follows.
+
+| Advisory IDs | Exposure at baseline | 9.7 change |
+| --- | --- | --- |
+| GO-2026-7051, GO-2026-7052 | On Go 1.27.5, govulncheck found a call for 7051 and an imported package for 7052 in the root module. | Require Go 1.27.5 and update x/net to v0.64.0. |
+| GO-2026-6865, GO-2026-6974, GO-2026-6975, GO-2026-5932 | The isolated queue experiment recorded older compress, OpenTelemetry and x/crypto versions. Its source scan found no affected calls. | Update compress to v1.20.4, OpenTelemetry to v1.48.0 and x/crypto to v0.60.0. |
+| GHSA-pfhg-q3qv-9q6r, GHSA-27mw-82g8-phjj, GHSA-3r8g-jcqq-3p5j, GHSA-6cf5-gc4q-fm3x, GHSA-pxg6-pf52-xh8x | The review UI uses a static fallback without enhanced forms, remote functions or a Kit server. Kit and cookie still enter the build tree. | Upgrade Kit to 3.6.0 and the static adapter to 4.0.2, bringing cookie 2.0.2. |
+| GHSA-jg5c-8mvg-5wph | The critical pnpm finding affects dependency installation on development and CI machines. | Pin pnpm 12.30.1 and regenerate the lockfile. |
+
+Use the [dependency checks](../guides/testing.md#dependency-checks) to
+reassess the branch. A patched source tree does not update existing binaries.
+
+**Still open.** Review the next report after merge. The default workflow
+token is read-only, but CI and Ma’at lack explicit permissions. Branch
+protection remains a maintainer decision.
 The [five starter issues](../launch/first-issues.md) await a maintainer
 decision on filing. The live Microsoft trial remains outstanding.
 

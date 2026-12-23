@@ -1,16 +1,16 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { poll } from "$lib/poll";
-  import Workflows from "$lib/Workflows.svelte";
-  import Execution from "$lib/Execution.svelte";
-  import Access from "$lib/Access.svelte";
-  import Credentials from "$lib/Credentials.svelte";
-  import Audit from "$lib/Audit.svelte";
-  import Settings from "$lib/Settings.svelte";
-  import Approvals from "$lib/Approvals.svelte";
+  import { poll } from "../lib/poll";
+  import Workflows from "../lib/Workflows.svelte";
+  import Execution from "../lib/Execution.svelte";
+  import Access from "../lib/Access.svelte";
+  import Credentials from "../lib/Credentials.svelte";
+  import Audit from "../lib/Audit.svelte";
+  import Settings from "../lib/Settings.svelte";
+  import Approvals from "../lib/Approvals.svelte";
   import { onMount } from "svelte";
-  import { api, key, clearSession, result, type Model } from "$lib/api";
-  import { sections } from "$lib/navigation";
+  import { api, key, clearSession, result, type Model } from "../lib/api";
+  import { sections } from "../lib/navigation";
   import "../style.css";
   let theme = $state(localStorage.getItem("cocon.theme") || "system");
   let tenant = $state(localStorage.getItem("cocon.tenant") || "");

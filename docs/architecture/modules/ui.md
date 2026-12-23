@@ -19,9 +19,13 @@ The shell loads identity, tenant and projects from /v1.
 The server checks permissions on every request. On 401 the client discards
 the matching session and reloads. Only tenant and appearance persist across tabs.
 
+SvelteKit 3 takes its static adapter and `/ui` base path from
+`web/vite.config.ts`. The build replaces the runtime announcer's inline
+style with the external `sr-only` class to preserve the live region under
+the existing content security policy. Recheck that transform when upgrading Kit.
+
 `web/src/routes/+page.svelte` owns the shell. `web/src/lib/api.ts` wraps
-the generated schema. `web/embed.mjs` externalizes the static bootstrap,
-and the Vite transform moves Kit’s live-region style to an external class.
+the generated schema. `web/embed.mjs` externalizes the static bootstrap.
 Go embeds `all:dist` so underscore-prefixed assets ship in every build.
 See the [build and test guide](../../guides/development.md#review-ui).
 
