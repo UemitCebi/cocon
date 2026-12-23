@@ -13,7 +13,7 @@ related_code:
 
 Puts a person in front of the agent actions that a project chooses
 ([ADR 0031](../../decisions/0031-approval-policies.md)): publishing,
-running, and deploying changes to existing workflows. It has no package
+running, deploying changes to existing workflows and [single-node actions](../../decisions/0045-crystallization.md). It has no package
 of its own:
 - the gate, the replay and the endpoints are in [api](api.md);
 - the tables and queries are in [store](store.md);
@@ -29,6 +29,7 @@ of its own:
   - **`notifyApproval`** starts the policy's notification workflow.
   - `decodeOptional`.
 - **Gates:**
+  - `runAction` (`act`), pinned to the action definition with resolved credential references. A policy can cover selected node types.
   - `startExecution` (`run`), pinned to the published version.
   - `publish` (`publish`, `required`), pinned to the draft revision and the live version. Agent tokens are authorized for `workflow:write` there, and the approval grants the publish.
   - `deploy` (`deploy`), pinned to `planPin`, a fingerprint of each plan entry's base state. It applies only when an entry updates an existing workflow that the policy covers.

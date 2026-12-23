@@ -29,8 +29,9 @@ is published (watch the repository's releases).
 
 ## What is in scope
 
-The security model is described in the
-[SPEC](docs/SPEC.md) and the ADRs it links; these matter most:
+The [threat model](docs/architecture/threat-model.md) describes the trust
+boundaries, controls and residual risks. The [SPEC](docs/SPEC.md) and
+its ADRs record the design. These areas matter most for reports.
 
 - **Tenant isolation:** reading or changing another tenant's data
   (row-level security, [ADR 0004](docs/decisions/0004-multi-tenancy-rls.md), [ADR 0047](docs/decisions/0047-rls-role-policies.md)).

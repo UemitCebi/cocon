@@ -6,18 +6,17 @@ summary: High-level shape of the system — components and how they interact.
 
 # Architecture overview
 
-> Slice 1 in progress: the engine runs workflows end to end (workers, sweeper,
-> core nodes); there is no API to start them yet. The target design lives in
-> [the product spec](../SPEC.md) and [the engine design](../ENGINE.md); the
-> module index below lists what is built.
+See the [threat model](threat-model.md) for trust boundaries and operator
+responsibilities, the [product spec](../SPEC.md) for scope and the
+[engine design](../ENGINE.md) for execution semantics.
 
-## Components (planned)
+## Components
 
-- **API server** — REST/OpenAPI, auth, tenant context, RBAC ([spec §10, §12](../SPEC.md)).
-- **Workers** — claim node runs from Postgres, execute nodes, commit results ([engine §5](../ENGINE.md)).
-- **Sweeper/scheduler** — lease recovery, deadlines, later durable timers.
-- **Postgres** — single source of truth: definitions, versions, executions, queue, RLS.
-- **Sandbox** — WASM-based isolation for the Code node and future plugins.
+- **API server** — REST, MCP, review UI, authentication and authorization.
+- **Workers** — claim node runs from Postgres, execute nodes and commit results.
+- **Scheduler** — fires schedules, wakes durable waits and recovers expired leases.
+- **Postgres** — definitions, versions, executions, queue and tenant policies.
+- **Code sandbox** — [QuickJS in the worker process](modules/nodes-codenode.md), with a fresh VM per invocation.
 
 One Go binary runs these roles (`cocon serve --role=api|worker|scheduler|all`).
 

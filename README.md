@@ -72,7 +72,8 @@ docker compose run --rm api admin bootstrap --tenant acme --email you@example.co
 The image is signed and multi-arch; CI installs this bundle from scratch
 on every change, restores a backup and rotates the master key. Kubernetes
 (Helm), single VMs (systemd), hardening, upgrades and monitoring:
-[operators' path](docs/guides/start-operators.md).
+[operators' path](docs/guides/start-operators.md). Review the
+[threat model](docs/architecture/threat-model.md) before granting agent access.
 
 ## Connect your team and agents
 
