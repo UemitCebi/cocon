@@ -24,6 +24,10 @@ tasks:
       - cd pkg/sdk && go test -race ./...
       - pnpm --dir web test
 
+  coverage:
+    desc: Run Go tests with the race detector and report statement coverage (needs Docker)
+    cmds: [bash scripts/go-coverage.sh]
+
   test:ui:
     desc: Test the review UI (install dependencies in web with pnpm first)
     cmds:

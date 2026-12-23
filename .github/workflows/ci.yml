@@ -14,9 +14,15 @@ jobs:
         with:
           go-version-file: go.mod
       - run: go vet ./...
-      - run: go test -race ./...   # includes testcontainers integration tests (Docker is available on GitHub runners)
-      - run: go vet ./... && go test -race ./...   # the node SDK is its own module
+      - run: go vet ./...   # the node SDK is its own module
         working-directory: pkg/sdk
+      - name: Run Go race and integration tests with coverage
+        run: bash scripts/go-coverage.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: go-coverage
+          path: dist/coverage/
+          if-no-files-found: error
       - run: go build ./cmd/cocon
 
   release-snapshot:
