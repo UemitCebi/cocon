@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-23: Milestone 9.5. [Contributor guide](../../CONTRIBUTING.md), [Code of Conduct](../../CODE_OF_CONDUCT.md), GitHub templates and [five issue drafts](first-issues.md). Merged in #154.
 - 2026-12-23: Milestone 9.4. [Threat model](../architecture/threat-model.md) for operators, workflow reviewers and agent token issuers. Merged in #153.
 - 2026-12-23: Milestone 9.3. [Deployed benchmark baseline](../reference/benchmarks.md#deployed-baseline), README summary, correctness checks in CI and manual full runs with downloadable results. Merged in #152.
 - 2026-12-22: Milestone 9.2. [Crash recovery and tenant isolation](../reference/benchmarks.md#crash-recovery-and-tenant-isolation) with `task bench:resilience`. Merged in #151.
@@ -91,12 +92,12 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Milestone 9.5. [Contributor guide](../../CONTRIBUTING.md), [Code of Conduct](../../CODE_OF_CONDUCT.md), GitHub templates and [five issue drafts](first-issues.md).
+- Milestone 9.6. [Go coverage and OpenSSF Scorecard](../guides/testing.md#go-coverage) and [milestone assessment](../reference/launch-readiness.md#milestone-9-trust-signals). First Scorecard report pending a push to main.
 
 ## Blocked on the maintainer
 - Live Microsoft trial requires a dedicated test tenant, human consent, test destinations and an approver. No credentials in chat.
 
 ## Next
-- Milestone 9.6. OpenSSF Scorecard, coverage reporting and milestone assessment.
+- Review the first Scorecard report, then draft the milestone 10 launch kit in `docs/launch/`.
 - Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.
 - Maintainer decision later: Material for MkDocs reaches end of life on 2027-05-05; move the docs site to Zensical (reads the same `mkdocs.yml`; the hooks need a check) before then.

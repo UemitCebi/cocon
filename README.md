@@ -3,6 +3,7 @@
 [![ci](https://github.com/UemitCebi/cocon/actions/workflows/ci.yml/badge.svg)](https://github.com/UemitCebi/cocon/actions/workflows/ci.yml)
 [![release](https://img.shields.io/github/v/release/UemitCebi/cocon)](https://github.com/UemitCebi/cocon/releases)
 [![docs](https://img.shields.io/badge/docs-cocon.xebi.io-blue)](https://cocon.xebi.io/)
+[![Go statement coverage baseline](docs/assets/go-coverage.svg)](docs/guides/testing.md#go-coverage)
 
 **The self-hosted automation server your AI agents can't misuse.**
 Engineers and their agents build durable workflows; cocon holds the
@@ -159,7 +160,8 @@ Start with the [contributor guide](CONTRIBUTING.md) and
 [Code of Conduct](CODE_OF_CONDUCT.md). For a JSON API, try the
 [tested connector template](docs/guides/contribute-connector.md).
 Open an issue before a larger change. Report vulnerabilities privately
-through [SECURITY.md](SECURITY.md).
+through [SECURITY.md](SECURITY.md). See the [OpenSSF Scorecard reports](https://github.com/UemitCebi/cocon/actions/workflows/scorecard.yml)
+for repository security checks.
 
 cocon is [AGPL-3.0](LICENSE): self-host and modify it freely; if you offer
 a modified version over a network, publish your changes. The node SDK in

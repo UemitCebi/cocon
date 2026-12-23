@@ -3,6 +3,10 @@ title: Testing guide
 status: current
 summary: How to run and write tests, and what the CI expects to be green.
 related_code:
+  - Taskfile.yml
+  - scripts/go-coverage.sh
+  - .github/workflows/ci.yml
+  - .github/workflows/scorecard.yml
   - test/action/connectors.sh
   - .github/workflows/github-action.yml
   - examples/microsoft
@@ -34,6 +38,7 @@ and the [Google](../../examples/google/README.md) and [service](../../examples/s
 ```bash
 task test                 # all tests incl. integration (needs Docker), with -race; also the pkg/sdk module
 task test:unit            # unit tests only (-short)
+task coverage             # Go race and integration tests with statement coverage (needs Docker)
 task test:chaos           # chaos tests: real processes killed/paused mid-run (needs Docker)
 task test:install         # install deploy/compose from scratch, deploy, run, restore, rotate the master key; prints timings (Docker, ports 80/443)
 task test:helm            # install deploy/helm/cocon on kind, deploy, run, upgrade, rotate; prints timings (Docker, kind, helm, kubectl)
@@ -49,6 +54,46 @@ task bench:launch         # HTTPS throughput and latency on fresh production Com
 go test ./internal/store -run TestTenantIsolation -v   # a single test
 (cd pkg/sdk && go test ./...)                         # the node SDK is its own module: ./... from the root skips it
 ```
+
+## Go coverage
+
+Run `task coverage` with Docker available. On every pull request and push
+to main, the [CI](https://github.com/UemitCebi/cocon/actions/workflows/ci.yml)
+test job runs the same script and writes the counts to its summary.
+Download the `go-coverage` artifact or open `dist/coverage/` locally.
+Start with `summary.md`, then open `root.html` or `sdk.html` for line
+details. The corresponding `.out` profiles work with `go tool cover`
+from each module's directory.
+
+The README badge records a local baseline from 2026-12-23 at `0ab86e4`.
+
+| Module | Covered | Statements | Coverage |
+| --- | ---: | ---: | ---: |
+| Root | 10,184 | 16,590 | 61.4% |
+| SDK | 62 | 234 | 26.5% |
+| Combined | 10,246 | 16,824 | 60.9% |
+
+Each package measures its own tests with Go's atomic counters and
+the race detector. We count all statements in both profiles, including
+generated code, and divide total covered statements by total statements.
+This excludes the web suite and separately tagged chaos tests. Coverage
+has no minimum gate. To refresh the baseline, run the task on a clean
+checkout and update this table, date, revision and
+[badge](../assets/go-coverage.svg) together in a PR.
+
+## OpenSSF Scorecard
+
+On pushes to main and every Monday at 05:17 UTC, open the latest
+[Scorecard run](https://github.com/UemitCebi/cocon/actions/workflows/scorecard.yml)
+for the check scores. Download the `scorecard` artifact and inspect
+`scorecard.json` for reasons and details. A successful job means the
+report was produced. There is no score threshold.
+
+The [Scorecard action](https://github.com/ossf/scorecard-action/blob/v2.6.0/README.md)
+uses the read-only GitHub token. Some checks, including classic branch
+protection, may lack visibility. Review inconclusive checks against the
+repository settings. Reports stay in GitHub Actions with external
+publication disabled.
 
 ## What CI enforces
 

@@ -481,6 +481,30 @@ multi-tenant isolation) with scripts; threat model; CONTRIBUTING,
 CODE_OF_CONDUCT, issue and PR templates, "good first issue" drafts;
 OpenSSF Scorecard; coverage badge.
 
+**Assessment (2026-12-23).** *Would an operator deploy it for their
+team after 10 minutes?* **Yes, for a trial.** The [operator path](../guides/start-operators.md)
+and [threat model](../architecture/threat-model.md) explain what to run
+and which boundaries to review. In the [deployed trial](benchmarks.md#deployed-baseline),
+all 15 cross-tenant read probes returned 404. After worker loss, a Wait
+finished in 42.2 seconds and an interrupted POST reached the receiver
+once. Before production, rehearse [restore](../guides/operations.md)
+and decide how to reconcile interrupted writes. One observation cannot
+guarantee exactly-once delivery.
+
+*Would a senior engineer star it after 60 seconds?* **Yes, for someone
+evaluating durable agent workflows.** The [README](../../README.md)
+pairs an approval and worker-loss demo with a reproducible result of
+569 minimal executions/s on one worker. The workload matters. Fanout
+varied between trials. The [coverage breakdown](../guides/testing.md#go-coverage)
+shows the SDK at 26.5% against 60.9% combined, making SDK tests a
+priority. The [contributor guide](../../CONTRIBUTING.md) and templates
+give prospective contributors a starting point.
+
+**Still open.** Review the first [Scorecard report](../guides/testing.md#openssf-scorecard)
+after merge before drawing conclusions about repository settings.
+The [five starter issues](../launch/first-issues.md) await a maintainer
+decision on filing. The live Microsoft trial remains outstanding.
+
 ### Milestone 10: launch kit (drafts in `docs/launch/`)
 Show HN, r/selfhosted, r/golang, the blog post "Why agents shouldn't hold
 your credentials", list PRs to target (awesome-selfhosted needs a release
