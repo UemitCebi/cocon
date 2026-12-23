@@ -3,6 +3,11 @@ title: Testing guide
 status: current
 summary: How to run and write tests, and what the CI expects to be green.
 related_code:
+  - go.mod
+  - spikes/queue/go.mod
+  - spikes/queue/setup_test.go
+  - web/package.json
+  - web/pnpm-lock.yaml
   - Taskfile.yml
   - scripts/go-coverage.sh
   - .github/workflows/ci.yml
@@ -94,6 +99,30 @@ uses the read-only GitHub token. Some checks, including classic branch
 protection, may lack visibility. Review inconclusive checks against the
 repository settings. Reports stay in GitHub Actions with external
 publication disabled.
+
+## Dependency checks
+
+Review the individual advisory IDs in the Scorecard artifact. Run
+[govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck)
+with a patched Go toolchain and include the separate modules. From the
+repository root, with Docker running, use:
+
+```bash
+go version
+govulncheck -version
+govulncheck -test ./...
+(cd pkg/sdk && govulncheck -test ./...)
+(cd spikes/queue && govulncheck -test ./... && go test ./...)
+(cd spikes/sandbox && govulncheck ./...)
+(cd web && pnpm install --frozen-lockfile && pnpm audit)
+```
+
+Compare production calls (`govulncheck ./...`) with test-only imports.
+The queue experiment initializes disposable Postgres with the development
+role scripts. Neither spike is linked into the server. Audit the full
+frontend tree because the static bundle comes from development dependencies.
+After updates, follow the [UI build and browser checks](development.md)
+and verify the generated schema and embedded assets on a clean build.
 
 ## What CI enforces
 

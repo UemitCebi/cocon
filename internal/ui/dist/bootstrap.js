@@ -2,15 +2,15 @@
 				{
 					__sveltekit_x9u2nz = {
 						base: "/ui",
+						version: "review",
 						assets: "/ui"
 					};
 
 					const element = document.currentScript.parentElement;
 
-					Promise.all([
-						import("/ui/_app/immutable/entry/start.poa_gRZ8.js"),
-						import("/ui/_app/immutable/entry/app.D-lu5t0o.js")
-					]).then(([kit, app]) => {
+					import("/ui/_app/immutable/entry/start.Db97zo79.js").then(async (kit) => {
+						kit.init(__sveltekit_x9u2nz);
+						const app = await import("/ui/_app/immutable/entry/app.BqZHBqgm.js");
 						kit.start(app, element);
 					});
 				}

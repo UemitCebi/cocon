@@ -1,2 +1,4 @@
-allowBuilds:
-  esbuild: true
+# Kit 3 needs TS 6. The generator declares TS 5, but this exact combination
+# reproduces the checked-in schema byte for byte. CI checks it on every PR.
+overrides:
+  "openapi-typescript@7.13.0>typescript:peer": 6.0.3

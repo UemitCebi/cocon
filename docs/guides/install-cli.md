@@ -66,7 +66,7 @@ cd cocon
 go install ./cmd/cocon
 ```
 
-Use Go 1.27. The source build reports `cocon dev (none)`. The SDK lives
+Use Go 1.27.5 or later. The source build reports `cocon dev (none)`. The SDK lives
 in a separate module under `pkg/sdk`. The local `replace` directive in
 `go.mod` requires the checkout, so Go rejects a versioned `go install`
 from outside the repository. Use a release archive for a version-stamped
