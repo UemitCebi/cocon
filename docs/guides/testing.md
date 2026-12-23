@@ -10,6 +10,7 @@ related_code:
   - examples/services
   - test/install
   - .github/workflows/install.yml
+  - .github/workflows/benchmarks.yml
   - test/helm
   - test/systemd
   - test/monitoring
@@ -42,6 +43,7 @@ task release:snapshot     # build the CLI release into dist/ (all platforms, che
 task test:release         # install.sh installs from dist/ and refuses a wrong checksum
 task test:golden:update   # regenerate golden workflow results, then review the diff
 task bench                # engine benchmarks; compare with docs/reference/benchmarks.md
+task bench:smoke          # CI correctness checks on one disposable stack
 task bench:resilience     # worker loss, cross-tenant reads and contention on disposable Compose
 task bench:launch         # HTTPS throughput and latency on fresh production Compose stacks (see benchmarks reference)
 go test ./internal/store -run TestTenantIsolation -v   # a single test
@@ -49,6 +51,19 @@ go test ./internal/store -run TestTenantIsolation -v   # a single test
 ```
 
 ## What CI enforces
+
+The `benchmarks` workflow runs the equivalent of `task bench:smoke` on
+pull requests and pushes to main. It checks all three workflow shapes,
+worker loss, tenant boundaries and shared-worker contention on one stack.
+A failed assertion or an execution timeout fails the job. Throughput and
+latency have no pass thresholds.
+
+For full results, select **Actions → benchmarks → Run workflow** and choose
+a ref. The job runs the throughput and resilience suites sequentially.
+The job summary shows the measurements. Download the `benchmarks-<sha>`
+artifact for the JSON reports and Markdown summaries. A failed job may
+retain partial JSON for diagnosis. See the [benchmark reference](../reference/benchmarks.md)
+for workload settings and the published baseline.
 
 `.github/workflows/ci.yml` on every PR: `go vet`, `go test -race` (incl.
 integration tests), `go build`, the CLI release as a snapshot with an `install.sh` test (job `release-snapshot`, [ADR 0050](../decisions/0050-cli-release.md)), the chaos tests (separate job), golangci-lint, `sqlc diff` (generated code is

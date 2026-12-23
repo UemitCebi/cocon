@@ -96,7 +96,7 @@ edition, from the vendors' own pages. Every cell links its source.
 
 | | License | Agent access (MCP) | A person approves agent actions, on the server | Audit log, free self-hosted | A worker dies mid-run | Checked |
 |---|---|---|---|---|---|---|
-| **cocon** | [AGPL-3.0, SDK Apache-2.0](docs/decisions/0017-licensing.md) | [tokens scoped to capabilities, one project](docs/guides/agents-mcp.md#1-issue-an-agent-token) | [yes, approval policies](docs/decisions/0031-approval-policies.md) | [yes, every agent call](docs/decisions/0030-audit-log.md) | [continues at the next node](docs/decisions/0005-durable-execution-checkpoints.md) | 2026-12-21 |
+| **cocon** | [AGPL-3.0, SDK Apache-2.0](docs/decisions/0017-licensing.md) | [tokens scoped to capabilities, one project](docs/guides/agents-mcp.md#1-issue-an-agent-token) | [yes, approval policies](docs/decisions/0031-approval-policies.md) | [yes, every agent call](docs/decisions/0030-audit-log.md) | [resumes idempotent work, interrupts other in-flight nodes](docs/decisions/0005-durable-execution-checkpoints.md) | 2026-12-21 |
 | **n8n** | [Sustainable Use License; `.ee.` files Enterprise](https://github.com/n8n-io/n8n/blob/master/LICENSE.md) | [per-workflow opt-in, OAuth or token](https://docs.n8n.io/advanced-ai/accessing-n8n-mcp-server/) | [only for n8n's own AI Agent tools](https://docs.n8n.io/advanced-ai/human-in-the-loop-tools/) | [no (log streaming is Enterprise)](https://docs.n8n.io/hosting/community-edition-features/) | [execution marked crashed](https://docs.n8n.io/deploy/host-n8n/keep-n8n-running/trace-executions-with-opentelemetry/span-reference) | 2026-12-21 |
 | **Windmill** | [AGPL-3.0 core, enterprise code proprietary](https://github.com/windmill-labs/windmill/blob/main/LICENSE) | [token scopes or OAuth, chosen scripts and flows](https://www.windmill.dev/docs/core_concepts/mcp) | [no, left to the MCP client](https://www.windmill.dev/docs/core_concepts/mcp) | unclear: [docs say 14 days](https://www.windmill.dev/docs/core_concepts/audit_logs), [pricing says no](https://www.windmill.dev/pricing) | [restarted from the start, up to 3 times](https://www.windmill.dev/docs/core_concepts/environment_variables) | 2026-12-21 |
 | **Kestra** | [Apache-2.0](https://github.com/kestra-io/kestra/blob/develop/LICENSE) | [basic auth only; tokens and OAuth are Enterprise](https://kestra.io/docs/ai-orchestration/mcp-server) | [no, left to the MCP client](https://kestra.io/docs/develop-with-ai/kestra-mcp-server) | [no (Enterprise)](https://kestra.io/pricing) | [resubmitted, runs at least once](https://kestra.io/docs/administrator-guide/server-lifecycle) | 2026-12-21 |
@@ -107,6 +107,23 @@ edition, from the vendors' own pages. Every cell links its source.
 The fuller benchmark (install stories, operator artifacts, agent-tool
 layers) is in the [launch-readiness audit](docs/reference/launch-readiness.md#2-peer-benchmark).
 Spotted something out of date? Please open an issue.
+
+## Deployed benchmarks
+
+Completed executions per second through the HTTPS API on an Apple M4 Pro,
+with Postgres 18 and 16 slots per worker. Medians of three 300-execution
+rounds per configuration, using 32 clients and built-in no-op nodes.
+
+| Workflow | 1 worker | 2 workers |
+|---|---:|---:|
+| Single node | 569 | 589.2 |
+| Ten in sequence | 60.2 | 85.1 |
+| Eight in parallel | 112.9 | 78.6 |
+
+Run `task bench:launch` and `task bench:resilience` to reproduce the
+[2026-12-22 baseline](docs/reference/benchmarks.md#deployed-baseline),
+including latency percentiles, worker loss, tenant isolation and raw results.
+Fan-out varied widely between rounds.
 
 ## Status
 

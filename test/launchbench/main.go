@@ -20,12 +20,13 @@ import (
 )
 
 const (
-	clients  = 32
-	warmup   = 32
-	attempts = 300
-	rounds   = 3
-	poll     = 10 * time.Millisecond
-	timeout  = 30 * time.Second
+	clients       = 32
+	fullAttempts  = 300
+	smokeAttempts = 8
+	warmup        = 32
+	rounds        = 3
+	poll          = 10 * time.Millisecond
+	timeout       = 30 * time.Second
 )
 
 type workload struct {
@@ -233,12 +234,29 @@ func main() {
 	tr := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots}, ForceAttemptHTTP2: true, MaxIdleConnsPerHost: clients}
 	a := api{&http.Client{Transport: tr, Timeout: timeout}, "https://localhost:" + os.Getenv("BENCH_PORT") + "/v1", os.Getenv("BENCH_TOKEN")}
 	enc := json.NewEncoder(os.Stdout)
-	if len(os.Args) == 2 && os.Args[1] == "resilience" {
-		if err := a.resilience(enc); err != nil {
-			log.Fatal(err)
-		}
-		return
+	suite := "launch"
+	if len(os.Args) == 2 {
+		suite = os.Args[1]
 	}
+	// Keep three rounds even for smoke to test the release signal between pairs.
+	attempts := fullAttempts
+	switch suite {
+	case "launch":
+		a.throughput(enc, attempts)
+		return
+	case "smoke":
+		attempts = smokeAttempts
+		a.throughput(enc, attempts)
+	case "resilience":
+	default:
+		log.Fatalf("unknown benchmark suite %q", suite)
+	}
+	if err := a.resilience(enc, attempts); err != nil {
+		log.Fatal(err)
+	}
+}
+
+func (a api) throughput(enc *json.Encoder, attempts int) {
 	for _, w := range []workload{{"minimal", 1, false}, {"chain", 10, false}, {"fanout", 8, true}} {
 		id, err := a.publish(os.Getenv("BENCH_PROJECT"), w.definition())
 		if err != nil {
@@ -257,7 +275,7 @@ func main() {
 				}
 			}
 		}
-		summary := median(measured)
+		summary := median(measured, attempts)
 		if err := enc.Encode(map[string]any{
 			"workload": w.name, "nodes": w.nodes, "clients": clients,
 			"poll_ms": poll.Milliseconds(), "timeout_ms": timeout.Milliseconds(),
@@ -272,7 +290,7 @@ func main() {
 }
 
 // Median of each reported metric across the three complete rounds.
-func median(rs []result) *result {
+func median(rs []result, attempts int) *result {
 	if len(rs) != rounds {
 		return nil
 	}

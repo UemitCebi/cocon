@@ -11,6 +11,7 @@ The plan and its reasons are in
 what happened against it. Newest first within each section.
 
 ## Done
+- 2026-12-22: Milestone 9.2. [Crash recovery and tenant isolation](../reference/benchmarks.md#crash-recovery-and-tenant-isolation) with `task bench:resilience`. Merged in #151.
 - 2026-12-22: Milestone 9.1. [Deployed throughput and latency](../reference/benchmarks.md#deployed-throughput-and-latency) with `task bench:launch`. Merged in #150.
 - 2026-12-22: Milestone 8.16, [GitHub issue reads](../../examples/services/README.md#github). All 13 pinned connector fixtures passed against the local server. [Milestone 8 assessment](../reference/launch-readiness.md#milestone-8-connectors). Live Microsoft validation remains pending.
 - 2026-12-22: Milestone 8.15, [Linear](../../examples/services/README.md) issue queries and GraphQL pagination. Merged in #148.
@@ -88,12 +89,12 @@ what happened against it. Newest first within each section.
 - 2026-12-19: Audit and roadmap drafted (`docs/reference/launch-readiness.md`).
 
 ## In flight
-- Milestone 9.2. [Crash recovery and tenant isolation](../reference/benchmarks.md#crash-recovery-and-tenant-isolation) with `task bench:resilience`.
+- Milestone 9.3. [Deployed benchmark baseline](../reference/benchmarks.md#deployed-baseline), README summary, correctness checks in CI and manual full runs with downloadable results.
 
 ## Blocked on the maintainer
 - Live Microsoft trial requires a dedicated test tenant, human consent, test destinations and an approver. No credentials in chat.
 
 ## Next
-- Milestone 9.3. Benchmark baseline publication and CI.
+- Milestone 9.4. Threat model.
 - Maintainer decision later: publish the chart to an OCI registry (`ghcr.io/uemitcebi/charts/cocon`) with the first release.
 - Maintainer decision later: Material for MkDocs reaches end of life on 2027-05-05; move the docs site to Zensical (reads the same `mkdocs.yml`; the hooks need a check) before then.
